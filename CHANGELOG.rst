@@ -7,7 +7,7 @@ smaht-portal
 Change Log
 ----------
 
-2.15.27
+2.15.30
 =======
 
 `PR 799: feat: documentation and copy updates <https://github.com/smaht-dac/smaht-portal/pull/799>`_
@@ -17,6 +17,22 @@ Change Log
 * Correct Privacy Policy link in self registration modal
 * Update Browse View Modal Text
 * Fix documentation banner text overflowing its padding
+
+
+2.15.28
+=======
+
+`PR 805: Data Matrix: IngestionSubmission facets and columns <https://github.com/smaht-dac/smaht-portal/pull/805>`_
+
+* Add facets and columns to the IngestionSubmission page
+
+
+2.15.27
+=======
+
+`PR 798: Add props to ontology term for tissue info <https://github.com/smaht-dac/smaht-portal/pull/798>`_
+
+* add internal_code and standardized_recovery_description props to ontology term for tissue browser
 
 
 2.15.26
