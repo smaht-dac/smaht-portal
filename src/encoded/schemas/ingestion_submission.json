@@ -98,6 +98,9 @@
         "processing_status.outcome": {
             "title": "Processing Outcome"
         },
+        "processing_status.progress": {
+            "title": "Processing Progress"
+        },
         "date_created": {
             "title": "Date Created"
         }
@@ -111,6 +114,9 @@
         },
         "processing_status.outcome": {
             "title": "Processing Outcome"
+        },
+        "processing_status.progress": {
+            "title": "Processing Progress"
         },
         "date_created": {
             "title": "Date Created"
