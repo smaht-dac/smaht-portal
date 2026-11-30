@@ -102,7 +102,8 @@
             "title": "Processing Progress"
         },
         "date_created": {
-            "title": "Date Created"
+            "title": "Date Created",
+            "aggregation_type" : "stats"
         }
     },
     "columns": {
