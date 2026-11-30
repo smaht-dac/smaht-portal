@@ -7,12 +7,20 @@ smaht-portal
 Change Log
 ----------
 
-2.15.28
+2.15.29
 =======
 
 `PR 806: feat: update smaht data image on homepage <https://github.com/smaht-dac/smaht-portal/pull/806>`_
 
 * Update image on homepage
+
+
+2.15.28
+=======
+
+`PR 805: Data Matrix: IngestionSubmission facets and columns <https://github.com/smaht-dac/smaht-portal/pull/805>`_
+
+* Add facets and columns to the IngestionSubmission page
 
 
 2.15.27
