@@ -7,6 +7,14 @@ smaht-portal
 Change Log
 ----------
 
+2.15.27
+=======
+
+`PR 798: Add props to ontology term for tissue info <https://github.com/smaht-dac/smaht-portal/pull/798>`_
+
+* add internal_code and standardized_recovery_description props to ontology term for tissue browser
+
+
 2.15.26
 =======
 
