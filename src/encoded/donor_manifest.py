@@ -46,8 +46,11 @@ Design (see CHANGELOG / docs/source/manifest.rst):
 
 Index prerequisite: ``ProtectedDonor.embedded_list`` gained the paired Donor's scalar
 fields (``donor.accession`` etc.). Existing ES documents only have them after the
-ProtectedDonor index mapping is updated and the items are reindexed; until then the
-endpoint reports an integrity error rather than guessing.
+ProtectedDonor index mapping is updated and the items are reindexed, and both must be
+complete before the endpoint is used. Until then protected-shape output is wrong in two
+ways: a selection by Donor accession (what the existing UI posts) matches nothing and
+returns a header-only HTTP 200, while a selection by external id or Donor uuid matches
+and then fails the pairing check with the generic HTTP 500.
 """
 
 import csv
