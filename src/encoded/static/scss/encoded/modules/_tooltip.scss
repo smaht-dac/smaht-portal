@@ -81,6 +81,13 @@ Popover Styles
             padding: 12px 12px;
         }
 
+        // Wide enough for the login and protected headers to fit on one line
+        &.login,
+        &.protected {
+            width: 400px;
+            max-width: calc(100vw - 32px);
+        }
+
         // Styles for login popover
         &.login {
             .popover-header {
