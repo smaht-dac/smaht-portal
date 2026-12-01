@@ -383,14 +383,21 @@ def test_integrity_mismatch_in_real_documents_is_fatal_and_generic(matrix):
     assert response.status_code == 200
 
 
-def test_donor_pairing_without_the_new_embeds_fails_loudly_not_silently(matrix):
-    """A not-yet-reindexed ProtectedDonor document (no donor scalars) must not produce rows."""
+def test_protected_documents_without_the_new_donor_embeds_never_produce_rows(matrix):
+    """A not-yet-reindexed ProtectedDonor document (no donor scalar embeds) yields no rows."""
     docs = {n: copy.deepcopy(d) for n, d in matrix['docs'].items() if n.startswith(('pd_', 'donor_'))}
-    for field in dm.PAIRED_FIELDS:
+    for field in dm.DONOR_EMBED_FIELDS:
         docs['pd_open']['embedded']['donor'][0].pop(field, None)
     principals = _principals(matrix, matrix['users']['admin'])
-    response, _ = _call(matrix, principals, ['DMX0'], docs=list(docs.values()))
-    assert response.status_code == 500
+    donor = matrix['items']['donor_open']['item']
+    for identifier in ('DMX0', donor['uuid']):
+        response, _ = _call(matrix, principals, [identifier], docs=list(docs.values()))
+        assert response.status_code == 500, identifier
+    response, _ = _call(matrix, principals, [donor['accession']], docs=list(docs.values()))
+    header, records, _ = _table(response)
+    assert records == [] and 'ProtectedDonor.accession' in header
+    assert response.headers['X-Manifest-Requested'] == '1'
+    assert response.headers['X-Manifest-Rows'] == '0'
 
 
 def test_route_is_registered_and_requires_login(anontestapp, testapp):

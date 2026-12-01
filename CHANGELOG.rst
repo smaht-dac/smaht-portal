@@ -32,8 +32,10 @@ On-demand, per-user donor manifest (backend only)
   endpoint additionally prefixes string values starting with ``=``, ``+``, ``-`` or ``@`` with an
   apostrophe (spreadsheet formula injection); numbers are untouched
 * **Deploy note:** ``ProtectedDonor.embedded_list`` gains ``donor.accession``, ``donor.external_id``,
-  ``donor.age``, ``donor.hardy_scale`` and ``donor.sex``; update the ProtectedDonor ES mapping and
-  reindex ProtectedDonor items before enabling the endpoint for protected users
+  ``donor.age``, ``donor.hardy_scale`` and ``donor.sex``; the ProtectedDonor ES mapping update and
+  ProtectedDonor reindex must complete before the endpoint is used. Before that, protected users
+  selecting by Donor accession get a silent header-only 200 and those selecting by external id or
+  Donor uuid get a generic 500
 * The UI and the pre-built ``clinical_manifest`` ResourceFiles are unchanged
 
 
