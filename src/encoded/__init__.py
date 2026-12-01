@@ -69,6 +69,7 @@ def include_encoded(config):
     config.include('encoded.root')
     config.include('encoded.types')
     config.include('encoded.metadata')
+    config.include('encoded.donor_manifest')
     config.include('encoded.homepage')
     config.include('encoded.benchmarking')
     config.include('encoded.debugging')

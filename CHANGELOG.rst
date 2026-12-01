@@ -7,6 +7,33 @@ smaht-portal
 Change Log
 ----------
 
+2.15.30
+=======
+
+On-demand, per-user donor manifest (backend only)
+
+* Adds ``GET|POST /donor-manifest/``, which takes the selected Donors (``donors``: Donor
+  accessions, uuids or external ids; ``accessions`` is accepted as an alias) and returns the canonical
+  donor-manifest TSV for the *requesting user*: login required, no user-selected columns or
+  filters, rows sorted by ``external_id``, ``X-Manifest-Requested`` / ``X-Manifest-Rows`` count
+  headers, a bounded row cap, and generic 4xx/5xx errors
+* Users without protected-metadata permission (decided by ``principals_allowed``, not by group
+  names) get the open ``Donor`` shape; users with it get the canonical ``ProtectedDonor`` shape
+  (``Donor.accession`` + ``ProtectedDonor.*`` + the eight child types). Every nested linked object is
+  re-checked per object and fails closed; hidden children and disallowed statuses are dropped
+* ProtectedDonor/Donor integrity (exactly one linked Donor; matching ``age``, ``sex``,
+  ``hardy_scale``, ``external_id``) is validated on the raw index source and failures are a generic 500;
+  ES timeouts, partial shard failures and mid-page errors are a 503 rather than a truncated file
+* Moves the manifest column set and cell formatting out of ``create_bulk_donor_manifest`` into a
+  pandas-free shared module (``item_utils/donor_manifest_format.py``); CLI output is unchanged. The
+  endpoint additionally prefixes string values starting with ``=``, ``+``, ``-`` or ``@`` with an
+  apostrophe (spreadsheet formula injection); numbers are untouched
+* **Deploy note:** ``ProtectedDonor.embedded_list`` gains ``donor.accession``, ``donor.external_id``,
+  ``donor.age``, ``donor.hardy_scale`` and ``donor.sex``; update the ProtectedDonor ES mapping and
+  reindex ProtectedDonor items before enabling the endpoint for protected users
+* The UI and the pre-built ``clinical_manifest`` ResourceFiles are unchanged
+
+
 2.15.29
 =======
 
