@@ -16,8 +16,9 @@ import Planner from './Planner';
 import LiveItem, { OriginTags } from './LiveItem';
 import { describe } from './provenance';
 import {
-    Badge,
+    Collapsible,
     SourceLinks,
+    fieldName,
     linkTargets,
     portalRequest,
     shortValue,
@@ -42,141 +43,200 @@ const hasOwnDescription = (model) => {
     return !!description && description.replace(/[\s_.-]/g, '').toLowerCase() !== model.name.toLowerCase();
 };
 
-const fieldFilters = [
-    ['all', 'All', () => true],
-    ['links', 'Links', (field) => linkTargets(field.schema).length > 0],
-    ['calculated', 'Calculated', (field) => field.calculated],
-    ['required', 'Required', (field) => field.required],
-];
+// A field's type in everyday words: "Text", "Link", "List of links" rather than string, linkTo or array.
+const typeWords = { string: ['Text', 'text'], integer: ['Number', 'numbers'], number: ['Number', 'numbers'],
+    boolean: ['Yes or no', 'yes or no values'], object: ['Group of fields', 'groups of fields'] };
+function typeLabel(schema) {
+    if (schema.type === 'array') {
+        const items = schema.items || {};
+        const words = items.linkTo ? 'links' : typeWords[items.type]?.[1];
+        return words ? `List of ${words}` : 'List';
+    }
+    if (schema.linkTo) return 'Link';
+    if (Array.isArray(schema.type)) return schema.type.map((type) => typeWords[type]?.[0] || type).join(' or ');
+    return typeWords[schema.type]?.[0] || schema.type || '—';
+}
 
-// A schema's contents. `links` is its links on the map, the first tab when the schema is selected there.
+// A schema's contents, read top to bottom: its links on the map (when selected there), its fields, and the
+// technical details (embeds, diagnostics) folded away at the end.
+// Fields most schemas share (uuid, status, submitted_by, accession…): they say little about one schema, so they are
+// listed apart from the fields that make the schema what it is. Measured on the model rather than listed by hand.
+function standardFieldNames(index) {
+    const counts = new Map();
+    for (const model of index.models) for (const field of model.fields) counts.set(field.name, (counts.get(field.name) || 0) + 1);
+    return new Set([...counts].filter(([, count]) => count > index.models.length / 2).map(([name]) => name));
+}
+
 function Inspector({ model, index, query, onDetail, onSource, live, links }) {
-    const [tab, setTab] = useState(links ? 'links' : 'fields'),
-        [filter, setFilter] = useState('all'),
-        [queries, setQueries] = useState({
-            fields: '',
-            embeds: '',
-            diagnostics: '',
-            links: '',
-        });
-    const local = queries[tab].toLowerCase();
-    const match = (value) => {
+    const [queries, setQueries] = useState({ fields: '', embeds: '' });
+    const standard = useMemo(() => standardFieldNames(index), [index]);
+    const match = (value, local) => {
         const text = String(value).toLowerCase();
-        return text.includes(query.toLowerCase()) && text.includes(local);
+        return text.includes(query.toLowerCase()) && text.includes(local.toLowerCase());
     };
-    const accepts = fieldFilters.find(([key]) => key === filter)[2];
     const fields = model.fields
-        .filter((f) => accepts(f) && match(`${f.name} ${JSON.stringify(f.schema)}${f.calculated ? ' calculated' : ''}`))
+        .filter((f) => match(`${f.name} ${JSON.stringify(f.schema)}${f.calculated ? ' calculated' : ''}`, queries.fields))
         .sort((a, b) => a.name.localeCompare(b.name));
-    const embeds = model.embeds.filter(match);
-    const warnings = index.warnings.filter(match);
-    const totals = { fields: model.fields.length, embeds: model.embeds.length, diagnostics: index.warnings.length };
-    const shown = { fields: fields.length, embeds: embeds.length, diagnostics: warnings.length }[tab];
-    const total = tab === 'fields' ? model.fields.filter(accepts).length : totals[tab];
-    const labels = { ...(links ? { links: 'Links' } : {}), fields: 'Fields', embeds: 'Embeds', diagnostics: 'Diagnostics' };
-    return (
-        <section className="se-inspector" aria-label={`${model.name} contents`}>
-            <div className="se-inspector-tabs" role="tablist" aria-label="Schema contents">
-                {Object.keys(labels).map((name) => (
-                    <button type="button" role="tab" key={name} aria-selected={tab === name} onClick={() => setTab(name)}>
-                        {labels[name]} {name in totals && <span>{totals[name]}</span>}
-                    </button>
+    const embeds = model.embeds.filter((path) => match(path, queries.embeds));
+    // Outgoing links on the map, by the field that holds them (a nested path such as input_files[].value belongs
+    // to input_files).
+    const outgoing = new Map();
+    for (const row of links?.outgoing || []) {
+        const root = fieldName(row.field).split('.')[0];
+        if (!outgoing.has(root)) outgoing.set(root, []);
+        outgoing.get(root).push(row);
+    }
+    const search = (key, label, shown, all) => (
+        <div className="se-inspector-search">
+            <input type="search" aria-label={`Search ${label}`} placeholder={`Search ${label}…`} value={queries[key]}
+                onChange={(e) => setQueries({ ...queries, [key]: e.target.value })} />
+            {shown !== all && <span>{shown} of {all}</span>}
+        </div>
+    );
+    const liveShown = live?.model === model.name;
+    // The value a field holds, in words; a link field names the schemas it points to (from the map when the schema is
+    // selected there, so the concrete view lists concrete types) with its relationship details.
+    const valueCell = (field) => {
+        const label = typeLabel(field.schema);
+        const mapped = outgoing.get(field.name);
+        if (mapped) return mapped.map((link) => (
+            <span className="se-field-links" key={link.key}>
+                {label} to{' '}
+                {link.names.map((name, n) => (
+                    <React.Fragment key={name}>
+                        {n > 0 && ', '}
+                        <button type="button" className="se-selected-schema" onClick={() => links.onSchema(name)}>{name}</button>
+                    </React.Fragment>
                 ))}
-            </div>
-            {tab === 'links' && <div className="se-inspector-links">{links}</div>}
-            <div className="se-inspector-search" hidden={tab === 'links'}>
-                <input
-                    type="search"
-                    aria-label={`Search ${tab}`}
-                    placeholder={`Search ${tab}…`}
-                    value={queries[tab]}
-                    onChange={(e) => setQueries({ ...queries, [tab]: e.target.value })}
-                />
-                <span>{shown === total ? `${total} shown` : `${shown} of ${total}`}</span>
-            </div>
-            {tab === 'fields' && (
-                <div className="se-field-filters" role="group" aria-label="Filter fields">
-                    {fieldFilters.map(([key, label, test]) => (
-                        <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
-                            {label} <span>{model.fields.filter(test).length}</span>
-                        </button>
-                    ))}
-                </div>
-            )}
-            <div className="se-inspector-list" hidden={tab === 'links'}>
-                {tab === 'fields' && fields.map((field) => {
-                    const targets = linkTargets(field.schema),
-                        row = live?.model === model.name ? live.rows.find((r) => r.name === field.name) : null;
+                <button type="button" className="se-field-link-details" onClick={() => links.onDetails(link)}>Details <i className="icon icon-fw icon-angle-right fas" aria-hidden="true" /></button>
+            </span>
+        ));
+        const targets = linkTargets(field.schema);
+        return targets.length ? `${label} to ${targets.join(', ')}` : label;
+    };
+    const fieldTable = (rows) => (
+        <table className="table table-bordered table-striped se-selected-table se-fields-table">
+            <colgroup><col className="se-col-name" /><col /><col className="se-col-value" />{liveShown && <col className="se-col-value" />}</colgroup>
+            <thead className="thead-smaht"><tr><th scope="col">Field</th><th scope="col">Description</th><th scope="col">Value</th>{liveShown && <th scope="col">Live value</th>}</tr></thead>
+            <tbody>
+                {rows.map((field) => {
+                    const row = liveShown ? live.rows.find((r) => r.name === field.name) : null;
+                    const notes = [field.required && 'required', field.calculated && 'calculated'].filter(Boolean);
                     return (
-                        <button type="button"
-                            className="se-field"
-                            key={field.name}
-                            onClick={() =>
-                                onDetail({
-                                    title: `${model.name}.${field.name}`,
-                                    value: field.schema,
-                                    sources: field.sources,
-                                    intro: field.calculated ? `Calculated property · ${field.owner || ''}` : 'Stored schema field',
-                                    sections: row ? [['Live value', row.value], ['Origin evidence', row.evidence]] : [],
-                                })
-                            }>
-                            <span className="se-field-name">
-                                <code>{field.name}</code>
-                                {field.required && <span className="se-field-required">required</span>}
-                            </span>
-                            <span className="se-field-type">
-                                {Array.isArray(field.schema.type) ? field.schema.type.join(' | ') : field.schema.type || '—'}
-                            </span>
-                            <span className="se-field-tags">
-                                {targets.length > 0 && <Badge kind="linkTo">→ {targets.join(' | ')}</Badge>}
-                                {field.calculated && <Badge kind="calculated">Calculated</Badge>}
-                            </span>
-                            {row && (
-                                <span className="se-field-live">
-                                    <OriginTags row={row} />
-                                    {shortValue(row.value)}
-                                    {row.sourceItem && <small> · {row.sourceItem}</small>}
-                                </span>
+                        <tr key={field.name}>
+                            <th scope="row">
+                                <button type="button" className="se-field-open"
+                                    onClick={() =>
+                                        onDetail({
+                                            title: `${model.name}.${field.name}`,
+                                            value: field.schema,
+                                            sources: field.sources,
+                                            intro: field.calculated ? `Calculated property · ${field.owner || ''}` : 'Stored schema field',
+                                            sections: row ? [['Live value', row.value], ['Origin evidence', row.evidence]] : [],
+                                        })
+                                    }>
+                                    {/* Long names break after an underscore, not inside a word. */}
+                                    <code>{field.name.split('_').map((part, n) => <React.Fragment key={n}>{n > 0 && <>_<wbr /></>}{part}</React.Fragment>)}</code>
+                                </button>
+                                {notes.length > 0 && <small className="se-link-notes">{notes.join(' · ')}</small>}
+                            </th>
+                            <td className="se-field-description">{field.schema.description || field.schema.title || ''}</td>
+                            <td>{valueCell(field)}</td>
+                            {liveShown && (
+                                <td className="se-field-live">
+                                    {row && <><OriginTags row={row} />{shortValue(row.value)}{row.sourceItem && <small> · {row.sourceItem}</small>}</>}
+                                </td>
                             )}
-                        </button>
+                        </tr>
                     );
                 })}
-                {tab === 'fields' && !fields.length && <p className="se-inspector-empty">No fields match.</p>}
-                {tab === 'embeds' && (
-                    <>
-                        <p className="se-inspector-note">Explicit and inherited embedded_list entries. Automatic framework embeds are not included.</p>
-                        <SourceLinks sources={[model.embedded_listSource]} onSource={onSource} />
-                        {embeds.map((path) => (
-                            <button type="button"
-                                className="se-field se-embed"
-                                key={path}
-                                onClick={() =>
-                                    onDetail({
-                                        title: path,
-                                        value: { path, segments: path.split('.') },
-                                        sources: [model.embedded_listSource].filter(Boolean),
-                                    })
-                                }>
-                                {path.split('.').map((segment, i) => (
-                                    <React.Fragment key={`${segment}-${i}`}>
-                                        {i > 0 && <span className="se-embed-sep" aria-hidden="true">›</span>}
-                                        <code>{segment}</code>
-                                    </React.Fragment>
-                                ))}
-                            </button>
-                        ))}
-                        {!embeds.length && <p className="se-inspector-empty">No embeds match.</p>}
-                    </>
+            </tbody>
+        </table>
+    );
+    const own = fields.filter((field) => !standard.has(field.name));
+    const common = fields.filter((field) => standard.has(field.name));
+    const incoming = links?.incomingRows || [];
+    return (
+        <>
+            <section className="se-inspector" aria-label={`${model.name} contents`}>
+                <div className="se-inspector-section">
+                    <h3 className="se-inspector-heading">What {/^[AEIOU]/.test(model.name) ? 'an' : 'a'} {model.name} records</h3>
+                    {search('fields', 'fields', fields.length, model.fields.length)}
+                    <div className="se-inspector-table">
+                        {own.length > 0 ? fieldTable(own) : <p className="se-inspector-empty">{queries.fields ? 'No fields match.' : 'Only the standard fields below.'}</p>}
+                    </div>
+                </div>
+                {links && (
+                    <div className="se-inspector-section">
+                        <h3 className="se-inspector-heading">Linked from</h3>
+                        <div className="se-inspector-table">
+                            {incoming.length > 0 ? (
+                                <table className="table table-bordered table-striped se-selected-table se-fields-table">
+                                    <colgroup><col className="se-col-name" /><col /><col className="se-col-value" /></colgroup>
+                                    <thead className="thead-smaht"><tr><th scope="col">Schema</th><th scope="col">How</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+                                    <tbody>
+                                        {incoming.map((row) => (
+                                            <tr key={row.key}>
+                                                <th scope="row">
+                                                    {row.names.map((name, n) => (
+                                                        <React.Fragment key={name}>
+                                                            {n > 0 && ', '}
+                                                            <button type="button" className="se-selected-schema" onClick={() => links.onSchema(name)}>{name}</button>
+                                                        </React.Fragment>
+                                                    ))}
+                                                </th>
+                                                <td>
+                                                    {row.names.length > 1 ? 'List' : 'Lists'} {model.name} items in {row.names.length > 1 ? 'their' : 'its'} <code>{fieldName(row.field)}</code> field
+                                                    {row.notes.length > 0 && <small className="se-link-notes">{row.notes.join(' · ')}</small>}
+                                                </td>
+                                                <td><button type="button" className="se-field-link-details" onClick={() => links.onIncomingDetails(row)}>Details <i className="icon icon-fw icon-angle-right fas" aria-hidden="true" /></button></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            ) : <p className="se-inspector-empty">No other schema on this map links to {model.name}.</p>}
+                        </div>
+                    </div>
                 )}
-                {tab === 'diagnostics' && (
-                    <>
-                        <p className="se-inspector-note">Diagnostics cover the whole snapshot, not only {model.name}. Static analysis does not execute calculated properties, so dynamic definitions may be incomplete.</p>
-                        {warnings.map((warning, i) => <p key={i} className="se-diagnostic">{warning}</p>)}
-                        {!warnings.length && <p className="se-inspector-empty">No matching diagnostics.</p>}
-                    </>
-                )}
-            </div>
-        </section>
+            </section>
+            {/* Standard fields open by themselves while a search matches one of them. */}
+            <Collapsible className="se-inspector-panel" heading="h3" open={!!queries.fields && common.length > 0}
+                title="Standard fields" note={`${common.length} · identifiers, status and submission details that most items share`}>
+                <div className="se-inspector-table">{common.length > 0 && fieldTable(common)}</div>
+            </Collapsible>
+            <Collapsible className="se-inspector-panel" heading="h3" title="Technical details" note={`Embeds ${model.embeds.length} · Diagnostics ${index.warnings.length}`}>
+                <h4 className="se-inspector-subheading">Embeds</h4>
+                <p className="se-inspector-note">Explicit and inherited embedded_list entries. Automatic framework embeds are not included.</p>
+                <SourceLinks sources={[model.embedded_listSource]} onSource={onSource} />
+                {search('embeds', 'embeds', embeds.length, model.embeds.length)}
+                <div className="se-inspector-list">
+                    {/* An embed path can be listed twice (own and inherited), so the position keeps keys unique. */}
+                    {embeds.map((path, n) => (
+                        <button type="button"
+                            className="se-field se-embed"
+                            key={`${path}-${n}`}
+                            onClick={() =>
+                                onDetail({
+                                    title: path,
+                                    value: { path, segments: path.split('.') },
+                                    sources: [model.embedded_listSource].filter(Boolean),
+                                })
+                            }>
+                            {path.split('.').map((segment, i) => (
+                                <React.Fragment key={`${segment}-${i}`}>
+                                    {i > 0 && <span className="se-embed-sep" aria-hidden="true">›</span>}
+                                    <code>{segment}</code>
+                                </React.Fragment>
+                            ))}
+                        </button>
+                    ))}
+                    {!embeds.length && <p className="se-inspector-empty">No embeds match.</p>}
+                </div>
+                <h4 className="se-inspector-subheading">Diagnostics</h4>
+                <p className="se-inspector-note">Diagnostics cover the whole snapshot, not only {model.name}. Static analysis does not execute calculated properties, so dynamic definitions may be incomplete.</p>
+                {index.warnings.map((warning, i) => <p key={i} className="se-diagnostic">{warning}</p>)}
+            </Collapsible>
+        </>
     );
 }
 
@@ -304,7 +364,7 @@ export default function Explorer() {
     // on the map as the first tab beside its fields, embeds and diagnostics.
     const renderSchema = (name, links) => {
         const model = index.models.find((m) => m.name === name);
-        if (!model) return links;
+        if (!model) return links?.incoming;
         const modelConcept = concepts.find((concept) => concept.types.split(' ').includes(model.name));
         return (
             <>
@@ -359,13 +419,12 @@ export default function Explorer() {
                     </dl>
                 </header>
                 {isAdmin && (
-                    <details className="se-live-panel">
-                        <summary>Inspect a live {model.name} item <small>Admin only · loads current portal data</small></summary>
+                    <Collapsible className="se-live-panel" title={`Inspect a live ${model.name} item`} note="Admin only · loads current portal data">
                         {/* A loaded item selects its own schema without moving the reader: the map stays in the view it is
                             in (group map or neighborhood) and the page does not scroll away from the item. */}
                         <LiveItem index={index} query="" onBundle={setBundle} onDetail={setDetail}
                             onSelect={(name) => go({ view: 'schema', schema: name, ...(route.view === 'schema' && route.connections ? { connections: true } : {}) })} />
-                    </details>
+                    </Collapsible>
                 )}
                 <Inspector key={model.name} {...{ model, index, live, links }} query="" onDetail={setDetail} onSource={source} />
             </>
@@ -470,14 +529,13 @@ export default function Explorer() {
                         </button>
                     ))}
                     {detail?.sections?.map(([label, value], i) => (
-                        <details key={i}>
-                            <summary>{label}</summary>
+                        <Collapsible key={i} title={label}>
                             <pre>
                                 {typeof value === 'string'
                                     ? value
                                     : JSON.stringify(value, null, 2)}
                             </pre>
-                        </details>
+                        </Collapsible>
                     ))}
                 </Modal.Body>
             </Modal>

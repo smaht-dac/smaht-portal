@@ -12,6 +12,7 @@ import { groupRelationships, sharedRelationships, panelRelationships } from './r
 import { nodePresentation, stageAccent } from './node-presentation';
 import ResearchOverview, { ConceptSummary } from './ResearchOverview';
 import { explorerIndex } from './explorer-scope';
+import { simpleIndex, isInferred } from './simple-view';
 import { externalContextGroups } from './external-context';
 import { mapSentence, researchLabels, buildResearchMap, concepts } from './research-map';
 import { conceptConnections } from './concept-connections';
@@ -19,7 +20,7 @@ import { overviewRoute } from './explorer-route';
 import { CatalogPanel, catalogGroup } from './SchemaCatalog';
 import { neighborhoodLayout, neighborhoodRoutes } from './neighborhood';
 import CrossGroupConnections, { outsideConnections } from './CrossGroupConnections';
-import { Badge, Filters, visibleEdge, edgeLabel, exportPNG, InfoPopover } from './shared';
+import { Filters, visibleEdge, exportPNG, InfoPopover, fieldName } from './shared';
 
 const defaults = [];
 const colors = { linkTo: '#2368aa', calculated: '#7952a3', reverse: '#986019' };
@@ -33,7 +34,9 @@ export default function Diagram({
     renderSchema,
     catalogSchema = '',
 }) {
-    const index = useMemo(() => explorerIndex(sourceIndex), [sourceIndex]);
+    // Concrete types only (the default) hides abstract types and draws references to them at their concrete subtypes; Full is the schema as declared.
+    const [simple, setSimple] = useState(true);
+    const index = useMemo(() => (simple ? simpleIndex : (scoped) => scoped)(explorerIndex(sourceIndex)), [sourceIndex, simple]);
     const [selected, setSelected] = useState('');
     const [outsideOpen, setOutsideOpen] = useState(false);
     const [expandedExternal, setExpandedExternal] = useState([]);
@@ -76,15 +79,14 @@ export default function Diagram({
     const markerPrefix = 'entity-arrow';
     const svg = useRef(),
         drag = useRef(),
-        relationshipMenu = useRef(),
         typePicker = useRef(),
         mapSettings = useRef(),
         outsidePanel = useRef(),
         outsideCue = useRef();
     useEffect(() => {
         const closeMenus = (event) => {
-            [typePicker.current, mapSettings.current, relationshipMenu.current].forEach((menu) => {
-                if (menu?.open && !menu.contains(event.target)) menu.open = false;
+            [typePicker.current, mapSettings.current].forEach((menu) => {
+                if (menu?.open && !menu.contains(event.target) && !event.target.closest?.('.popover')) menu.open = false;
             });
         };
         document.addEventListener('pointerdown', closeMenus);
@@ -699,13 +701,15 @@ export default function Diagram({
         return new Map([...bases].map(([base, heirs]) => [base, [...heirs].sort()]));
     }, [shownGroups]);
     const edgeTooltip = (g) => {
-        const fields = [...new Set(g.edges.map((e) => e.field))];
+        const fields = [...new Set(g.edges.map((e) => fieldName(e.field)))];
         const sources = [...new Set(g.edges.map((e) => e.from))], targets = [...new Set(g.edges.map((e) => e.to))];
         const heirs = sources.filter((name) => name !== g.from);
         const lines = [`${endLabel(g.from)} → ${endLabel(g.to)}`, `${fields.length === 1 ? 'Field' : 'Fields'}: ${fields.join(', ')}`];
         if (g.shared && heirs.length) lines.push(`Defined on ${g.from}; also on its ${heirs.length} ${heirs.length === 1 ? 'subtype' : 'subtypes'}: ${heirs.join(', ')}`);
         else if (sources.length > 1 || sources[0] !== g.from) lines.push(`From ${sources.join(', ')}`);
         if (targets.length > 1 || targets[0] !== g.to) lines.push(`To ${targets.join(', ')}`);
+        const declared = [...new Set(g.edges.filter((e) => e.inferred).map((e) => e.declaredTarget))];
+        if (declared.length) lines.push(`Inferred: the field accepts any ${declared.join(' or ')}; ${g.to} is one of its subtypes`);
         const sentence = g.edges.map(mapSentence).find(Boolean);
         if (sentence) lines.push(`On the Donor to data map: ${sentence.text}`);
         lines.push(`${g.edges.length} ${g.edges.length === 1 ? 'reference' : 'references'} · click for details`);
@@ -715,11 +719,11 @@ export default function Diagram({
     // `room` (characters) drops the map verb when the caption would not fit its branch; the tooltip keeps it.
     const edgeCaption = (g, room = Infinity) => {
         if (g.panel) {
-            const unique = [...new Set(g.edges.map((e) => e.field))];
+            const unique = [...new Set(g.edges.map((e) => fieldName(e.field)))];
             return unique.length === 1 ? unique[0] : `${unique.length} fields`;
         }
         // Several fields are counted, as on panel arrows; their names are in the tooltip and the details.
-        const unique = [...new Set(g.edges.map((e) => e.field))];
+        const unique = [...new Set(g.edges.map((e) => fieldName(e.field)))];
         const fields = unique.length === 1 ? unique[0] : `${unique.length} fields`;
         const sentence = g.edges.map(mapSentence).find(Boolean);
         const heirs = g.shared ? new Set(g.edges.map((e) => e.from).filter((name) => name !== g.from)).size : 0;
@@ -762,7 +766,7 @@ export default function Diagram({
             const { points, straight } = routes[g.key];
             // The chip names one field by its last step, at most 16 characters of it, and several by their count; the
             // full paths are in the arrow's tooltip and in the details it opens.
-            const fieldNames = [...new Set(g.edges.map((e) => e.field))];
+            const fieldNames = [...new Set(g.edges.map((e) => fieldName(e.field)))];
             const field = fieldNames.length === 1 ? fieldNames[0].split('.').pop() : `${fieldNames.length} fields`;
             // An opened arrow has the map to itself, so its labels may be longer.
             const room = g.opened ? 26 : 16;
@@ -870,42 +874,65 @@ export default function Diagram({
     const showAllTypes = useCallback(() => onBrowseAll?.(), [onBrowseAll]);
     const overviewProps = { index, nodes: overviewNodes, onAllTypes: showAllTypes, onDetail, onNavigate };
     if (researchOverview) return <ResearchOverview {...overviewProps} />;
-    // The selected schema's links on this map: an inheritance note, then its links by direction.
-    const schemaLinks = selected && (
+    // The selected schema's links grouped by field: one row per field and relationship kind, with the schemas on the
+    // other side (`side` is 'to' or 'from') listed together.
+    const linkRows = (references, side) => {
+        const rows = new Map();
+        for (const e of references) {
+            const key = JSON.stringify([e.field, e.kind, !!e.reverse]);
+            if (!rows.has(key)) rows.set(key, { key, field: e.field, names: [], edges: [],
+                notes: [e.reverse ? 'reverse' : e.kind === 'calculated' && 'calculated'].filter(Boolean) });
+            const row = rows.get(key);
+            if (!row.names.includes(e[side])) row.names.push(e[side]);
+            row.edges.push(e);
+        }
+        return [...rows.values()].map((row) => { return { ...row, names: row.names.sort() }; })
+            .sort((a, b) => fieldName(a.field).localeCompare(fieldName(b.field)) || a.key.localeCompare(b.key));
+    };
+    // The selected schema's links on this map. Its own link fields (outgoing) are rows of the schema's Fields table, so
+    // they are handed over as data; links from other schemas (incoming) are their own table.
+    const incomingRows = selected ? linkRows(incident.filter((e) => e.from !== selected), 'from') : [];
+    const incomingLinks = selected && (
         <>
-            {shared.inherited[selected] && <p className="se-inheritance-detail">{shared.inherited[selected].fields.size} reference fields inherited from { [...shared.inherited[selected].owners].join(', ') }. Their shared definitions are drawn at the base types in the group overview.</p>}
-            {[
-                { key: 'out', title: 'Links from this schema', rows: incident.filter((e) => e.from === selected), column: 'Links to' },
-                { key: 'in', title: 'Links to this schema', rows: incident.filter((e) => e.from !== selected), column: 'Linked from' },
-            ].filter((part) => part.rows.length).map((part) => (
-                <div className="se-relationship-section" key={part.key}>
-                    <h5 className="se-relationship-section-title">{part.title} <span>{part.rows.length}</span></h5>
-                    <table className="se-selected-table">
-                        <colgroup><col className="se-col-schema" /><col /><col className="se-col-kind" /><col className="se-col-action" /></colgroup>
-                        <thead><tr><th scope="col">{part.column}</th><th scope="col">Field</th><th scope="col">Kind</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-                        <tbody>
-                            {part.rows.map((e) => (
-                                <tr key={`${e.from}-${e.field}-${e.to}-${e.kind}`}>
-                                    <th scope="row">
-                                        <button type="button" className="se-selected-schema" onClick={() => choose(part.key === 'out' ? e.to : e.from)}>{part.key === 'out' ? e.to : e.from}</button>
-                                    </th>
-                                    <td><code>{e.field}</code></td>
-                                    <td><Badge kind={e.kind}>{edgeLabel(e)}</Badge></td>
-                                    <td className="se-selected-action"><button type="button" onClick={() => inspect({ ...e, edges: [e] })}>Details <i className="icon icon-fw icon-angle-right fas" aria-hidden="true" /></button></td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            ))}
-            {!incident.length && (
-                <p className="se-flow-note">{domain && !neighbors && !showExternal && externalGroups.length
-                    ? 'No links inside this group. Its links go to other groups: turn on Links to other groups, or open External connections on the schema.'
-                    : 'No visible links. Turn on more relationship kinds under Relationships, or show more types.'}
-                </p>
+            {incomingRows.length > 0 && (
+                <table className="table table-bordered table-striped se-selected-table se-links-table">
+                    <thead className="thead-smaht"><tr><th scope="col">Field</th><th scope="col">Schema</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+                    <tbody>
+                        {incomingRows.map((row) => (
+                            <tr key={row.key}>
+                                <th scope="row">
+                                    <code>{fieldName(row.field)}</code>
+                                    {row.notes.length > 0 && <small className="se-link-notes">{row.notes.join(' · ')}</small>}
+                                </th>
+                                <td>
+                                    {row.names.map((name, i) => (
+                                        <React.Fragment key={name}>
+                                            {i > 0 && ', '}
+                                            <button type="button" className="se-selected-schema" onClick={() => choose(name)}>{name}</button>
+                                        </React.Fragment>
+                                    ))}
+                                </td>
+                                <td className="se-selected-action">
+                                    <button type="button" onClick={() => inspect({ from: row.names.join(', '), to: selected, edges: row.edges })}>
+                                        Details <i className="icon icon-fw icon-angle-right fas" aria-hidden="true" />
+                                    </button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
             )}
+            {!incomingRows.length && <p className="se-inspector-empty">No other schema on this map links here.</p>}
         </>
     );
+    const schemaLinks = selected && {
+        incoming: incomingLinks,
+        incomingRows,
+        onIncomingDetails: (row) => inspect({ from: row.names.join(', '), to: selected, edges: row.edges }),
+        outgoing: linkRows(incident.filter((e) => e.from === selected), 'to'),
+        onSchema: choose,
+        onDetails: (row) => inspect({ from: selected, to: row.names.join(', '), edges: row.edges }),
+    };
     const groupPage = route.view === 'group' && !!domain && !conceptContext;
     const groupList = groupPage && groupTab === 'list';
     const diagram = (
@@ -944,69 +971,80 @@ export default function Diagram({
             )}
             <div className="se-diagram-controls">
                 <div className="se-map-tool-section" role="group" aria-label="Diagram filters">
-                    {(showDomains || neighborhoodView) && (
-                        <span className="se-control-info">
-                            <label>Connections
-                                <select aria-label="Connection detail" value={selected && !neighborhoodView ? 'selected' : neighborhoodView && connectionMode === 'panels' ? 'shared' : connectionMode} onChange={(event) => { setConnectionMode(event.target.value); setMoves({}); }} disabled={!!selected && !neighborhoodView}>
-                                    {selected && !neighborhoodView && <option value="selected">Selected type: exact links</option>}
-                                    {!neighborhoodView && <option value="panels">Between panels</option>}
-                                    <option value="shared">Shared definitions</option>
-                                    <option value="all">All references</option>
-                                </select>
-                            </label>
-                            <InfoPopover id="se-connections-info" label="About Connections" title="Connections">
-                                {/* The option in use is explained first, under the same name the menu shows. */}
-                                {selected && !neighborhoodView && (
-                                    <p><strong>Selected type: exact links</strong>: shown while a schema is selected. Only that schema&apos;s own arrows are drawn, field by field, so this choice is fixed. Deselect the schema to choose one of the views below.</p>
-                                )}
-                                {!neighborhoodView && <p><strong>Between panels</strong>: one arrow for each pair of panels, carrying all the links between them. Click an arrow to see its schema arrows.</p>}
-                                <p><strong>Shared definitions</strong>: arrows between schemas. A link that subtypes inherit is drawn once, from their base type.</p>
-                                <p><strong>All references</strong>: every schema&apos;s own arrows, including each subtype&apos;s copy of an inherited link.</p>
-                            </InfoPopover>
-                        </span>
-                    )}
-                    {showDomains && domain && !neighbors && (
-                        <span className="se-control-info">
-                            <label className="se-external-toggle"><input type="checkbox" checked={showExternal} onChange={(e) => { setShowExternal(e.target.checked); setMoves({}); }} />Links to other groups</label>
-                            <InfoPopover id="se-external-info" label="About Links to other groups" title="Links to other groups">
-                                <p>Cards on the right stand for the other groups this group links to or from, each with its number of links. Expand a card to show its schemas.</p>
-                                <p>Turn this off to see this group on its own.</p>
-                            </InfoPopover>
-                        </span>
-                    )}
                     <span className="se-control-info">
-                        <details ref={relationshipMenu}>
-                            <summary>Relationships {kinds.length}/3 <i className="icon icon-angle-down fas" aria-hidden="true" /></summary>
-                            <div className="se-link-filter-popover"><Filters kinds={kinds} onChange={setKinds} /></div>
-                        </details>
-                        <InfoPopover id="se-relationships-info" label="About Relationships" title="Relationships">
-                            <p><strong>Link</strong>: a field stored on the item that points to another item (solid arrow).</p>
-                            <p><strong>Calculated</strong>: a field the portal computes when the item is read (dashed arrow).</p>
-                            <p><strong>Reverse</strong>: a calculated field that lists the items linking back to this one.</p>
+                        <label>View
+                            <select aria-label="Schema view" value={simple ? 'simple' : 'full'} onChange={(event) => { setSimple(event.target.value === 'simple'); setMoves({}); }}>
+                                <option value="full">Full model</option>
+                                <option value="simple">Concrete types only</option>
+                            </select>
+                        </label>
+                        <InfoPopover id="se-view-info" label="About View" title="View">
+                            <p><strong>Full model</strong>: every schema as declared, including abstract base types such as Sample and SampleSource.</p>
+                            <p><strong>Concrete types only</strong>: abstract base types are hidden. A field that points to an abstract type is drawn to each of its concrete subtypes as a dotted arrow, because the schema allows any of them; which ones are used depends on the data.</p>
                         </InfoPopover>
                     </span>
-                    <details className="se-type-picker" ref={typePicker}>
-                        <summary>Types {nodes.filter((n) => !hidden.includes(n.name)).length}/{nodes.length} <i className="icon icon-angle-down fas" aria-hidden="true" /></summary>
-                        <div className="se-type-popover">
-                            <input aria-label="Filter types" placeholder="Filter types…" value={typeQuery} onChange={(e) => setTypeQuery(e.target.value)} />
-                            <div className="se-toolbar">
-                                <button type="button" onClick={() => setVisibility([])}>Show all</button>
-                                <button type="button" onClick={() => setVisibility(nodes.map((n) => n.name))}>Hide all</button>
-                                <button type="button" onClick={() => setVisibility(defaults)}>Defaults</button>
-                            </div>
-                            <div>
-                                {nodes.filter((n) => n.name.toLowerCase().includes(typeQuery.toLowerCase())).map((n) => (
-                                    <label key={n.name}>
-                                        <input type="checkbox" checked={!hidden.includes(n.name)} onChange={(e) => setVisibility(e.target.checked ? hidden.filter((v) => v !== n.name) : [...hidden, n.name])} />
-                                        {n.name}
-                                    </label>
-                                ))}
-                            </div>
-                        </div>
-                    </details>
                     <details className="se-map-settings" ref={mapSettings}>
                         <summary>Map settings <i className="icon icon-angle-down fas" aria-hidden="true" /></summary>
+                        {/* Everything but View: choices most readers never need, kept out of the toolbar. */}
                         <div className="se-map-settings-popover">
+                            {(showDomains || neighborhoodView) && (
+                                <span className="se-control-info">
+                                    <label>Connections
+                                        <select aria-label="Connection detail" value={selected && !neighborhoodView ? 'selected' : neighborhoodView && connectionMode === 'panels' ? 'shared' : connectionMode} onChange={(event) => { setConnectionMode(event.target.value); setMoves({}); }} disabled={!!selected && !neighborhoodView}>
+                                            {selected && !neighborhoodView && <option value="selected">Selected type: exact links</option>}
+                                            {!neighborhoodView && <option value="panels">Between panels</option>}
+                                            <option value="shared">Shared definitions</option>
+                                            <option value="all">All references</option>
+                                        </select>
+                                    </label>
+                                    <InfoPopover id="se-connections-info" label="About Connections" title="Connections">
+                                        {/* The option in use is explained first, under the same name the menu shows. */}
+                                        {selected && !neighborhoodView && (
+                                            <p><strong>Selected type: exact links</strong>: shown while a schema is selected. Only that schema&apos;s own arrows are drawn, field by field, so this choice is fixed. Deselect the schema to choose one of the views below.</p>
+                                        )}
+                                        {!neighborhoodView && <p><strong>Between panels</strong>: one arrow for each pair of panels, carrying all the links between them. Click an arrow to see its schema arrows.</p>}
+                                        <p><strong>Shared definitions</strong>: arrows between schemas. A link that subtypes inherit is drawn once, from their base type.</p>
+                                        <p><strong>All references</strong>: every schema&apos;s own arrows, including each subtype&apos;s copy of an inherited link.</p>
+                                    </InfoPopover>
+                                </span>
+                            )}
+                            {showDomains && domain && !neighbors && (
+                                <span className="se-control-info">
+                                    <label className="se-external-toggle"><input type="checkbox" checked={showExternal} onChange={(e) => { setShowExternal(e.target.checked); setMoves({}); }} />Links to other groups</label>
+                                    <InfoPopover id="se-external-info" label="About Links to other groups" title="Links to other groups">
+                                        <p>Cards on the right stand for the other groups this group links to or from, each with its number of links. Expand a card to show its schemas.</p>
+                                        <p>Turn this off to see this group on its own.</p>
+                                    </InfoPopover>
+                                </span>
+                            )}
+                            <span className="se-control-info se-settings-relationships">
+                                <span className="se-settings-label">Relationships</span>
+                                <InfoPopover id="se-relationships-info" label="About Relationships" title="Relationships">
+                                    <p><strong>Link</strong>: a field stored on the item that points to another item (solid arrow).</p>
+                                    <p><strong>Calculated</strong>: a field the portal computes when the item is read (dashed arrow).</p>
+                                    <p><strong>Reverse</strong>: a calculated field that lists the items linking back to this one.</p>
+                                </InfoPopover>
+                                <Filters kinds={kinds} onChange={setKinds} />
+                            </span>
+                            <details className="se-type-picker" ref={typePicker}>
+                                <summary>Types {nodes.filter((n) => !hidden.includes(n.name)).length}/{nodes.length} <i className="icon icon-angle-down fas" aria-hidden="true" /></summary>
+                                <div className="se-type-popover">
+                                    <input aria-label="Filter types" placeholder="Filter types…" value={typeQuery} onChange={(e) => setTypeQuery(e.target.value)} />
+                                    <div className="se-toolbar">
+                                        <button type="button" onClick={() => setVisibility([])}>Show all</button>
+                                        <button type="button" onClick={() => setVisibility(nodes.map((n) => n.name))}>Hide all</button>
+                                        <button type="button" onClick={() => setVisibility(defaults)}>Defaults</button>
+                                    </div>
+                                    <div>
+                                        {nodes.filter((n) => n.name.toLowerCase().includes(typeQuery.toLowerCase())).map((n) => (
+                                            <label key={n.name}>
+                                                <input type="checkbox" checked={!hidden.includes(n.name)} onChange={(e) => setVisibility(e.target.checked ? hidden.filter((v) => v !== n.name) : [...hidden, n.name])} />
+                                                {n.name}
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+                            </details>
                             <label>Group
                                 <select aria-label="Schema group" value={domain} onChange={(e) => chooseDomain(e.target.value)}>
                                     <option value="">All groups</option>
@@ -1294,7 +1332,7 @@ export default function Diagram({
                                             : 'se-dim'
                                         : ''}>
                                     <path
-                                        className={`se-edge ${g.cardArrow ? 'se-card-edge' : displayKind}${g.panel && !g.cardArrow ? ' se-panel-edge' : ''}${g.opened ? ' se-opened-edge' : ''}${hoverEdge?.key === g.key || hoverEdge?.keys?.has(g.key) ? ' se-traced-edge' : ''}`}
+                                        className={`se-edge ${g.cardArrow ? 'se-card-edge' : displayKind}${g.panel && !g.cardArrow ? ' se-panel-edge' : ''}${isInferred(g) ? ' se-inferred-edge' : ''}${g.opened ? ' se-opened-edge' : ''}${hoverEdge?.key === g.key || hoverEdge?.keys?.has(g.key) ? ' se-traced-edge' : ''}`}
                                         d={routed ? routes[g.key].d : d}
                                         markerEnd={`url(#${markerPrefix}-${g.cardArrow ? `card${tracedCard(g) ? '-active' : ''}` : displayKind})`}
                                         markerStart={g.both ? `url(#${markerPrefix}-card-start${tracedCard(g) ? '-active' : ''})` : undefined}
@@ -1515,7 +1553,7 @@ export default function Diagram({
             </div>
             {selected ? (
                 <section id="entity-details" className="se-selected-panel" aria-label={`${selected} details`}>
-                    {renderSchema ? renderSchema(selected, schemaLinks) : schemaLinks}
+                    {renderSchema ? renderSchema(selected, schemaLinks) : schemaLinks?.incoming}
                 </section>
             ) : conceptContext && (
                 <ConceptSummary concept={conceptContext} connections={conceptContext.connections} graph={conceptGraph} index={index}

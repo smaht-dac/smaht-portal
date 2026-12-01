@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { describe } from './provenance';
 import { loadItem } from './item-api';
-import { Badge, shortValue } from './shared';
+import { Badge, Collapsible, shortValue } from './shared';
 import { itemLinkMap, linkSelection, itemName, fieldLinks, knownType } from './ItemLinkDiagram';
 
 export function OriginTags({ row }) {
@@ -254,9 +254,9 @@ export default function LiveItem({
                         <input className="se-value-filter" type="search" aria-label="Filter fields" placeholder="Filter fields…"
                             value={filter} onChange={(e) => setFilter(e.target.value)} />
                     </h5>
-                    <table className="se-selected-table se-value-tree">
+                    <table className="table table-bordered table-striped se-selected-table se-value-tree">
                         <colgroup><col className="se-col-field" /><col /><col className="se-col-source" /><col className="se-col-action" /></colgroup>
-                        <thead><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+                        <thead className="thead-smaht"><tr><th scope="col">Field</th><th scope="col">Value</th><th scope="col">Source</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
                         <tbody>
                             {shown.map((row) => (
                                 <ValueRow key={`${bundle.id}:${row.path}`} {...{ row, bundle, query: normalized, inspect, request: showLink }} />
@@ -264,12 +264,11 @@ export default function LiveItem({
                             {!shown.length && <tr><td colSpan={4}>No fields match “{filter}”.</td></tr>}
                         </tbody>
                     </table>
-                    <details id="item-notes" className="se-item-notes">
-                        <summary>Provenance notes ({provenance.notes.length})</summary>
+                    <Collapsible className="se-item-notes" title="Provenance notes" note={String(provenance.notes.length)}>
                         {provenance.notes.map((note, i) => (
                             <p key={i}>{note}</p>
                         ))}
-                    </details>
+                    </Collapsible>
                 </div>
             )}
         </section>
