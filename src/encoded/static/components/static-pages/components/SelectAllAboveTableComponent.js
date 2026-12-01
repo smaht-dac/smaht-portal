@@ -21,6 +21,7 @@ import {
 import { Alerts } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/Alerts';
 import { display as dateTimeDisplay } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/LocalizedTime';
 import { useUserDownloadAccess } from '../../util/hooks';
+import { HoverablePopoverTrigger } from '../../shared/HoverablePopoverTrigger';
 
 export const SelectAllAboveTableComponent = (props) => {
     const {
@@ -74,29 +75,41 @@ export const SelectAllAboveTableComponent = (props) => {
                         Download {selectedItems?.size || 0} Selected Files
                     </SelectedItemsDownloadButton>
                 ) : (
-                    <OverlayTrigger
-                        trigger={['hover', 'focus']}
-                        placement="top"
-                        overlay={
-                            deniedAccessPopoverType === 'login' ? (
-                                renderLoginAccessPopover()
-                            ) : deniedAccessPopoverType === 'protected' ? (
-                                renderProtectedAccessPopover()
-                            ) : (
-                                <></>
-                            )
-                        }>
-                        <button
-                            type="button"
-                            className="download-button btn btn-primary btn-sm me-05 align-items-center pe-auto"
-                            disabled={true}>
-                            <i className="icon icon-download fas me-03" />
-                            Download {selectedItems?.size || 0} Selected Files
-                        </button>
-                    </OverlayTrigger>
+                    <DeniedAccessDownloadButton
+                        {...{ deniedAccessPopoverType }}
+                        selectedCount={selectedItems?.size || 0}
+                    />
                 )}
             </div>
         </div>
+    );
+};
+
+/**
+ * Disabled download button whose access popover stays open while hovered, so
+ * users can click links inside it
+ */
+const DeniedAccessDownloadButton = ({
+    deniedAccessPopoverType,
+    selectedCount,
+}) => {
+    let overlay = null;
+    if (deniedAccessPopoverType === 'login') {
+        overlay = renderLoginAccessPopover();
+    } else if (deniedAccessPopoverType === 'protected') {
+        overlay = renderProtectedAccessPopover();
+    }
+
+    return (
+        <HoverablePopoverTrigger overlay={overlay}>
+            <button
+                type="button"
+                className="download-button btn btn-primary btn-sm me-05 align-items-center pe-none"
+                disabled={true}>
+                <i className="icon icon-download fas me-03" />
+                Download {selectedCount} Selected Files
+            </button>
+        </HoverablePopoverTrigger>
     );
 };
 

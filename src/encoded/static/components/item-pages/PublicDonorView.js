@@ -71,7 +71,27 @@ export const renderLoginAccessPopover = () => {
                 Open Data - Log in to Download
             </PopoverHeader>
             <PopoverBody>
-                Login/Create a SMaHT portal account to download open data.
+                <p>
+                    Login/Create a SMaHT portal account to download open data.
+                </p>
+                <p className="mb-0">
+                    For more information about login or creating a SMaHT Portal
+                    account, please see{' '}
+                    <a
+                        href="/docs/access/data-availability-and-access"
+                        target="_blank"
+                        rel="noreferrer noopener">
+                        Data Availability and Access
+                    </a>{' '}
+                    and{' '}
+                    <a
+                        href="/docs/access/getting-dbgap-access"
+                        target="_blank"
+                        rel="noreferrer noopener">
+                        Getting dbGaP Access
+                    </a>
+                    .
+                </p>
             </PopoverBody>
         </Popover>
     );
@@ -80,11 +100,23 @@ export const renderProtectedAccessPopover = () => {
     return (
         <Popover className={'popover download-popover protected'}>
             <PopoverHeader as="h3">
-                Protected Data - Access Needed
+                Protected Data - Approval for Access Required
             </PopoverHeader>
             <PopoverBody>
-                This data is protected. To download this data, you must apply to
-                for access to SMaHT protected data on dbGaP.
+                <p>
+                    This data is protected. To download this data, you must
+                    apply to for access to SMaHT protected data on dbGaP.
+                </p>
+                <p className="mb-0">
+                    For more information about data access, please see{' '}
+                    <a
+                        href="/docs/access/getting-dbgap-access"
+                        target="_blank"
+                        rel="noreferrer noopener">
+                        Getting dbGaP Access
+                    </a>
+                    .
+                </p>
             </PopoverBody>
         </Popover>
     );
