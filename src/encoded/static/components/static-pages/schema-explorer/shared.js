@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId, useState } from 'react';
 import OverlayTrigger from 'react-bootstrap/esm/OverlayTrigger';
 import Popover from 'react-bootstrap/esm/Popover';
 import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
@@ -8,6 +8,9 @@ export const labels = {
     calculated: 'Calculated',
     reverse: 'Reverse',
 };
+// Field paths mark list fields with [] (sample_sources[]). Readers see the plain name; a list is described in words.
+export const fieldName = (path) => path.replaceAll('[]', '');
+export const isMultiple = (path) => path.includes('[]');
 export const visibleEdge = (edge, kinds) =>
     kinds.includes(edge.kind) || (edge.reverse && kinds.includes('reverse'));
 export const edgeLabel = (edge) =>
@@ -22,6 +25,26 @@ export const shortValue = (value) =>
           value['@id'] ||
           `Object (${Object.keys(value).length} fields)`
             : JSON.stringify(value);
+// A section that opens and closes the way the portal's own do (ConsortiumHub, facets): a plus or minus icon before
+// the title. `open` forces it open (e.g. while a search matches inside); the body stays mounted while closed so
+// anything loaded inside it (a live item) is kept.
+export function Collapsible({ title, note, open: forced = false, className = '', heading: Heading = 'div', children }) {
+    const [open, setOpen] = useState(false);
+    const id = useId();
+    const shown = forced || open;
+    return (
+        <div className={`se-collapsible ${className}`}>
+            <Heading className="se-collapsible-heading">
+                <button type="button" className="se-collapsible-toggle" aria-expanded={shown} aria-controls={id} onClick={() => setOpen(!shown)}>
+                    <i className={`icon icon-fw fas ${shown ? 'icon-minus' : 'icon-plus'}`} aria-hidden="true" />
+                    <span>{title}</span>
+                    {note && <small>{note}</small>}
+                </button>
+            </Heading>
+            <div id={id} className="se-collapsible-body" hidden={!shown}>{children}</div>
+        </div>
+    );
+}
 export function Badge({ children, kind = '' }) {
     return <span className={`se-badge ${kind}`}>{children}</span>;
 }

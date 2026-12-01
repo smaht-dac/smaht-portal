@@ -1,5 +1,5 @@
 import React from 'react';
-import { SourceLinks } from './shared';
+import { Collapsible, SourceLinks, fieldName } from './shared';
 import { relationshipPresentation } from './relationship-presentation';
 
 // `meaning`, when given, is the link-specific explanation written for a single relationship; it replaces the
@@ -14,15 +14,14 @@ export default function RelationshipDetails({ references, index, intro, meaning,
                     <h4>{entry.title}</h4>
                     {entry.meaning && <p>{entry.meaning}</p>}
                     <div className="se-connection-meta">
-                        <code>{entry.field}</code>
+                        <code>{fieldName(entry.field)}</code>
                         <span>{entry.from.length === 1 ? entry.from[0] : `${entry.from.length} source types`} → {entry.to}</span>
-                        <span>{entry.multiple ? 'Multiple references' : 'Single reference'}</span>
+                        <span>{entry.multiple ? 'One or more references' : 'Single reference'}</span>
                         {entry.kind !== 'linkTo' && <span>{entry.kind === 'reverse' ? 'Reverse relationship' : 'Calculated relationship'}</span>}
                     </div>
                 </article>
             ))}
-            <details className="se-connection-technical">
-                <summary>Technical details · fields, JSON &amp; sources</summary>
+            <Collapsible className="se-connection-technical" title="Technical details" note="fields, JSON and sources">
                 {intro && <p>{intro}</p>}
                 <ul>{references.map((edge, i) => <li key={i}><code>{edge.from}.{edge.field}</code> → <code>{edge.to}</code></li>)}</ul>
                 {entries.filter((entry) => entry.description && entry.description !== entry.meaning).map((entry) => (
@@ -30,7 +29,7 @@ export default function RelationshipDetails({ references, index, intro, meaning,
                 ))}
                 <SourceLinks sources={sources} onSource={onSource} />
                 <pre>{JSON.stringify(references, null, 2)}</pre>
-            </details>
+            </Collapsible>
         </div>
     );
 }

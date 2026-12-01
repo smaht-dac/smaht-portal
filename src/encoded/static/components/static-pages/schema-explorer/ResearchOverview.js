@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { buildResearchMap, researchLabels, traceProvenance, overviewFlow, conceptIcons, branchOf } from './research-map';
 import { routeEdges } from './routing';
 import { domains } from './domains';
-import { exportPNG, InfoPopover } from './shared';
+import { exportPNG, InfoPopover, fieldName } from './shared';
 
 function lines(text) {
     const result = [''];
@@ -31,7 +31,7 @@ function RelationshipRow({ edge, section, graph, onInspect, onTrace }) {
     const from = edge.fromLabel || nodeLabel(graph, edge.from), to = edge.toLabel || nodeLabel(graph, edge.to);
     const sources = (edge.sources || [edge.from]).map((id) => nodeLabel(graph, id));
     const other = section === 'incoming' ? listLabel(sources) : section === 'outgoing' ? to : `${listLabel(sources)} → ${to}`;
-    const fields = [...new Set(edge.edges.map((reference) => reference.field))];
+    const fields = [...new Set(edge.edges.map((reference) => fieldName(reference.field)))];
     const owners = [...new Set(edge.edges.map((reference) => reference.from))];
     // Pointing at a row traces its references on the map above.
     const trace = onTrace ? { onMouseEnter: () => onTrace(edge.edges), onMouseLeave: () => onTrace(null), onFocus: () => onTrace(edge.edges), onBlur: () => onTrace(null) } : {};
@@ -52,15 +52,23 @@ function RelationshipRow({ edge, section, graph, onInspect, onTrace }) {
 }
 
 // Rows that share a target and wording describe the same link from different schemas, so they are shown once.
-function mergeRelationships(edges) {
+// Incoming and internal rows are keyed by their fields (as the schema page's Linked from table), so a reference to an
+// abstract type that the concrete view draws to each of its subtypes stays one row, its schemas listed together.
+function mergeRelationships(edges, side) {
     const merged = new Map();
+    const fields = (edge) => [...new Set(edge.edges.map((reference) => reference.field))].sort();
     for (const edge of edges) {
-        const key = JSON.stringify([edge.to, edge.question, edge.explanation]);
+        const key = JSON.stringify(side === 'incoming' || side === 'internal' ? [fields(edge), edge.question, edge.explanation]
+            : [edge.to, edge.question, edge.explanation]);
         const existing = merged.get(key);
-        if (!existing) merged.set(key, { ...edge, sources: [edge.from] });
-        else merged.set(key, { ...existing, key: `${existing.key}+${edge.key}`, edges: [...existing.edges, ...edge.edges], sources: [...existing.sources, edge.from] });
+        if (!existing) merged.set(key, { ...edge, sources: [edge.from], targets: [edge.to] });
+        else merged.set(key, { ...existing, key: `${existing.key}+${edge.key}`, edges: [...existing.edges, ...edge.edges],
+            sources: [...new Set([...existing.sources, edge.from])], targets: [...new Set([...existing.targets, edge.to])] });
     }
-    return [...merged.values()].map((edge) => (edge.sources.length > 1 ? { ...edge, fromLabel: `${edge.sources.length} schemas` } : edge));
+    return [...merged.values()].map((edge) => {
+        const labelled = edge.sources.length > 1 ? { ...edge, fromLabel: `${edge.sources.length} schemas` } : edge;
+        return edge.targets.length > 1 ? { ...labelled, toLabel: edge.targets.join(', ') } : labelled;
+    });
 }
 
 // Splits concept relationships by reference direction so incoming and outgoing links read separately.
@@ -77,7 +85,7 @@ function relationshipSections(edges, concept) {
         sections[fromInside && toInside ? 2 : fromInside ? 0 : 1].edges.push(edge);
     }
     return sections.filter((section) => section.edges.length).map((section) => {
-        return { ...section, edges: mergeRelationships(section.edges) };
+        return { ...section, edges: mergeRelationships(section.edges, section.key) };
     });
 }
 
@@ -90,8 +98,8 @@ function RelationshipSection({ section, graph, onInspect, onTrace }) {
     return (
         <div className="se-relationship-section">
             <h5 className="se-relationship-section-title">{section.label} <span>{section.edges.length}</span></h5>
-            <table className="se-relationship-table">
-                <thead><tr><th scope="col">{section.column}</th><th scope="col">Meaning</th><th scope="col">Stored in field</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+            <table className="table table-bordered table-striped se-relationship-table">
+                <thead className="thead-smaht"><tr><th scope="col">{section.column}</th><th scope="col">Meaning</th><th scope="col">Stored in field</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
                 <tbody>{edges.map((edge) => <RelationshipRow key={edge.key} edge={edge} section={section.key} graph={graph} onInspect={onInspect} onTrace={onTrace} />)}</tbody>
             </table>
             {hidden > 0 && <button type="button" className="se-relationship-more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show fewer' : `Show ${hidden} more`}</button>}
