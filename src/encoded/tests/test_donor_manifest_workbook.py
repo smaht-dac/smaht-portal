@@ -94,4 +94,4 @@ def test_dbgap_user_sees_protected_donors_but_not_in_review_children(workbook, w
 def test_invalid_selection_and_methods(workbook, es_testapp):
     es_testapp.post_json('/donor-manifest/', {'donors': []}, status=400)
     es_testapp.get('/donor-manifest/', status=400)
-    es_testapp.get('/donor-manifest/?donors=ST001;bad', status=400)
+    es_testapp.get('/donor-manifest/?donors=ST001%3Bbad', status=400)
