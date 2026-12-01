@@ -231,7 +231,9 @@ def _allowed(meta):
     status = meta['item']['status']
     if meta['collection'] == 'Donor':
         return status in dm.DONOR_STATUSES
-    return status in dm.PROTECTED_STATUSES
+    if meta['collection'] == 'ProtectedDonor':
+        return status in dm.PROTECTED_STATUSES
+    return status in dm.LINKED_STATUSES
 
 
 def test_real_index_documents_carry_what_the_endpoint_relies_on(matrix):

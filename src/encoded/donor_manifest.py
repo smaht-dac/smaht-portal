@@ -14,7 +14,12 @@ Design (see CHANGELOG / docs/source/manifest.rst):
   *protected* shape: ``Donor.accession`` + ``ProtectedDonor.*`` + the eight child
   item types, one row per selected ProtectedDonor. Everybody else gets the *open*
   shape: ``Donor.accession`` + the open ``Donor.*`` columns, one row per selected
-  Donor. Protected columns are never emitted to a user without that capability.
+  Donor. Protected columns are never emitted to a user without that capability, and
+  never through the Donor-rooted path.
+* **Per-type status allowlists.** Open-shape Donor roots: ``open``, ``open-early``,
+  ``open-network`` (consortium-only tiers stay gated by ``principals_allowed``).
+  ProtectedDonor roots: ``protected``, ``protected-early``, ``protected-network``,
+  ``in review``. Linked child items: any of those seven approved statuses.
 * **Selection only.** ``donors`` (alias ``accessions``, as the existing UI posts) lists
   Donor accessions, Donor uuids or external ids. A missing, empty or malformed
   selection is a 400; there is no "all donors" mode and no user ``status``/``study``/
@@ -93,13 +98,17 @@ ES_TIMEOUT = '30s'
 # Total time budget for all ES work in one request (stay below proxy timeouts).
 MAX_ES_SECONDS = 50
 
-# Per-type status allowlists. Deliberately a strict subset, per item type, of the
-# statuses approved for the manifest: open/protected tiers plus ``in review``.
-DONOR_STATUSES = ('open', 'open-early', 'open-network', 'in review')
+# Per-type status allowlists, each a subset of the statuses approved for the manifest.
+# Open-shape rows are Donors in an open tier only (a Donor carrying ``in review`` or a
+# protected status is never an open-shape row). Protected-shape rows are ProtectedDonors
+# in a protected tier or ``in review``; their linked child items may carry any approved
+# status, so permitted open-tier clinical data is included alongside protected data.
+DONOR_STATUSES = ('open', 'open-early', 'open-network')
 PROTECTED_STATUSES = ('protected', 'protected-early', 'protected-network', 'in review')
+LINKED_STATUSES = DONOR_STATUSES + PROTECTED_STATUSES
 
 SELECTION_KEYS = ('donors', 'accessions')
-IDENTIFIER_PATTERN = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{1,127}$')
+IDENTIFIER_PATTERN = re.compile(r'^[A-Za-z0-9_-]{2,128}$')
 UUID_PATTERN = re.compile(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
 )
@@ -272,7 +281,7 @@ def filter_nested_for_user(
     tree: Optional[Dict[str, Any]] = None,
     *,
     donor_statuses: Sequence[str] = DONOR_STATUSES,
-    protected_statuses: Sequence[str] = PROTECTED_STATUSES,
+    linked_statuses: Sequence[str] = LINKED_STATUSES,
     _top: bool = True,
 ) -> Dict[str, Any]:
     """Return a deep-enough copy of ``node`` with every hidden linked object removed.
@@ -301,7 +310,7 @@ def filter_nested_for_user(
     for relation, subtree in tree.items():
         if relation not in node:
             continue
-        statuses = donor_statuses if (_top and relation == 'donor') else protected_statuses
+        statuses = donor_statuses if (_top and relation == 'donor') else linked_statuses
         raw = node[relation]
         items = raw if isinstance(raw, list) else [raw]
         kept = []
@@ -312,7 +321,7 @@ def filter_nested_for_user(
                 filter_nested_for_user(
                     item, principals, subtree,
                     donor_statuses=donor_statuses,
-                    protected_statuses=protected_statuses,
+                    linked_statuses=linked_statuses,
                     _top=False,
                 )
             )

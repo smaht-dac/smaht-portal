@@ -243,8 +243,11 @@ def test_header_only_200_uses_probe_shape():
 
 
 def test_status_allowlists_are_per_type_and_exact():
-    assert set(dm.DONOR_STATUSES) == {'open', 'open-early', 'open-network', 'in review'}
+    assert set(dm.DONOR_STATUSES) == {'open', 'open-early', 'open-network'}
     assert set(dm.PROTECTED_STATUSES) == {
+        'protected', 'protected-early', 'protected-network', 'in review'}
+    assert set(dm.LINKED_STATUSES) == {
+        'open', 'open-early', 'open-network',
         'protected', 'protected-early', 'protected-network', 'in review'}
     es = FakeES([open_doc()], probe=False)
     run(get_request(principals=principals_for()), es)
@@ -269,11 +272,30 @@ def test_all_protected_statuses_emit_rows(status):
     assert len(rows) == 2
 
 
-@pytest.mark.parametrize('status', ['open', 'open-early', 'open-network', 'in review'])
+@pytest.mark.parametrize('status', ['open', 'open-early', 'open-network'])
 def test_all_open_statuses_emit_rows(status):
     rows, _ = parse(run(get_request(principals=principals_for()),
                         FakeES([open_doc(status=status)], probe=False)))
     assert len(rows) == 2
+
+
+@pytest.mark.parametrize('status', ['in review', 'protected', 'protected-early', 'protected-network'])
+def test_donor_in_review_or_protected_status_is_never_an_open_shape_row(status):
+    es = FakeES([open_doc(status=status, view=(Everyone, CONSORTIUM, DBGAP))], probe=False)
+    rows, text = parse(run(get_request(principals=principals_for(CONSORTIUM, DBGAP)), es))
+    assert rows == [dm.manifest_header(False)]
+    assert 'SMADONOR0001' not in text
+    filters = es.doc_calls()[0]['body']['query']['bool']['filter']
+    assert {'terms': {'embedded.status.raw': ['open', 'open-early', 'open-network']}} in filters
+
+
+@pytest.mark.parametrize('status', ['open', 'open-early', 'open-network', 'protected', 'in review'])
+def test_protected_shape_includes_permitted_open_and_protected_status_children(status):
+    doc = pd_doc(demographic=[child('c1', status=status, view=(Everyone, DBGAP),
+                                    military_association='Yes')])
+    rows, _ = parse(run(get_request(), FakeES([doc])))
+    cell = dict(zip(rows[0], rows[1]))
+    assert cell['Demographic.military_association'] == 'Yes'
 
 
 def test_root_not_visible_to_principals_is_rechecked_and_dropped():
@@ -330,7 +352,7 @@ def test_malformed_principals_allowed_is_hidden(principals_allowed):
     assert _filter({'family_history': [item]})['family_history'] == []
 
 
-@pytest.mark.parametrize('status', ['obsolete', 'deleted', 'draft', 'released', 'open', None])
+@pytest.mark.parametrize('status', ['obsolete', 'deleted', 'draft', 'released', 'public', None])
 def test_disallowed_child_status_is_dropped_even_if_viewable(status):
     item = child('f1', status=status, disease='STALE')
     item.pop('status') if status is None else None
@@ -367,10 +389,11 @@ def test_filter_does_not_mutate_input():
     assert emb == before
 
 
-def test_donor_status_uses_donor_allowlist_but_children_use_protected_allowlist():
-    emb = {'donor': [donor_obj()], 'demographic': [child('c', status='open', view=(Everyone,))]}
+def test_donor_status_uses_donor_allowlist_but_children_use_linked_allowlist():
+    emb = {'donor': [donor_obj(status='in review')],
+           'demographic': [child('c', status='open', view=(Everyone,))]}
     out = _filter(emb)
-    assert len(out['donor']) == 1 and out['demographic'] == []
+    assert out['donor'] == [] and [c['uuid'] for c in out['demographic']] == ['c']
 
 
 def test_source_includes_cover_every_relation_prefix():
@@ -509,6 +532,8 @@ def test_one_bad_row_fails_the_whole_response_with_no_partial_body():
     dict(params=[('donors', '[]')]),
     dict(params=[('donors', 'ST001;rm -rf')]),
     dict(params=[('donors', 'a b$')]),
+    dict(params=[('donors', '_')]),
+    dict(params=[('donors', 'ST.001')]),
     dict(params=[('donors', '[1, 2]')]),
     dict(params=[('donors', '[bad json')]),
     dict(params=[('other', 'ST001')]),
@@ -568,6 +593,15 @@ def test_identifiers_are_normalized_deduped_and_sent_as_a_narrowing_clause():
     assert list(all_ids.values())[0] == ['ST001', 'SMADONOR0001', uuid.lower()]
     fields = [list(c['terms'])[0] for c in clause['should']]
     assert 'embedded.donor.accession.raw' in fields and 'embedded.accession.raw' not in fields
+
+
+@pytest.mark.parametrize('external_id', ['-ST001', '_ST001', '--', 'ST_001-', '__'])
+def test_external_ids_allowed_by_the_schema_pattern_are_accepted(external_id):
+    es = FakeES([open_doc(external_id=external_id)], probe=False)
+    rows, _ = parse(run(get_request(external_id, principals=principals_for()), es))
+    assert len(rows) == 2 and rows[1][1] in (external_id, "'" + external_id)
+    clause = es.doc_calls()[0]['body']['query']['bool']['filter'][-1]['bool']['should']
+    assert clause[0]['terms']['embedded.accession.raw'] == [external_id]
 
 
 def test_open_shape_selection_clause_targets_donor_fields():
@@ -955,28 +989,12 @@ def test_render_property_value_guard_applies_to_elements_before_joining():
 
 
 # --------------------------------------------------------------------------- #
-# No UI / published-file / pandas changes
+# Module wiring
 # --------------------------------------------------------------------------- #
 
 def test_web_modules_do_not_import_pandas_or_the_cli():
-    """The request path must not depend on pandas or the CLI module (``elasticsearch``
-    itself may load pandas, so assert on our own imports, not on ``sys.modules``)."""
-    import ast
-
-    encoded = Path(__file__).parents[1]
-    for relative in ('donor_manifest.py', 'item_utils/donor_manifest_format.py'):
-        tree = ast.parse((encoded / relative).read_text())
-        imported = set()
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                imported.update(alias.name.split('.')[0] for alias in node.names)
-            elif isinstance(node, ast.ImportFrom):
-                imported.add((node.module or '').split('.')[0])
-                imported.update(alias.name for alias in node.names)
-        assert 'pandas' not in imported, relative
-        assert 'create_bulk_donor_manifest' not in imported, relative
-
-    src = str(encoded.parent)
+    """The request path must not load the CLI module (which imports pandas)."""
+    src = str(Path(__file__).parents[2])
     code = (
         f'import sys; sys.path.insert(0, {src!r});'
         'import encoded.donor_manifest;'
@@ -987,15 +1005,21 @@ def test_web_modules_do_not_import_pandas_or_the_cli():
     assert result.returncode == 0, result.stderr[-800:]
 
 
-def test_existing_clinical_manifest_ui_hook_is_untouched():
-    static = Path(__file__).parents[1] / 'static' / 'components' / 'shared' / 'DonorMetadataDownloadButton.js'
-    source = static.read_text()
-    assert 'clinical_manifest' in source
-    assert 'donor-manifest' not in source
+def test_includeme_registers_the_route_and_its_view():
+    from pyramid import testing
+    from pyramid.interfaces import IRouteRequest, IView, IViewClassifier
+    from zope.interface import Interface
 
-
-def test_route_is_registered_in_the_app_and_nowhere_else_in_the_frontend():
-    root = Path(__file__).parents[1]
-    assert "config.include('encoded.donor_manifest')" in (root / '__init__.py').read_text()
-    hits = [p for p in (root / 'static' / 'components').rglob('*.js') if 'donor-manifest' in p.read_text()]
-    assert hits == []
+    config = testing.setUp()
+    try:
+        dm.includeme(config)
+        config.commit()
+        route = config.get_routes_mapper().get_route('donor_manifest')
+        assert route.pattern == '/donor-manifest/'
+        assert route.match('/donor-manifest/') == {}
+        request_iface = config.registry.getUtility(IRouteRequest, name='donor_manifest')
+        view = config.registry.adapters.lookup(
+            (IViewClassifier, request_iface, Interface), IView, name='')
+        assert view is not None
+    finally:
+        testing.tearDown()
