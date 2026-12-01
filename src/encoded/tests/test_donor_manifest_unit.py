@@ -1023,3 +1023,42 @@ def test_includeme_registers_the_route_and_its_view():
         assert view is not None
     finally:
         testing.tearDown()
+
+
+# --------------------------------------------------------------------------- #
+# Anomalous Donor carrying a protected* status
+# --------------------------------------------------------------------------- #
+
+@pytest.mark.parametrize('status', ['protected', 'protected-early', 'protected-network'])
+def test_anomalous_protected_status_donor_is_never_an_open_shape_row(status):
+    """A Donor mis-set to a protected* status is viewable by everyone under the base ACL.
+    Even if it reaches the endpoint (ES returns it, principals match), an ordinary
+    open-shape user must not receive it."""
+    es = FakeES([open_doc(status=status, view=(Everyone,))], probe=False)
+    request = get_request('ST001', principals=principals_for())
+    response = run(request, es)
+    rows, text = parse(response)
+    assert rows == [dm.manifest_header(False)]
+    assert response.headers['X-Manifest-Rows'] == '0'
+    for call in es.doc_calls():  # and the query itself never asks for it
+        filters = call['body']['query']['bool']['filter']
+        assert {'terms': {'embedded.status.raw': list(dm.DONOR_STATUSES)}} in filters
+    assert not set(dm.DONOR_STATUSES) & {'protected', 'protected-early', 'protected-network'}
+
+
+def test_anomalous_protected_status_donor_does_not_validate_or_expose_protected_metadata():
+    """Protected metadata stays rooted in a permission-visible ProtectedDonor and its
+    linked children: a protected-status Donor is not a protected-data source, and the
+    nested filter drops it from the visible tree (only its raw accession is read for
+    the already-validated pairing)."""
+    doc = pd_doc(donor=donor_obj(status='protected', view=(Everyone,), demographic=[
+        child('x', military_association='DONOR-SIDE-PROTECTED')]))
+    filtered = dm.filter_nested_for_user(doc['embedded'], frozenset(principals_for(DBGAP)))
+    assert filtered['donor'] == []
+    rows, text = parse(run(get_request(), FakeES([doc])))
+    assert 'DONOR-SIDE-PROTECTED' not in text
+    assert len(rows) == 2  # the row is the permission-visible ProtectedDonor
+    # a ProtectedDonor the user cannot view yields nothing, whatever its Donor looks like
+    hidden = pd_doc(view=('group.admin',), donor=donor_obj(status='protected', view=(Everyone,)))
+    rows, _ = parse(run(get_request(), FakeES([hidden])))
+    assert len(rows) == 1
