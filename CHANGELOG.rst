@@ -7,6 +7,36 @@ smaht-portal
 Change Log
 ----------
 
+2.15.29
+=======
+
+`PR 802: Group release summaries by donor and improve notification errors <https://github.com/smaht-dac/smaht-portal/pull/802>`_
+
+* Groups the release summary's full list by donor, with tissue codes after the donor label
+  (e.g. ``SMHT004 (Male, 57 yrs-old): 3AD, 3Q``) and file-format counts summed over its tissues
+* Splits the overview into Core-assay, Non-core assay and Other data sections, with a count for
+  each description and file format
+* Removes the unused ``/get_released_files_text/`` endpoint
+* Returns fixed user-facing errors from the notification status, email recipient and send endpoints,
+  and logs the exception on the server instead of exposing its details
+
+
+2.15.28
+=======
+
+`PR 805: Data Matrix: IngestionSubmission facets and columns <https://github.com/smaht-dac/smaht-portal/pull/805>`_
+
+* Add facets and columns to the IngestionSubmission page
+
+
+2.15.27
+=======
+
+`PR 798: Add props to ontology term for tissue info <https://github.com/smaht-dac/smaht-portal/pull/798>`_
+
+* add internal_code and standardized_recovery_description props to ontology term for tissue browser
+
+
 2.15.26
 =======
 
