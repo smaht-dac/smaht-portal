@@ -340,7 +340,11 @@ export default function TissueTypeView({
     // Brain regions (e.g. "Brain, Frontal Lobe") have BrainPathologyReports,
     // whose aliquot table isn't designed yet -- they keep the donor-level table.
     const isBrainTissue = /^brain\b/i.test(tissueName);
-    const smahtAcronym = tissue_type ? getTissueInternalCodeFromFacetTerm(tissue_type) : null;
+    // Prefer the OntologyTerm's own internal_code; fall back to the
+    // hand-maintained map until that field is populated for every term.
+    const smahtAcronym =
+        uberon_id?.internal_code ||
+        (tissue_type ? getTissueInternalCodeFromFacetTerm(tissue_type) : null);
     // Each distinct TPC code among this tissue_type's Tissues with its
     // preservation type -- sequenced (Frozen/Fresh) codes first, then Fixed.
     const tpcCodeEntries = useMemo(() => {
@@ -386,9 +390,16 @@ export default function TissueTypeView({
         });
         return Array.from(subtypes).sort();
     }, [allTissuesForType, tissueName]);
-    // Tissue.anatomical_location is recorded per Tissue, so donors can differ
-    // -- each distinct value is listed, as submitted.
+    // Prefer the OntologyTerm's standardized_recovery_description (one
+    // canonical value per tissue type). Until that field is populated, fall
+    // back to Tissue.anatomical_location, which is recorded per Tissue so
+    // donors can differ -- each distinct value is listed, as submitted.
+    const standardizedRecoveryDescription =
+        uberon_id?.standardized_recovery_description?.trim() || null;
     const collectionDetails = useMemo(() => {
+        if (standardizedRecoveryDescription) {
+            return [standardizedRecoveryDescription];
+        }
         const locations = new Set();
         allTissuesForType.forEach((t) => {
             const location = t?.anatomical_location?.trim();
@@ -397,7 +408,7 @@ export default function TissueTypeView({
             }
         });
         return Array.from(locations).sort();
-    }, [allTissuesForType]);
+    }, [allTissuesForType, standardizedRecoveryDescription]);
 
     const [isLoading, setIsLoading] = useState(true);
     const [fileCount, setFileCount] = useState(0);
