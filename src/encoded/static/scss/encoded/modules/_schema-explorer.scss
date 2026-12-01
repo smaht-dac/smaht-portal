@@ -300,6 +300,8 @@
     .se-canvas { display: block; width: 100%; height: 65vh; min-height: 400px; border: 1px solid #dee2e6; border-radius: 5px; background: white; touch-action: none; user-select: none; }
     .entity-node { cursor: grab; rect { fill: white; stroke: #ced4da; stroke-width: 1.5; } text { fill: $gray-70; font-size: 13px; } .se-subtitle { font-size: 11px; fill: #5d5e63; } &.selected rect { stroke: $seafoam-60; stroke-width: 3; } }
     .se-edge { fill: none; stroke-width: 1.5; cursor: pointer; &.linkTo { stroke: #2368aa; } &.calculated { stroke: #7952a3; stroke-dasharray: 8 4; } &.reverse { stroke: #986019; stroke-dasharray: 4 3; } &:hover, &:focus { stroke-width: 4; } }
+    // Concrete types only: a reference drawn to a subtype of its abstract declared target.
+    .se-edge.se-inferred-edge.linkTo { stroke-dasharray: 1.5 4; stroke-linecap: round; }
     .se-edge-label { font-size: 10px; text-anchor: middle; paint-order: stroke; stroke: white; stroke-width: 3px; fill: $gray-70; cursor: pointer; }
     .se-dim { opacity: .15; }
     .se-map-settings { position: relative; }

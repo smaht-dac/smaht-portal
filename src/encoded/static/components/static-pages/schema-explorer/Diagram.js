@@ -12,6 +12,7 @@ import { groupRelationships, sharedRelationships, panelRelationships } from './r
 import { nodePresentation, stageAccent } from './node-presentation';
 import ResearchOverview, { ConceptSummary } from './ResearchOverview';
 import { explorerIndex } from './explorer-scope';
+import { simpleIndex, isInferred } from './simple-view';
 import { externalContextGroups } from './external-context';
 import { mapSentence, researchLabels, buildResearchMap, concepts } from './research-map';
 import { conceptConnections } from './concept-connections';
@@ -33,7 +34,9 @@ export default function Diagram({
     renderSchema,
     catalogSchema = '',
 }) {
-    const index = useMemo(() => explorerIndex(sourceIndex), [sourceIndex]);
+    // Simple hides abstract types and draws references to them at their concrete subtypes; Full is the schema as declared.
+    const [simple, setSimple] = useState(false);
+    const index = useMemo(() => (simple ? simpleIndex : (scoped) => scoped)(explorerIndex(sourceIndex)), [sourceIndex, simple]);
     const [selected, setSelected] = useState('');
     const [outsideOpen, setOutsideOpen] = useState(false);
     const [expandedExternal, setExpandedExternal] = useState([]);
@@ -706,6 +709,8 @@ export default function Diagram({
         if (g.shared && heirs.length) lines.push(`Defined on ${g.from}; also on its ${heirs.length} ${heirs.length === 1 ? 'subtype' : 'subtypes'}: ${heirs.join(', ')}`);
         else if (sources.length > 1 || sources[0] !== g.from) lines.push(`From ${sources.join(', ')}`);
         if (targets.length > 1 || targets[0] !== g.to) lines.push(`To ${targets.join(', ')}`);
+        const declared = [...new Set(g.edges.filter((e) => e.inferred).map((e) => e.declaredTarget))];
+        if (declared.length) lines.push(`Inferred: the field accepts any ${declared.join(' or ')}; ${g.to} is one of its subtypes`);
         const sentence = g.edges.map(mapSentence).find(Boolean);
         if (sentence) lines.push(`On the Donor to data map: ${sentence.text}`);
         lines.push(`${g.edges.length} ${g.edges.length === 1 ? 'reference' : 'references'} · click for details`);
@@ -944,6 +949,18 @@ export default function Diagram({
             )}
             <div className="se-diagram-controls">
                 <div className="se-map-tool-section" role="group" aria-label="Diagram filters">
+                    <span className="se-control-info">
+                        <label>View
+                            <select aria-label="Schema view" value={simple ? 'simple' : 'full'} onChange={(event) => { setSimple(event.target.value === 'simple'); setMoves({}); }}>
+                                <option value="full">Full model</option>
+                                <option value="simple">Concrete types only</option>
+                            </select>
+                        </label>
+                        <InfoPopover id="se-view-info" label="About View" title="View">
+                            <p><strong>Full model</strong>: every schema as declared, including abstract base types such as Sample and SampleSource.</p>
+                            <p><strong>Concrete types only</strong>: abstract base types are hidden. A field that points to an abstract type is drawn to each of its concrete subtypes as a dotted arrow, because the schema allows any of them; which ones are used depends on the data.</p>
+                        </InfoPopover>
+                    </span>
                     {(showDomains || neighborhoodView) && (
                         <span className="se-control-info">
                             <label>Connections
@@ -1294,7 +1311,7 @@ export default function Diagram({
                                             : 'se-dim'
                                         : ''}>
                                     <path
-                                        className={`se-edge ${g.cardArrow ? 'se-card-edge' : displayKind}${g.panel && !g.cardArrow ? ' se-panel-edge' : ''}${g.opened ? ' se-opened-edge' : ''}${hoverEdge?.key === g.key || hoverEdge?.keys?.has(g.key) ? ' se-traced-edge' : ''}`}
+                                        className={`se-edge ${g.cardArrow ? 'se-card-edge' : displayKind}${g.panel && !g.cardArrow ? ' se-panel-edge' : ''}${isInferred(g) ? ' se-inferred-edge' : ''}${g.opened ? ' se-opened-edge' : ''}${hoverEdge?.key === g.key || hoverEdge?.keys?.has(g.key) ? ' se-traced-edge' : ''}`}
                                         d={routed ? routes[g.key].d : d}
                                         markerEnd={`url(#${markerPrefix}-${g.cardArrow ? `card${tracedCard(g) ? '-active' : ''}` : displayKind})`}
                                         markerStart={g.both ? `url(#${markerPrefix}-card-start${tracedCard(g) ? '-active' : ''})` : undefined}
