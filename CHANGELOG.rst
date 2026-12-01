@@ -7,7 +7,7 @@ smaht-portal
 Change Log
 ----------
 
-2.15.24
+2.15.29
 =======
 
 `PR 802: Group release summaries by donor and improve notification errors <https://github.com/smaht-dac/smaht-portal/pull/802>`_
@@ -19,6 +19,47 @@ Change Log
 * Removes the unused ``/get_released_files_text/`` endpoint
 * Returns fixed user-facing errors from the notification status, email recipient and send endpoints,
   and logs the exception on the server instead of exposing its details
+
+
+2.15.28
+=======
+
+`PR 805: Data Matrix: IngestionSubmission facets and columns <https://github.com/smaht-dac/smaht-portal/pull/805>`_
+
+* Add facets and columns to the IngestionSubmission page
+
+
+2.15.27
+=======
+
+`PR 798: Add props to ontology term for tissue info <https://github.com/smaht-dac/smaht-portal/pull/798>`_
+
+* add internal_code and standardized_recovery_description props to ontology term for tissue browser
+
+
+2.15.26
+=======
+
+`PR 800: Data Matrix: Reorder colums for Bulk WGS <https://github.com/smaht-dac/smaht-portal/pull/800>`_
+
+* Move Fiber-seq next to WGS - PacBio in the Data Matrix's Bulk WGS column group
+
+
+2.15.25
+=======
+
+`PR 803: feat: add status facet back to browse and search tables <https://github.com/smaht-dac/smaht-portal/pull/803>`_
+
+* Add status facet to file tables
+
+
+2.15.24
+=======
+
+`PR 804: feat: reorder benchmarking page tissue codes <https://github.com/smaht-dac/smaht-portal/pull/804>`_
+
+* Reorder tissue names on benchmarking pages to include the code first
+* Correct the benchmarking tissue description to list five tissue types (adding skin) instead of four
 
 
 2.15.23
