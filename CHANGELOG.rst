@@ -20,7 +20,10 @@ On-demand, per-user donor manifest (backend only)
 * Users without protected-metadata permission (decided by ``principals_allowed``, not by group
   names) get the open ``Donor`` shape; users with it get the canonical ``ProtectedDonor`` shape
   (``Donor.accession`` + ``ProtectedDonor.*`` + the eight child types). Every nested linked object is
-  re-checked per object and fails closed; hidden children and disallowed statuses are dropped
+  re-checked per object and fails closed; hidden children and disallowed statuses are dropped.
+  Open-shape rows are Donors in ``open``/``open-early``/``open-network``; protected-shape rows are
+  ProtectedDonors in ``protected``/``protected-early``/``protected-network``/``in review``, with linked
+  items in any of those seven statuses
 * ProtectedDonor/Donor integrity (exactly one linked Donor; matching ``age``, ``sex``,
   ``hardy_scale``, ``external_id``) is validated on the raw index source and failures are a generic 500;
   ES timeouts, partial shard failures and mid-page errors are a 503 rather than a truncated file
