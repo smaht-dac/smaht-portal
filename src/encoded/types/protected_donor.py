@@ -104,7 +104,16 @@ def _build_protected_donor_embedded_list():
         'medical_history.exposures.route',
         'medical_history.exposures.substance',
 
-        'donor.tissues.tissue_type'
+        'donor.tissues.tissue_type',
+
+        # Paired Donor scalars: the /donor-manifest/ endpoint validates the
+        # ProtectedDonor <-> Donor pairing from this raw embedded source (a change
+        # here needs a ProtectedDonor mapping update + reindex).
+        'donor.accession',
+        'donor.external_id',
+        'donor.age',
+        'donor.hardy_scale',
+        'donor.sex',
     ]
 
 

@@ -137,6 +137,19 @@ authoritative files over copied details; use `README.rst` for the longer macOS s
   `deploy/docker/elasticsearch` track upstream images and are not pinned to a Debian release
   by this repository.
 
+## On-demand donor manifest (`/donor-manifest/`)
+
+`src/encoded/donor_manifest.py` serves the per-user donor manifest; its module docstring is the
+design record. The column set and cell rules are shared with the offline CLI through the pandas-free
+`src/encoded/item_utils/donor_manifest_format.py` (the CLI is the formatting oracle; keep the
+differential tests in `tests/test_donor_manifest_unit.py` green). The nested-object filter fails
+closed on purpose: do not swap in `snovault.util.filter_embedded`, which lets through nested objects
+that lack `principals_allowed`. Changing `ProtectedDonor.embedded_list` needs a mapping update and
+reindex. `tests/test_donor_manifest_integration.py` runs on Postgres only (real ACLs, real
+`/@@index-data` documents, `/debug_user_principals` for real principals), so it works locally; the
+`@pytest.mark.workbook` ES tests need AWS (SQS) credentials even locally. Run tests with the repo's
+`PYTHONPATH=src`, because the `smht` virtualenv installs `encoded` editable from another checkout.
+
 ## `skip_default_facets=true` + `additional_facet=type` is an HTTP 400 in Snovault
 
 Requesting `type` as an `additional_facet` while also passing `skip_default_facets=true` makes
