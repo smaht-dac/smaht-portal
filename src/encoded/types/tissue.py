@@ -49,6 +49,8 @@ def _build_tissue_embedded_list() -> List[str]:
         "uberon_id.identifier",
         "uberon_id.grouping_term",
         "uberon_id.description",
+        "uberon_id.internal_code",
+        "uberon_id.standardized_recovery_description",
     ]
 
 
