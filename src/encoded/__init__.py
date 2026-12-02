@@ -27,6 +27,7 @@ from .local_roles import LocalRolesAuthorizationPolicy
 from pyramid.settings import asbool
 from snovault.app import session, json_from_path, configure_dbsession, changelogs
 from snovault.elasticsearch import APP_FACTORY
+from .email_search import add_email_search_view
 from snovault.elasticsearch.interfaces import INVALIDATION_SCOPE_ENABLED
 from .appdefs import APP_VERSION_REGISTRY_KEY
 from .schema_formats import format_checker  # noqa
@@ -401,6 +402,7 @@ def main(global_config, **local_config):
     if 'elasticsearch.server' in config.registry.settings:
         config.include('snovault.elasticsearch')
         config.include('snovault.search.search')
+        add_email_search_view(config)  # app-local q=<complete email> exact match for Users
         config.include('encoded.browse')
         config.include('snovault.search.compound_search')
 
