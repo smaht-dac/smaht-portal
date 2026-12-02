@@ -154,6 +154,45 @@ code. `src/encoded/tests/test_okta.py::TestCanonicalRedirect` pins this.
 the token exchange, token revocation, and discovery/JWKS fetches. A different
 Okta domain suffix needs adding there, or login fails on deployed origins only.
 
+## Okta-hosted expired sign-in recovery
+
+The SRCE-hosted sign-in page owns the terminal **Back to sign in** link shown
+after an expired transaction. The Okta Sign-In Widget can point that link to the
+organization root, which starts the generic Okta Dashboard flow instead of
+returning a SMaHT user to the portal. The SMaHT-only snippet
+[`okta-hosted-page-expired-back-link.js`](okta-hosted-page-expired-back-link.js)
+rewrites only that terminal org-root link. It leaves the widget's in-flow
+`data-se="cancel"` link untouched.
+
+Before using the snippet, save the currently published hosted page as a
+rollback copy. Replace `SMAHT_CLIENT` with the SMaHT SPA client ID for the
+specific Okta tenant, then set `SMAHT_ORIGINS` to exactly that client's
+registered portal origins whose sign-in redirect URI is
+`{origin}/okta/callback`. Do not include hosts from another tenant or an origin
+without that callback registration. Add the function and its wiring line to the
+hosted sign-in page after `oktaSignIn` is created and outside any app-specific
+block; this placement lets it use the remembered SMaHT origin when an expired
+view has no app context. Preview the page, then publish it through the tenant's
+normal admin workflow.
+
+The portal origin is taken from Okta's request context only when the app ID,
+callback path, and origin all match the configured allowlist. On a context-free
+expired view, the snippet uses a same-tab `sessionStorage` value that it
+previously recorded and revalidates against that same allowlist. A different
+app clears the remembered value. With no valid context, it leaves the widget's
+default link unchanged. Verify that an expired SMaHT transaction returns to
+the correct portal origin, that the in-flow cancel remains in-page, and that
+other apps retain their own behavior. A linked Google test identity is needed
+to reproduce the full expired Google sign-in sequence; the supplied local
+synthetic harness covers valid SMaHT context, remembered context, wrong
+origin/path, another app, tampered storage, no context, and preservation of the
+in-flow cancel control.
+
+For rollback, restore the saved hosted-page version and verify the published
+version marker. Apply and verify the test-tenant configuration before adapting
+the values for another tenant; production and staging must use their own
+registered client IDs and callback-origin allowlists.
+
 ## Code layout
 
 | File | Role |
