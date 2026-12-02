@@ -18,6 +18,35 @@ How to Create a SMaHT Data Portal Account
         </a>
     </div>
 
+Follow the account-creation steps according to your SMaHT Network status:
+
+* If you are **not a SMaHT Network member**, follow the self-registration steps below. This creates an account for open-access data.
+* If you **are a Network member**, you must have your membership verified by the Organization Center (OC), then contact the Data Analysis Center (DAC) to request a Network-member account. Do not use non-member self-registration to request Network-member access.
+
+All users sign in with a Google Account linked to an institutional or organizational email address. The portal's sign-in flow is managed by Okta. Personal addresses from free email providers such as Gmail, Yahoo, or Outlook cannot be used.
+
+.. _okta-verify-setup:
+
+Okta Verify setup (if prompted)
+-------------------------------
+
+After you select **Sign in with Google**, Okta may ask you to enroll a phone for multi-factor authentication (MFA). Set up Okta Verify only if prompted during sign-in.
+
+**Recommended setup:** Enroll Okta Verify on a smartphone that you regularly use to sign in to the SMaHT Data Portal. Keep the sign-in page open on a computer while you add your account to the app.
+
+#. Keep the SMaHT sign-in page open on a computer. On your phone, install the Okta Verify app from the Apple App Store or Google Play.
+#. Open Okta Verify and follow the instructions to add your account.
+#. When prompted, scan the QR code shown in the browser on your computer.
+#. Return to the browser and complete the enrollment. At future sign-ins, use the verification option Okta presents, such as approving a push notification or entering a code from the app.
+
+For platform-specific steps, see Okta's guides for `iOS <https://help.okta.com/eu/en-us/content/topics/end-user/ov-new-install-qr-ios.htm>`__ or `Android <https://help.okta.com/eu/en-us/Content/Topics/end-user/ov-new-install-qr-android.htm>`__.
+
+**Okta FastPass:** If the SMaHT sign-in page offers FastPass, you can follow Okta's prompts to use your device passcode or biometrics for sign-in. FastPass is available only when enabled for the SMaHT Portal. See Okta's `FastPass guide <https://help.okta.com/OIE/en-us/Content/topics/identity-engine/devices/fp/fp-main.htm>`__ for more information.
+
+**Other verification options:** If you cannot use Okta Verify, choose another method only if it is offered on the SMaHT sign-in page. If you need help setting up Okta Verify or no available option works for you, contact the `SMaHT Portal Helpdesk <mailto:smhelp@hms-dbmi.atlassian.net?subject=Okta%20Verify%20help>`__ or use the **Helpdesk** button at the top of the `SMaHT Portal homepage <https://data.smaht.org>`__.
+
+For protected-access data, self-registration alone is not sufficient. You must use the institutional email address linked to your NIH/eRA or Login.gov account and obtain dbGaP approval. See the `data access documentation <https://data.smaht.org/docs/access/data-availability-and-access>`__ for details.
+
 
 
 *******************************************
@@ -31,7 +60,7 @@ For non-SMaHT Network members, you can create a data portal account through self
 
 |
 
-NOTE: Due to the nature of our donor consent agreement, raw data and other data/metadata that might be considered as self-identifying information are protected under the dbGaP access. To learn about what are open- vs protected-access data from the SMaHT Network, as well as the instructions on how to obtain access to the protected data, please see our documentation `here <https://data.smaht.org/docs/access/data-availability-and-access>`__.
+NOTE: Due to the nature of our donor consent agreement, raw data and other data or metadata that might identify donors are protected under dbGaP access controls. To learn about open- and protected-access data and how to obtain protected-data access, see the `data access documentation <https://data.smaht.org/docs/access/data-availability-and-access>`__.
 
 
 Instructions
@@ -41,7 +70,7 @@ Instructions
 Step 1: Click the Login / Register Button to Start
 --------------------------------------------------
 
-On the SMaHT Data Portal `homepage <https://data.smaht.org>`__, click the blue Login / Register button in the top right corner, which will connect you to the Google-based authentication interface (known as “OAuth”).
+On the SMaHT Data Portal `homepage <https://data.smaht.org>`__, click the blue **Login / Register** button in the top right corner. This opens the portal sign-in page, a Google-based authentication interface managed by Okta.
 
 |
 
@@ -51,8 +80,8 @@ On the SMaHT Data Portal `homepage <https://data.smaht.org>`__, click the blue L
 |
 
 
-Step 2: Connecting via Google's “OAuth” authentication system
--------------------------------------------------------------
+Step 2: Sign in with a Google Account through Okta
+--------------------------------------------------
 
 |
 
@@ -61,19 +90,19 @@ Step 2: Connecting via Google's “OAuth” authentication system
 
 |
 
-Now it is time to connect to the portal. The SMaHT Data Portal uses the OAuth authentication system, which will allow you to log in using a Google account linked to your institutional email address.
+On the sign-in page, select **Sign in with Google** and choose a Google Account linked to your institutional or organizational email address. The account must use that existing email address; you do not need to create a Gmail address. Personal addresses from free email providers such as Gmail, Yahoo, or Outlook cannot be used.
 
-If you plan to access protected data (under dbGaP control) in the SMaHT Data Portal, please ensure that you register with your institutional e-mail address that you will use to apply to dbGaP for protected-access data. In the near future, the Data Portal will interface with dbGaP to automatically authenticate dbGaP-approved portal users when they log into the portal. Users with different e-mail addresses associated with the Data Portal login and dbGaP will not be able to access the protected data.
+Follow the prompts from Okta. If Okta asks you to enroll in MFA, use the :ref:`Okta Verify setup instructions <okta-verify-setup>` above.
 
-To create a Google account linked to your institutional email (not your Gmail!), follow the steps below:
+If you do not already have a Google Account linked to your institutional or organizational email, create one using Google's existing-email option:
 
-#. Go to the `Google Account Sign In page <https://accounts.google.com/signin>`__. If you already have a google account, click *use another account*.
+#. Go to the `Google Account Sign In page <https://myaccount.google.com/?utm_source=sign_in_no_continue&pli=1>`__. If you already have a Google Account, click *Use another account*.
 #. Click *Create account*.
 #. Select *For my personal use*.
 #. Enter your name.
 #. Enter your basic information.
 #. Click *Use your existing email*.
-#. Enter your institutional email address.
+#. Enter your institutional or organizational email address.
 #. Click *Next*.
 #. Verify your email address with the code sent to your existing email.
 #. Click *Verify*.
@@ -89,7 +118,7 @@ Step 3: Registering yourself as a non-member
 
 |
 
-Once your institutional account is connected to google, click Sign in with Google and choose your institutional email. Now you will see your email in the self registration process. Choose “No, I am not a SMaHT Network member” to proceed to the rest of the self-registration steps.
+After signing in, the self-registration form will display your email address. Choose **No, I am not a SMaHT Network member** to continue with non-member self-registration.
 
 
 Step 4: Complete the Self-Registration Form
@@ -102,9 +131,9 @@ Step 4: Complete the Self-Registration Form
 
 |
 
-Once you have reached this form, please double-check that you created a Google account with the email address shown in "Email”. Then, enter your first and last name and the name of your affiliation/institution. Finally, click "Sign Up" and you will have created a SMaHT Data Portal account!
+Check that the email shown on the form is your institutional or organizational email address. Enter your first name, last name, and affiliation or institution, then click **Sign Up** to create your SMaHT Data Portal account.
 
-After you have created the SMaHT Data Portal account, the next time when you log in you will be directed straight to our OAuth authentication system with Google to log in. We hope you enjoy using the SMaHT Data Portal!
+The next time you log in, choose **Sign in with Google** and use the same Google Account and email address.
 
 
 
@@ -143,18 +172,18 @@ We will notify you once your account is created. In the meantime, please complet
 Step 3: Create a Google Account using Your Institutional Email Address
 ----------------------------------------------------------------------
 
-The DAC uses the `OAuth authentication system <https://auth0.com/intro-to-iam/what-is-oauth-2>`_ which allows you to log in using a Google account. Please create a Google Account that must be linked to your institutional email address in the SMaHT Network Directory (*DO NOT use your Gmail* or other personal e-mail address!).
+The portal sign-in flow is managed by Okta and uses a Google Account for sign-in. Create or use a Google Account linked to the institutional email address in the SMaHT Network Directory. Do not use a personal address from a free email provider such as Gmail, Yahoo, or Outlook.
 
 .. IMPORTANT::
-    You will create and USE A GOOGLE ACCOUNT, **NOT** A GMAIL ACCOUNT. To link your institutional email to a google account, follow the steps below:
+    You will create and use a Google Account linked to your institutional email, **not** a Gmail address. To link your institutional email to a Google Account, follow the steps below:
 
-    #. Go to the `Google Account Sign In page <https://accounts.google.com/signin>`__. If you already have a google account, click *use another account*.
+    #. Go to the `Google Account Sign In page <https://myaccount.google.com/?utm_source=sign_in_no_continue&pli=1>`__. If you already have a Google Account, click *Use another account*.
     #. Click *Create account*.
     #. Select *For my personal use*.
     #. Enter your name.
     #. Enter your basic information.
     #. Click *Use your existing email*.
-    #. Enter your institutional email address.
+    #. Enter your institutional email address listed in the SMaHT Network Directory.
     #. Click *Next*.
     #. Verify your email address with the code sent to your existing email.
     #. Click *Verify*.
@@ -165,7 +194,7 @@ The DAC uses the `OAuth authentication system <https://auth0.com/intro-to-iam/wh
 Step 4: Sign In with Your Google Account linked to your institutional e-mail address
 ------------------------------------------------------------------------------------
 
-Once your account request to DAC is processed (Step 2), you will be able to log into the SMaHT portal via the “Sign in with Google” option and your Google account.
+Once DAC has created your account (Step 2), choose **Sign in with Google** and use the Google Account linked to your institutional email in the SMaHT Network Directory. Follow any Okta prompts. If Okta asks you to enroll in MFA, use the :ref:`Okta Verify setup instructions <okta-verify-setup>` above.
 
 |
 
@@ -209,7 +238,7 @@ FAQ and Troubleshooting
 
 **I already have a Google account set up with my institutional email address used for other data portals (e.g. 4DN). Can I sign into the SMaHT Portal using that Google account?**
 
-Yes, as long as the institutional email you provided to SMaHT OC and DAC is the primary email address on the account, this should work without any issues.
+Yes, as long as the Google Account is linked to the same institutional email address you provided to SMaHT OC and DAC. Use **Sign in with Google** and follow any Okta verification prompts.
 
 |
 
