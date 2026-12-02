@@ -113,7 +113,23 @@ from encoded.item_utils import (
     donor as donor_utils,
     medical_history as mh_utils,
 )
+from encoded.item_utils.donor_manifest_format import (  # noqa: F401 - names re-exported
+    CHANGED_COLUMNS,
+    IGNORED_PROPERTIES,
+    PROTECTED_ITEM_TYPES,
+    PUBLIC_ITEM_TYPES,
+    VALUE_TRANSFORMS,
+    format_capped_age as _format_capped_age,
+    format_item_columns,
+    get_kept_properties,
+    modify_properties,
+    sanitize_text_value as _sanitize_text_value,
+)
 from dcicutils import ff_utils
+
+# The column set and cell formatting rules are shared with the on-demand
+# /donor-manifest/ endpoint and live in a pandas-free module, so the web process
+# never imports this CLI (and pandas) and the two outputs cannot drift.
 
 log = structlog.getLogger(__name__)
 
@@ -122,70 +138,6 @@ PUBLIC_STATUS = "open"
 RESTRICTED_STATUS = "protected-early"
 OPEN_NETWORK_STATUS = "open-early"
 DEFAULT_SEARCH_STEM = "search/?study=Benchmarking&study=Production"
-PUBLIC_ITEM_TYPES = ["Donor"]  # Top level item must be first - i.e. Donor
-PROTECTED_ITEM_TYPES = [  # Top level item must be first - i.e. ProtectedDonor
-    "ProtectedDonor",
-    "Demographic",
-    "DeathCircumstances",
-    "MedicalHistory",
-    "TissueCollection",
-    "FamilyHistory",
-    "MedicalTreatment",
-    "Diagnosis",
-    "Exposure",
-]
-
-IGNORED_PROPERTIES = [
-    "accession",
-    "alternate_accessions",
-    "consortia",
-    "date_created",
-    "eligibility",
-    "last_modified",
-    "protocols",
-    "schema_version",
-    "status",
-    "submission_centers",
-    "submitted_by",
-    "submitted_id",
-    "tags",
-    "tpc_submitted",
-    "uuid",
-]
-
-CHANGED_COLUMNS = {
-    "DeathCircumstances.death_pronounced_interval": "DeathCircumstances.death_pronounced_interval_h",
-    "DeathCircumstances.ventilator_time": "DeathCircumstances.ventilator_time_h",
-    "MedicalHistory.height": "MedicalHistory.height_m",
-    "MedicalHistory.weight": "MedicalHistory.weight_kg",
-    "TissueCollection.ischemic_time": "TissueCollection.ischemic_time_h",
-    "TissueCollection.recovery_interval": "TissueCollection.recovery_interval_min",
-    "TissueCollection.refrigeration_prior_to_procurement_time": "TissueCollection.refrigeration_prior_to_procurement_time_h",
-    "Exposure.cessation_duration": "Exposure.cessation_duration_y",
-    "Exposure.duration": "Exposure.duration_y",
-}
-
-
-def _format_capped_age(value: Any) -> Any:
-    """Represent the de-identification age cap (89) as '89+' in manifests."""
-    if value == 89:
-        return "89+"
-    return value
-
-
-VALUE_TRANSFORMS = {
-    "Donor.age": _format_capped_age,
-    "ProtectedDonor.age": _format_capped_age,
-}
-
-
-def _sanitize_text_value(value: Any) -> Any:
-    """Collapse embedded newlines so each manifest record stays on one line."""
-    if isinstance(value, str):
-        return value.replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
-    return value
-
-
 def create_bulk_donor_manifest(
     output: str,
     auth_key: Dict[str, str],
@@ -321,36 +273,6 @@ def get_bulk_donor_manifest(
     return donor_manifest
 
 
-def modify_properties(properties: List[str]) -> List[str]:
-    """Modify property names based on CHANGED_COLUMNS mapping."""
-    modified_properties = [
-        CHANGED_COLUMNS[prop] if prop in CHANGED_COLUMNS.keys() else prop
-        for prop in properties
-    ]
-    return modified_properties
-
-
-def get_kept_properties(schemas: Dict[str, Any], public: bool = False) -> List[str]:
-    """Get properties that are included in the bulk manifest from the schema."""
-    all_kept_properties = []
-    item_types = PROTECTED_ITEM_TYPES
-    if public:
-        item_types = PUBLIC_ITEM_TYPES
-    for item_type in item_types:
-        kept_properties = []
-        if item_type == PUBLIC_ITEM_TYPES[0] or item_type == PROTECTED_ITEM_TYPES[0]:
-            kept_properties += [f"{item_type}.accession"]
-        kept_properties += [
-            f"{item_type}.{prop}"
-            for prop in schemas[item_type]["properties"].keys()
-            if prop not in IGNORED_PROPERTIES
-            and "calculatedProperty" not in schemas[item_type]["properties"][prop]
-            and "linkTo" not in schemas[item_type]["properties"][prop]
-        ]
-        all_kept_properties += kept_properties
-    return all_kept_properties
-
-
 def get_medical_histories(
     external_ids: List[str], request_handler: RequestHandler
 ) -> List[Dict[str, Any]]:
@@ -453,58 +375,10 @@ def format_value_from_properties(
     results: Dict[str, Any],
 ):
     """Format and fill in dataframe columns from item properties."""
-    subcolumns = [
-        column.split(".")[1]
-        for column in kept_properties
-        if column.split(".")[0] == item_type
-    ]
-    if len(results) > 1:  # multiple items returned from search
-        for sub in subcolumns:
-            orig_col = f"{item_type}.{sub}"
-            col = orig_col
-            if col in CHANGED_COLUMNS.keys():
-                col = CHANGED_COLUMNS[col]
-            values = []
-            for hit in results:
-                if sub in hit:
-                    value = hit[sub]
-                    if type(value) is list:
-                        value = ";".join(value)
-                    value = _sanitize_text_value(value)
-                    if orig_col in VALUE_TRANSFORMS:
-                        value = VALUE_TRANSFORMS[orig_col](value)
-                    if value or value == 0:
-                        values.append(str(value))
-                    else:
-                        values.append("NA")
-                else:
-                    values.append("NA")
-            donor_manifest.at[idx, col] = "|".join(values)
-    elif len(results) == 1:
-        for sub in subcolumns:
-            orig_col = f"{item_type}.{sub}"
-            col = orig_col
-            if col in CHANGED_COLUMNS.keys():
-                col = CHANGED_COLUMNS[col]
-            if sub in results[0]:
-                value = results[0][sub]
-                if type(value) is list:
-                    value = ";".join(value)
-                value = _sanitize_text_value(value)
-                if orig_col in VALUE_TRANSFORMS:
-                    value = VALUE_TRANSFORMS[orig_col](value)
-                if value or value == 0:
-                    donor_manifest.at[idx, col] = value
-                else:
-                    donor_manifest.at[idx, col] = "NA"
-            else:
-                donor_manifest.at[idx, col] = "NA"
-    else:
-        for sub in subcolumns:
-            col = f"{item_type}.{sub}"
-            if col in CHANGED_COLUMNS.keys():
-                col = CHANGED_COLUMNS[col]
-            donor_manifest.at[idx, col] = "NA"
+    for column, cell in format_item_columns(
+        item_type, kept_properties, results
+    ).items():
+        donor_manifest.at[idx, column] = cell
     return donor_manifest
 
 

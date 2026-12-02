@@ -125,6 +125,20 @@ This file contains information from the following portal item types:
 * ``TissueCollection``
 
 
+On-demand Donor Manifest (API)
+------------------------------
+
+In addition to the downloadable Bulk Donor Metadata file, the portal can generate a Donor manifest on request for the donors you select. Send ``donors`` (Donor accessions, Donor UUIDs or donor ``external_id`` values) to ``/donor-manifest/`` with ``GET`` (``?donors=ID1,ID2``) or ``POST`` (JSON ``{"donors": ["ID1", "ID2"]}`` or form data). You must be logged in. The portal returns a tab-separated file in the same format as the Bulk Donor Metadata file, with rows ordered by ``external_id``.
+
+* **Selection is required.** An empty, missing or malformed selection is rejected with HTTP 400; there are no column or status filters.
+* **What you get depends on your permissions, not on a request option.** If you may view protected donor metadata, the file has the protected layout (``Donor.accession``, ``ProtectedDonor.*`` and the clinical item types above) with one row per selected donor you are permitted to see. Otherwise it has the open layout (``Donor.accession``, ``Donor.external_id``, ``Donor.age``, ``Donor.donor_groups``, ``Donor.hardy_scale``, ``Donor.sex``). Protected columns are never included for users without permission.
+* **Only released-tier items you may view are included.** In the open layout, Donors are included in the ``open``, ``open-early`` and ``open-network`` statuses (``open-early`` and ``open-network`` require SMaHT consortium membership); Donors in any other status are not open-layout rows. In the protected layout, protected donors are included in ``protected``, ``protected-early``, ``protected-network`` and ``in review``, and their clinical items in any of those statuses or in ``open``, ``open-early`` or ``open-network``. Clinical items you may not view are omitted (the cells show ``NA``).
+* **Counts.** The ``X-Manifest-Requested`` header is the number of distinct identifiers you sent and ``X-Manifest-Rows`` is the number of rows returned. A difference does not say why: identifiers that do not exist, that you may not view or that are not in an included status are all treated alike.
+* **Several MedicalHistory items.** The ``MedicalHistory.*`` columns are ``|``-joined in MedicalHistory UUID order, and the ``Diagnosis``, ``Exposure`` and ``MedicalTreatment`` items of all of them are concatenated in that same order.
+* **Spreadsheet safety.** A text value that starts with ``=``, ``+``, ``-`` or ``@`` is written with a leading apostrophe so that spreadsheet programs do not treat it as a formula. Numbers are unchanged.
+* **Freshness.** The manifest reflects the search index, which can trail recent edits by a short time.
+* Errors return a short generic message: 401 not logged in, 400 invalid selection, 413 too many donors, 500 inconsistent donor records, 503 temporarily unavailable.
+
 Handling Multiple Values
 ------------------------
 
