@@ -22,6 +22,7 @@ from ..authentication import (
     NamespacedAuthenticationPolicy, SMAHTAuth0AuthenticationPolicy,
     email_is_not_restricted, smaht_create_unauthorized_user,
 )
+from ..project.authentication import SMAHTProjectAuthentication
 
 
 pytestmark = [pytest.mark.setone, pytest.mark.working]
@@ -496,3 +497,37 @@ def test_okta_discovery_failure_is_a_rejection_not_a_500(policy_rsa_key):
     token = _rs256_token(policy_rsa_key)
     with patch("encoded.okta.requests.get", side_effect=requests.ConnectionError("down")):
         assert SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) is None
+
+
+def _login_request(token):
+    """A `/login` POST carrying `token` in its body, as the SPA sends it."""
+    request = _policy_request(_okta_settings())
+    request.registry.update({
+        "RESTRICTED_DOMAINS": set(),
+        "RESTRICTED_EMAILS": {"blocked@example.org"},
+    })
+    request.headers = {}
+    request.json_body = {"id_token": token}
+    return request
+
+
+def test_login_refuses_a_restricted_email_before_saving_the_cookie(policy_rsa_key):
+    """ Regression: `/login` used to save the cookie first, and the policy then refused every
+        page that carried it, so a restricted user could not load the portal at all.
+    """
+    request = _login_request(_rs256_token(policy_rsa_key, email="blocked@example.org"))
+    with patch("encoded.okta.get_okta_jwks_client",
+               return_value=_stubbed_jwks(policy_rsa_key)):
+        with pytest.raises(HTTPForbidden):
+            SMAHTProjectAuthentication().login(None, request, samesite="strict")
+    request.response.set_cookie.assert_not_called()
+
+
+def test_login_saves_the_cookie_for_an_allowed_email(policy_rsa_key):
+    token = _rs256_token(policy_rsa_key)
+    request = _login_request(token)
+    with patch("encoded.okta.get_okta_jwks_client",
+               return_value=_stubbed_jwks(policy_rsa_key)):
+        result = SMAHTProjectAuthentication().login(None, request, samesite="strict")
+    assert result == {"saved_cookie": True}
+    assert request.response.set_cookie.call_args.kwargs["value"] == token

@@ -259,13 +259,15 @@ describe('oktaSession - establishing the portal session', () => {
     });
 
     it('surfaces a 401 from /session-properties as the registration signal', async () => {
-        const { fetchImpl } = fetchStub({
+        const { calls, fetchImpl } = fetchStub({
             '/login': { saved_cookie: true },
             '/session-properties': { code: 401, title: 'Login Failure' },
         });
         await expect(establishPortalSession({ idToken, fetchImpl })).rejects.toMatchObject(
             { name: 'PortalSessionError', code: 401 }
         );
+        // Registration authenticates with the cookie /login saved
+        expect(calls.map((call) => call.url)).not.toContain('/logout');
     });
 
     it('fails when /login did not save the cookie', async () => {
@@ -273,6 +275,38 @@ describe('oktaSession - establishing the portal session', () => {
         await expect(
             establishPortalSession({ idToken, fetchImpl })
         ).rejects.toMatchObject({ type: 'login-failed' });
+    });
+
+    const restrictedTitle =
+        'Email address someone@example.org restricted due to NIH CADR Security Guidelines';
+
+    it('reports why /login refused the token', async () => {
+        const { calls, fetchImpl } = fetchStub({
+            '/login': { code: 403, title: restrictedTitle },
+        });
+        await expect(
+            establishPortalSession({ idToken, fetchImpl })
+        ).rejects.toMatchObject({ code: 403, message: restrictedTitle, type: 'login-failed' });
+        expect(calls.map((call) => call.url)).toEqual(['/login']);
+    });
+
+    it.each([
+        ['succeeds', { deleted_cookie: true }],
+        ['fails', { deleted_cookie: false }],
+    ])('drops the saved cookie of a refused user, even if that logout %s', async (_, logoutResponse) => {
+        const { calls, fetchImpl } = fetchStub({
+            '/login': { saved_cookie: true },
+            '/session-properties': { code: 403, title: restrictedTitle },
+            '/logout': logoutResponse,
+        });
+        await expect(
+            establishPortalSession({ idToken, fetchImpl })
+        ).rejects.toMatchObject({ code: 403, message: restrictedTitle });
+        expect(calls.map((call) => call.url)).toEqual([
+            '/login',
+            '/session-properties',
+            '/logout',
+        ]);
     });
 
     it('fails when the session carries no email', async () => {

@@ -15,6 +15,7 @@
 import {
     JWT,
     ajax,
+    logger,
 } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 
 /** How long to wait for `/login` before giving up, matching the previous flow. */
@@ -131,12 +132,43 @@ export async function establishPortalSession(args) {
 
     const { saved_cookie: savedCookie = false } = loginResponse || {};
     if (!savedCookie) {
-        throw new PortalSessionError("Couldn't set session in /login", {
-            code: (loginResponse || {}).code || null,
-            type: 'login-failed',
-        });
+        // The server's title says why, e.g. a restricted email address
+        throw new PortalSessionError(
+            (loginResponse || {}).title || "Couldn't set session in /login",
+            { code: (loginResponse || {}).code || null, type: 'login-failed' }
+        );
     }
 
+    let userInfo;
+    try {
+        userInfo = await fetchSessionUser(fetchImpl);
+    } catch (error) {
+        // A failed login must not leave behind the cookie /login just saved, since
+        // the server may refuse every later page that carries it. A 401 keeps it:
+        // the registration form authenticates with that cookie.
+        if (error.code !== 401) {
+            await performPortalLogout({ fetchImpl }).catch((logoutError) => {
+                logger.error(
+                    'Could not clear the session of a failed login: ' +
+                        logoutError.message
+                );
+            });
+        }
+        throw error;
+    }
+
+    JWT.saveUserInfoLocalStorage(userInfo);
+    return userInfo;
+}
+
+/**
+ * Read the user `/session-properties` reports for the cookie `/login` saved.
+ *
+ * @param {function} fetchImpl
+ * @returns {Promise<Object>} The `/session-properties` payload.
+ * @throws {PortalSessionError} `code === 401` when the user has no portal account.
+ */
+async function fetchSessionUser(fetchImpl) {
     // Returns 401 for an Okta-authenticated user with no portal account, which
     // is the signal to offer self-registration rather than an error.
     const userInfo = await fetchImpl('/session-properties');
@@ -154,8 +186,6 @@ export async function establishPortalSession(args) {
             { type: 'no-user-details' }
         );
     }
-
-    JWT.saveUserInfoLocalStorage(userInfo);
     return userInfo;
 }
 
