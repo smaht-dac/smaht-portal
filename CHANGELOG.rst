@@ -7,6 +7,23 @@ smaht-portal
 Change Log
 ----------
 
+2.15.32
+=======
+
+`PR 806: feat: update smaht data image on homepage <https://github.com/smaht-dac/smaht-portal/pull/806>`_
+
+* Update image on homepage
+
+
+2.15.31
+=======
+
+`PR 810: feat: update create an account doc <https://github.com/smaht-dac/smaht-portal/pull/810>`_
+
+* Update create an account documentation
+* Upload new screenshot images for okta login
+
+
 2.15.30
 =======
 
