@@ -865,3 +865,42 @@ def test_bar_plot_response_unchanged_after_slim_aggs():
         "other_doc_count": 2,
         "meta": {},
     }
+
+
+def _data_matrix_aggs(flatten_values):
+    request = FakeRequest(json_body={
+        "search_query_params": {"type": ["File"]},
+        "column_agg_fields": ["assay", "platform"],
+        "row_agg_fields": ["donor", "tissue", "donor"],
+        "flatten_values": flatten_values,
+    })
+    search_result = {
+        "total": 0, "facets": [], "filters": [],
+        "aggregations": {"field_0": {"buckets": []}, "row_totals_0": {"buckets": []}},
+    }
+    _, captured = _run_view_capturing(visualization.data_matrix_aggregations, search_result, request)
+    return captured["custom_aggregations"]
+
+
+def _agg_levels(agg, prefix):
+    """Metric names at each nesting level, outermost first."""
+    levels = []
+    while agg is not None:
+        sub_aggs = agg["aggs"]
+        levels.append({name for name in sub_aggs if not name.startswith(prefix)})
+        agg = next((sub for name, sub in sub_aggs.items() if name.startswith(prefix)), None)
+    return levels
+
+
+def test_data_matrix_flattened_aggs_are_deduplicated_with_leaf_only_metrics():
+    aggs = _data_matrix_aggs(flatten_values=True)
+    # assay > platform > donor > tissue; the repeated donor is dropped.
+    assert _agg_levels(aggs["field_0"], "field_") == [set(), set(), set(), {"total_coverage", "donors"}]
+    assert _agg_levels(aggs["row_totals_0"], "row_totals_") == [set(), {"donors"}]
+    assert set(aggs["column_totals"]["aggs"]) == {"total_coverage", "donors"}
+
+
+def test_data_matrix_nested_aggs_keep_metrics_on_every_level():
+    aggs = _data_matrix_aggs(flatten_values=False)
+    assert _agg_levels(aggs["field_0"], "field_") == [{"total_coverage", "donors"}] * 5
+    assert _agg_levels(aggs["row_totals_0"], "row_totals_") == [{"donors"}] * 3
