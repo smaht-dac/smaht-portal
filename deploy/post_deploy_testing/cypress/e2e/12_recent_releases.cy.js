@@ -85,8 +85,18 @@ function assertLocationState(expectedView, datePattern) {
     cy.location("search").should((search) => {
         const params = new URLSearchParams(search);
         expect(params.get("view"), "view query param").to.equal(expectedView);
-        expect(params.get("date"), "date query param").to.match(datePattern);
+        // The default selection is kept in `date`, the user's own in `dates` or `months`.
+        const selection =
+            params.get("date") || params.get("dates") || params.get("months");
+        expect(selection, "selected period in URL").to.match(datePattern);
     });
+}
+
+function assertDetailsHeading(expectedHeading) {
+    cy.get(".recent-releases-matrix-column .recent-releases-title")
+        .should("contain", "Released Files:");
+    cy.get(".recent-releases-matrix-column .recent-releases-subtitle")
+        .should("have.text", expectedHeading);
 }
 
 function parseRecentReleasesCount(text = "") {
@@ -217,8 +227,7 @@ function assertMonthCountBadgeSwitchesToMonthlyView(viewLabel) {
                 .should("be.visible")
                 .click({ force: true });
 
-            cy.get(".recent-releases-matrix-column .recent-releases-title")
-                .should("contain", "Release Month Details");
+            assertDetailsHeading("Release Details");
             cy.contains(".release-view-mode-toggle button", "Monthly")
                 .should("have.class", "active");
             cy.get(".release-bucket-btn.selected .bucket-label")
@@ -254,8 +263,7 @@ function assertMonthlyBucketClickStaysMonthly() {
 
             cy.wrap(targetButton).click({ force: true });
 
-            cy.get(".recent-releases-matrix-column .recent-releases-title")
-                .should("contain", "Release Month Details");
+            assertDetailsHeading("Release Details");
             cy.contains(".release-view-mode-toggle button", "Monthly")
                 .should("have.class", "active");
             cy.get(".release-bucket-btn.selected .bucket-label")
@@ -273,6 +281,75 @@ function assertMonthlyBucketClickStaysMonthly() {
         });
 }
 
+function assertSelectedBuckets(expectedLabels, isChecking) {
+    cy.get(".release-bucket-btn.selected .bucket-label").should(($labels) => {
+        const labels = $labels.toArray().map((el) => el.textContent.trim());
+        expect(labels, "selected buckets").to.have.members(expectedLabels);
+    });
+    cy.get(".recent-releases-months")
+        .should(isChecking ? "have.class" : "not.have.class", "is-checking");
+    cy.get(".release-bucket-check input:checked")
+        .should("have.length", isChecking ? expectedLabels.length : 0);
+    cy.get(".release-selection-reset")
+        .should(expectedLabels.length > 1 ? "be.visible" : "not.exist");
+}
+
+// Like an email list: a row click views one period, checkboxes select several.
+function assertCheckboxSelection(viewLabel, urlParam) {
+    const checkbox = (label) =>
+        cy.get(`.release-bucket-check input[aria-label="Include ${label}"]`);
+
+    cy.get(".release-bucket-row:not(.selected)").then(($rows) => {
+        const buckets = $rows
+            .toArray()
+            .map((row) => {
+                return {
+                    label: row.querySelector(".bucket-label").textContent.trim(),
+                    count: parseRecentReleasesCount(
+                        row.querySelector(".bucket-count").textContent
+                    ),
+                };
+            })
+            .filter(({ count }) => count > 0);
+        expect(buckets.length, "unselected buckets with files").to.be.at.least(2);
+        const [first, second] = buckets;
+
+        logViewMode(viewLabel, `check ${first.label}, then ${second.label}`);
+        checkbox(first.label).check({ force: true });
+        assertSelectedBuckets([first.label], true);
+        cy.get(".release-selection-prompt")
+            .should("contain", "to view a wider date range");
+
+        checkbox(second.label).check({ force: true });
+        assertSelectedBuckets([first.label, second.label], true);
+        cy.location("search").should((search) => {
+            const values = new URLSearchParams(search).get(urlParam) || "";
+            expect(values.split(","), `${urlParam} query param`).to.have.length(2);
+        });
+        // Weekly counts may be abbreviated (e.g. 1.2K), so only months add up exactly.
+        if (viewLabel === "Monthly") {
+            assertSelectedCountMatchesResultsCount(
+                String(first.count + second.count)
+            );
+        }
+
+        logViewMode(viewLabel, "uncheck one, then view a single bucket");
+        checkbox(first.label).uncheck({ force: true });
+        assertSelectedBuckets([second.label], true);
+        cy.contains(".release-bucket-btn", first.label).click({ force: true });
+        assertSelectedBuckets([first.label], false);
+
+        logViewMode(viewLabel, "reset a multiple selection");
+        checkbox(first.label).check({ force: true });
+        checkbox(second.label).check({ force: true });
+        assertSelectedBuckets([first.label, second.label], true);
+        cy.get(".release-selection-reset button").click({ force: true });
+        cy.get(".release-selection-reset").should("not.exist");
+        cy.get(".recent-releases-months").should("not.have.class", "is-checking");
+        cy.get(".release-bucket-btn.selected").should("have.length", 1);
+    });
+}
+
 function stepInitialLoad(caps) {
     if (!caps.runInitialLoadChecks) return;
 
@@ -285,10 +362,11 @@ function stepInitialLoad(caps) {
     cy.get(".recent-releases-subtitle")
         .first()
         .should("contain", "Select a time range below to view files");
-    cy.get(".release-view-mode-toggle button").should("have.length", 3);
+    cy.get(".release-view-mode-toggle button").should("have.length", 4);
     cy.contains(".release-view-mode-toggle button", "Daily").should("be.visible");
     cy.contains(".release-view-mode-toggle button", "Weekly").should("be.visible");
     cy.contains(".release-view-mode-toggle button", "Monthly").should("be.visible");
+    cy.contains(".release-view-mode-toggle button", "Custom").should("be.visible");
     cy.get(".release-month-nav").should("exist");
     cy.contains(".release-month-nav button", "Older").should("be.visible");
     cy.contains(".release-month-nav button", "Newer").should("be.visible");
@@ -301,10 +379,7 @@ function stepInitialLoad(caps) {
         .then((text) => {
             expect(text.trim(), "month count badge").to.match(/^\d+\s+Files?$/);
         });
-    cy.get(".recent-releases-matrix-column .recent-releases-title").should(
-        "contain",
-        "Release Week Details"
-    );
+    assertDetailsHeading("Release Week Details");
     assertReleaseDateFacetIsHidden();
     cy.get(".release-bucket-btn.selected .bucket-count")
         .should("have.length", 1)
@@ -323,10 +398,7 @@ function stepDailyMode(caps) {
         .click({ force: true });
 
     logViewMode("Daily", "check day view and results");
-    cy.get(".recent-releases-matrix-column .recent-releases-title").should(
-        "contain",
-        "Release Day Details"
-    );
+    assertDetailsHeading("Release Day Details");
     assertReleaseDateFacetIsHidden();
     cy.get(".release-calendar-grid .release-day-btn.has-data")
         .should("have.length.at.least", 1);
@@ -359,10 +431,7 @@ function stepWeeklyMode(caps) {
         .click({ force: true });
 
     logViewMode("Weekly", "check week bucket and results");
-    cy.get(".recent-releases-matrix-column .recent-releases-title").should(
-        "contain",
-        "Release Week Details"
-    );
+    assertDetailsHeading("Release Week Details");
     assertReleaseDateFacetIsHidden();
     cy.get(".release-bucket-list .release-bucket-btn")
         .should("have.length.at.least", 1);
@@ -380,6 +449,7 @@ function stepWeeklyMode(caps) {
             cy.log(`[Recent Releases][Weekly] bucket results: ${String(text).trim()}`);
             assertSelectedCountMatchesResultsCount(text);
             assertLocationState("weekly", /^\d{4}-\d{2}-\d{2}$/);
+            assertCheckboxSelection("Weekly", "dates");
             assertMonthNavButtonsAreFunctional();
             logViewMode(
                 "Weekly",
@@ -397,13 +467,11 @@ function stepMonthlyMode(caps) {
         .click({ force: true });
 
     logViewMode("Monthly", "check month bucket and results");
-    cy.get(".recent-releases-matrix-column .recent-releases-title").should(
-        "contain",
-        "Release Month Details"
-    );
+    assertDetailsHeading("Release Details");
     assertReleaseDateFacetIsHidden();
     logViewMode("Monthly", "bucket click stays Monthly");
     assertMonthlyBucketClickStaysMonthly();
+    assertCheckboxSelection("Monthly", "months");
 
     assertLocationState("monthly", /^\d{4}-\d{2}$/);
 }
@@ -435,7 +503,6 @@ describe("Recent Releases by role", () => {
                     cy.location("pathname").should("eq", "/recent-releases");
                     cy.title().should("contain", "Recent Releases");
                     cy.get(".recent-releases-page").should("be.visible");
-                    cy.get(".recent-releases-results-mode-toggle").should("have.class", "d-none");
                     stepInitialLoad(caps);
                     stepDailyMode(caps);
                     stepWeeklyMode(caps);
