@@ -75,6 +75,23 @@
         ]
     },
     {
+        "uuid": "b2b692ce-ba49-4f9e-92f3-9189f8d300cd",
+        "submission_centers": [
+            "smaht"
+        ],
+        "submitted_id": "TEST_ANALYTE_HELA-RNA-UNLINKED",
+        "description": "RNA analyte without RIN and not linked to any library (allowed until a non-exempt library links it)",
+        "molecule_detail": [
+            "Total RNA"
+        ],
+        "molecule": [
+            "RNA"
+        ],
+        "samples": [
+            "TEST_CELL-CULTURE-SAMPLE_HELA"
+        ]
+    },
+    {
         "uuid": "bbaf4f08-f433-4dea-9a9f-c7f9f88191e3",
         "submission_centers": [
             "smaht"
