@@ -42,6 +42,8 @@
             "RNA"
         ], 
         "a260_a280_ratio": 3.2,
+        "rna_integrity_number": 8.5,
+        "rna_integrity_number_instrument": "Agilent Bioanalyzer",
         "concentration": 6.2,
         "concentration_unit": "ng/uL",
         "samples": [
@@ -62,6 +64,8 @@
             "RNA"
         ],
         "a260_a280_ratio": 3.2,
+        "rna_integrity_number": 8.5,
+        "rna_integrity_number_instrument": "Agilent Bioanalyzer",
         "concentration": 6.2,
         "concentration_unit": "ng/uL",
         "volume": 10,

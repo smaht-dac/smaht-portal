@@ -2,9 +2,15 @@ import pytest
 from webtest.app import TestApp
 from typing import Dict, Any
 
-from .utils import patch_item, get_item_from_search, post_item
+from .utils import (
+    get_item_from_search,
+    patch_item,
+    post_item,
+    post_item_and_return_location,
+)
 
 from ..item_utils import item as item_utils
+from ..types.library import RIN_EXEMPT_ASSAYS
 
 
 @pytest.mark.workbook
@@ -140,3 +146,171 @@ def test_library_force_pass(
     atid = test_library['@id']
     testapp.patch_json(f'/{atid}', {'assay': 'bulk_rna_seq'}, status=422)  # fails without force_pass
     testapp.patch_json(f'/{atid}?force_pass', {'assay': 'bulk_rna_seq'}, status=200)
+
+
+@pytest.fixture
+def test_resolveome_rna_assay(
+    testapp: TestApp, test_submission_center: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Single-cell ResolveOME RNA assay (exempt from RIN requirement)."""
+    item = {
+        "identifier": RIN_EXEMPT_ASSAYS[0],
+        "title": "ResolveOME RNA",
+        "code": "106",
+        "submission_centers": [test_submission_center["uuid"]],
+        "valid_molecules": ["RNA"],
+        "cell_isolation_method": "Single-cell",
+        "category": "Single-cell RNA-seq",
+    }
+    return post_item_and_return_location(testapp, item, "assay")
+
+
+def _post_rna_analyte(
+    testapp: TestApp,
+    submitted_id: str,
+    sample: Dict[str, Any],
+    submission_center: Dict[str, Any],
+    **extra: Any,
+) -> Dict[str, Any]:
+    item = {
+        "submitted_id": submitted_id,
+        "molecule": ["RNA"],
+        "molecule_detail": ["Total RNA"],
+        "samples": [sample["uuid"]],
+        "submission_centers": [submission_center["uuid"]],
+        **extra,
+    }
+    return post_item_and_return_location(testapp, item, "analyte")
+
+
+@pytest.fixture
+def test_rna_analyte_with_rin(
+    testapp: TestApp,
+    test_submission_center: Dict[str, Any],
+    test_cell_culture_sample: Dict[str, Any],
+) -> Dict[str, Any]:
+    return _post_rna_analyte(
+        testapp,
+        "TEST_ANALYTE_HELA-RNA-RIN",
+        test_cell_culture_sample,
+        test_submission_center,
+        rna_integrity_number=8.5,
+        rna_integrity_number_instrument="Agilent Bioanalyzer",
+    )
+
+
+@pytest.fixture
+def test_rna_analyte_no_rin(
+    testapp: TestApp,
+    test_submission_center: Dict[str, Any],
+    test_cell_culture_sample: Dict[str, Any],
+) -> Dict[str, Any]:
+    return _post_rna_analyte(
+        testapp,
+        "TEST_ANALYTE_HELA-RNA-NO-RIN",
+        test_cell_culture_sample,
+        test_submission_center,
+    )
+
+
+@pytest.mark.parametrize(
+    "assay_fixture,analyte_fixture,expected_status",
+    [
+        ("test_rna_assay", "test_rna_analyte_with_rin", 201),  # RIN present, not exempt
+        ("test_rna_assay", "test_rna_analyte_no_rin", 422),  # RIN missing, not exempt
+        ("test_resolveome_rna_assay", "test_rna_analyte_with_rin", 201),  # RIN present, exempt
+        ("test_resolveome_rna_assay", "test_rna_analyte_no_rin", 201),  # RIN missing, exempt
+        ("test_assay", "test_analyte", 201),  # DNA analyte, RIN not applicable
+    ],
+)
+def test_validate_rna_integrity_number_on_post(
+    testapp: TestApp,
+    test_submission_center: Dict[str, Any],
+    request: pytest.FixtureRequest,
+    assay_fixture: str,
+    analyte_fixture: str,
+    expected_status: int,
+) -> None:
+    """RIN required on RNA analytes for libraries, except for ResolveOME scRNA assays."""
+    assay = request.getfixturevalue(assay_fixture)
+    analyte = request.getfixturevalue(analyte_fixture)
+    post_body = {
+        "submitted_id": "TEST_LIBRARY_RIN-CHECK",
+        "submission_centers": [test_submission_center["uuid"]],
+        "assay": assay["uuid"],
+        "analytes": [analyte["uuid"]],
+    }
+    response = post_item(testapp, post_body, "library", status=expected_status)
+    if expected_status == 422:
+        assert "rna_integrity_number" in str(response)
+        assert "TEST_ANALYTE_HELA-RNA-NO-RIN" in str(response)
+
+
+def test_validate_rna_integrity_number_on_post_force_pass(
+    testapp: TestApp,
+    test_submission_center: Dict[str, Any],
+    test_rna_assay: Dict[str, Any],
+    test_rna_analyte_no_rin: Dict[str, Any],
+) -> None:
+    """RIN check can be bypassed with ?force_pass."""
+    post_body = {
+        "submitted_id": "TEST_LIBRARY_RIN-FORCE-PASS",
+        "submission_centers": [test_submission_center["uuid"]],
+        "assay": test_rna_assay["uuid"],
+        "analytes": [test_rna_analyte_no_rin["uuid"]],
+    }
+    testapp.post_json("/library?force_pass", post_body, status=201)
+
+
+def test_validate_rna_integrity_number_on_patch(
+    testapp: TestApp,
+    test_submission_center: Dict[str, Any],
+    test_rna_assay: Dict[str, Any],
+    test_resolveome_rna_assay: Dict[str, Any],
+    test_rna_analyte_with_rin: Dict[str, Any],
+    test_rna_analyte_no_rin: Dict[str, Any],
+) -> None:
+    """RIN check uses merged existing + patched assay/analytes on PATCH."""
+    rin_library = post_item(
+        testapp,
+        {
+            "submitted_id": "TEST_LIBRARY_RIN-PATCH-1",
+            "submission_centers": [test_submission_center["uuid"]],
+            "assay": test_rna_assay["uuid"],
+            "analytes": [test_rna_analyte_with_rin["uuid"]],
+        },
+        "library",
+    )
+    # Swapping in an RNA analyte without RIN on a non-exempt assay fails
+    patch_item(
+        testapp,
+        {"analytes": [test_rna_analyte_no_rin["uuid"]]},
+        rin_library["uuid"],
+        status=422,
+    )
+    # Patching an unrelated property on a valid library still passes
+    patch_item(testapp, {"a260_a280_ratio": 2.0}, rin_library["uuid"], status=200)
+
+    resolveome_library = post_item(
+        testapp,
+        {
+            "submitted_id": "TEST_LIBRARY_RIN-PATCH-2",
+            "submission_centers": [test_submission_center["uuid"]],
+            "assay": test_resolveome_rna_assay["uuid"],
+            "analytes": [test_rna_analyte_no_rin["uuid"]],
+        },
+        "library",
+    )
+    # Moving a RIN-less library off the exempt assay fails
+    patch_item(
+        testapp,
+        {"assay": test_rna_assay["uuid"]},
+        resolveome_library["uuid"],
+        status=422,
+    )
+    # ... unless force_pass is given
+    testapp.patch_json(
+        f"/{resolveome_library['uuid']}?force_pass",
+        {"assay": test_rna_assay["uuid"]},
+        status=200,
+    )
