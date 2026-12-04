@@ -7,6 +7,15 @@ smaht-portal
 Change Log
 ----------
 
+2.15.33
+=======
+
+`PR 811: WF Schema validation for RIN <https://github.com/smaht-dac/smaht-portal/pull/811>`_
+
+* Add schema validation for RIN values. RNA analytes are required to have ``rna_integrity_number``, unless 
+  they are linked to exempt assays (e.g. ResolveOME RNA)
+
+
 2.15.32
 =======
 
