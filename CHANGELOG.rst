@@ -7,6 +7,16 @@ smaht-portal
 Change Log
 ----------
 
+2.15.31
+=======
+
+`PR TBD: perf: data matrix loading`
+
+* Data matrix aggregations compute coverage and donor counts only for the counts they return,
+  ignore repeated row fields and use less Elasticsearch memory per bucket
+* Data Matrix loads its properties panel separately, so the matrix no longer waits for all facets
+
+
 2.15.30
 =======
 

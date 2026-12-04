@@ -525,6 +525,10 @@ def data_matrix_aggregations(context, request):
 
     # 1. flatten if any composite keys exists: ["row1", ["row2-1", "row2-2"], "row3"] --> ["row1", "row2-1", "row2-2", "row3"]
     row_agg_fields = list(flatten(row_agg_fields_orig))
+    if flatten_values:
+        # Flattened records are keyed by field name, so a repeated field adds nothing to the
+        # response while multiplying the number of Elasticsearch buckets.
+        row_agg_fields = list(dict.fromkeys(row_agg_fields))
 
     # 2. get the first column_agg_fields and use it as the primary field for the aggregation
     column_agg_fields = column_agg_fields_orig[:1]
@@ -598,7 +602,10 @@ def data_matrix_aggregations(context, request):
                 continue
             extra_aggs[result_field] = {
                 "cardinality": {
-                    "field": f"embedded.{aggregation_field}.raw"
+                    "field": f"embedded.{aggregation_field}.raw",
+                    # Exact up to this many donors. Elasticsearch allocates memory for this precision
+                    # in every bucket, and the default (3000) can trip its circuit breaker.
+                    "precision_threshold": MAX_BUCKET_COUNT
                 }
             }
         return extra_aggs
@@ -651,9 +658,13 @@ def data_matrix_aggregations(context, request):
         Returns:
             dict: Updated aggregation dictionary with nested fields.
         """
+        if flatten_values and agg_fields:
+            # Only the deepest level's counts reach a flattened response.
+            primary_agg[primary_field_prefix]['aggs'] = {}
         curr_field_aggs = primary_agg[primary_field_prefix]['aggs']
 
         for field_index, field in enumerate(agg_fields):
+            is_leaf = field_index == len(agg_fields) - 1
             field_key = f"{field_prefix}{field_index + 1}"
             curr_field_aggs[field_key] = {
                 "terms": {
@@ -661,7 +672,7 @@ def data_matrix_aggregations(context, request):
                     "missing": TERM_NAME_FOR_NO_VALUE,
                     "size": MAX_BUCKET_COUNT
                 },
-                "aggs": deepcopy(base_aggregation_def)
+                "aggs": deepcopy(base_aggregation_def) if is_leaf or not flatten_values else {}
             }
             curr_field_aggs = curr_field_aggs[field_key]['aggs']
 
