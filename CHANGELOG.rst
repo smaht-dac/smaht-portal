@@ -12,8 +12,8 @@ Change Log
 
 `PR TBD: perf: data matrix loading`
 
-* Data matrix aggregations compute coverage and donor counts only for the counts they return,
-  ignore repeated row fields and use less Elasticsearch memory per bucket
+* Data matrix aggregations return one bucket per combination of values instead of nesting every field,
+  so they no longer exceed Elasticsearch's bucket limit as donors are added
 * Data Matrix loads its properties panel separately, so the matrix no longer waits for all facets
 
 

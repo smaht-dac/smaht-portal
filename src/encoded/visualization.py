@@ -1,6 +1,7 @@
 # import uuid
 #
 # from botocore.exceptions import ClientError
+from collections import Counter
 from copy import deepcopy
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
@@ -64,6 +65,26 @@ SUM_DATA_GENERATION_SUMMARY_AGGREGATION_DEFINITION = {
         }
     }
 }
+
+
+# Buckets per page of a data_matrix_aggregations composite aggregation. Two of them share a request,
+# which has to stay below Elasticsearch's default limit of 65,535 buckets.
+COMPOSITE_PAGE_SIZE = 20000
+
+
+def sort_like_nested_terms(records, fields):
+    """
+    Orders flat records the way nested Elasticsearch terms aggregations would: at each
+    field in turn by descending file count, then by value.
+    """
+    paths = [tuple(record[field] for field in fields) for record in records]
+    depths = range(1, len(fields) + 1)
+    counts = Counter()
+    for path, record in zip(paths, records):
+        for depth in depths:
+            counts[path[:depth]] += record['counts']['files']
+    sort_keys = [[(-counts[path[:depth]], path[depth - 1]) for depth in depths] for path in paths]
+    return [records[i] for i in sorted(range(len(records)), key=sort_keys.__getitem__)]
 
 
 def includeme(config):
@@ -639,13 +660,9 @@ def data_matrix_aggregations(context, request):
         Returns:
             dict: Updated aggregation dictionary with nested fields.
         """
-        if flatten_values and agg_fields:
-            # Only the deepest level's counts reach a flattened response.
-            primary_agg[primary_field_prefix]['aggs'] = {}
         curr_field_aggs = primary_agg[primary_field_prefix]['aggs']
 
         for field_index, field in enumerate(agg_fields):
-            is_leaf = field_index == len(agg_fields) - 1
             field_key = f"{field_prefix}{field_index + 1}"
             curr_field_aggs[field_key] = {
                 "terms": {
@@ -653,7 +670,7 @@ def data_matrix_aggregations(context, request):
                     "missing": TERM_NAME_FOR_NO_VALUE,
                     "size": MAX_BUCKET_COUNT
                 },
-                "aggs": deepcopy(base_aggregation_def) if is_leaf or not flatten_values else {}
+                "aggs": deepcopy(base_aggregation_def)
             }
             curr_field_aggs = curr_field_aggs[field_key]['aggs']
 
@@ -678,10 +695,40 @@ def data_matrix_aggregations(context, request):
     if len(row_agg_fields) > row_totals_es_agg_start_index + 1:
         build_nested_aggs(primary_agg, row_agg_fields[row_totals_es_agg_start_index + 1:], deepcopy(extra_total_aggs), "row_totals_0", "row_totals_")
 
+    def build_flat_agg(fields, metrics, after=None):
+        """
+        One bucket per combination of field values. Unlike nested terms aggregations this has no
+        intermediate buckets, which is what exceeds Elasticsearch's bucket limit as donors are added.
+        """
+        composite = {"size": COMPOSITE_PAGE_SIZE, "sources": []}
+        for index, field in enumerate(fields):
+            es_key = get_es_key(field)
+            terms = {es_key: get_es_value(field)}
+            if es_key == "field":
+                terms["missing_bucket"] = True
+            composite["sources"].append({str(index): {"terms": terms}})
+        if after:
+            composite["after"] = after
+        return {"composite": composite, "aggs": deepcopy(metrics)}
+
+    flat_aggs = {}
+    if flatten_values:
+        # name -> (fields, per-bucket metrics)
+        flat_aggs = {
+            "data": ([column_agg_fields, *row_agg_fields], base_aggregation_def),
+            "row_totals": (row_agg_fields[row_totals_es_agg_start_index:], extra_total_aggs)
+        }
+        del primary_agg["field_0"], primary_agg["row_totals_0"]
+        for name, (fields, metrics) in flat_aggs.items():
+            primary_agg[name] = build_flat_agg(fields, metrics)
+
     search_param_lists['limit'] = search_param_lists['from'] = [0]
-    subreq = make_search_subreq(request, '{}?{}'.format('/search/', urlencode(search_param_lists, True)))
-    # import pdb; pdb.set_trace()
-    search_result = perform_search_request(None, subreq, custom_aggregations=primary_agg)
+
+    def run_search(aggregations, params):
+        subreq = make_search_subreq(request, '{}?{}'.format('/search/', urlencode(params, True)))
+        return perform_search_request(None, subreq, custom_aggregations=aggregations)
+
+    search_result = run_search(primary_agg, search_param_lists)
     facets = search_result.get('facets', [])
     filters = search_result.get('filters', [])
 
@@ -713,7 +760,7 @@ def data_matrix_aggregations(context, request):
         "facet_terms": facet_terms,
         "facets": facets,
         "filters": filters,
-        "other_doc_count": search_result['aggregations']['field_0'].get('sum_other_doc_count', 0),
+        "other_doc_count": search_result['aggregations'].get('field_0', {}).get('sum_other_doc_count', 0),
         "time_generated": str(datetime.utcnow())
     }
     for extra_agg in EXTRA_TOTAL_AGGREGATIONS:
@@ -776,53 +823,51 @@ def data_matrix_aggregations(context, request):
                 "counts": curr_bucket_counts
             }
 
-    for bucket in search_result['aggregations']['field_0']['buckets']:
+    for bucket in search_result['aggregations'].get('field_0', {}).get('buckets', []):
         format_bucket_result(bucket, ret_result['terms'], 0)
-    for bucket in search_result['aggregations']['row_totals_0']['buckets']:
+    for bucket in search_result['aggregations'].get('row_totals_0', {}).get('buckets', []):
         format_bucket_result(bucket, ret_result['row_total_terms'], 0, "row_total_field", "row_total_terms", "row_totals_", row_agg_fields[row_totals_es_agg_start_index + 1:])
 
     column_totals = []
     column_totals_buckets = search_result['aggregations'].get('column_totals', {}).get('buckets')
     if not column_totals_buckets:
-        column_totals_buckets = search_result['aggregations']['field_0']['buckets']
+        column_totals_buckets = search_result['aggregations'].get('field_0', {}).get('buckets', [])
     for bucket in column_totals_buckets:
         column_totals.append({
             (column_agg_fields_orig[0] if isinstance(column_agg_fields_orig, list) else column_agg_fields_orig): bucket['key'],
             "counts": extract_bucket_counts(bucket)
         })
 
-    def flatten_es_terms_aggregation(es_response, field_key="field", terms_key="terms"):
-        """
-        Flattens a nested Elasticsearch terms aggregation response into a list
-        of dictionaries, where each dictionary represents a unique path of term
-        values and associated file data. Accepts custom keys for field and terms
-        extraction.
-        """
-        result = []
+    def collect_flat_records(name):
+        """Reads every page of a flat aggregation into [{field: value, ..., "counts": {...}}]."""
+        fields, metrics = flat_aggs[name]
+        page = search_result['aggregations'][name]
+        buckets = list(page['buckets'])
+        follow_up_params = {
+            **{key: value for key, value in search_param_lists.items() if key != 'additional_facet'},
+            'skip_default_facets': ['true']
+        }
+        while len(page['buckets']) == COMPOSITE_PAGE_SIZE:
+            next_page_agg = {name: build_flat_agg(fields, metrics, after=page['after_key'])}
+            page = run_search(next_page_agg, follow_up_params)['aggregations'][name]
+            buckets.extend(page['buckets'])
 
-        def recurse_terms(level, path, data):
-            if terms_key in data:
-                # Get the field name at the current level (or fallback to a generic name)
-                field_name = data.get(field_key, f"level_{level}")
-                for term_value, term_data in data[terms_key].items():
-                    # Recursively process the next level, appending current field and value to the path
-                    recurse_terms(level + 1, path + [(field_name, term_value)], term_data)
-            elif "counts" in data:
-                # When the deepest level is reached, build a flat record from the path
-                flat_record = {field: value for field, value in path}
-                flat_record["counts"] = data["counts"]
-                result.append(flat_record)
-
-        # Start recursion from the root
-        recurse_terms(0, [], es_response)
-        return result
+        field_names = [field[0] if isinstance(field, list) else field for field in fields]
+        records = []
+        for bucket in buckets:
+            values = [bucket['key'][str(index)] for index in range(len(field_names))]
+            record = {
+                field: TERM_NAME_FOR_NO_VALUE if value is None else value
+                for field, value in zip(field_names, values)
+            }
+            record["counts"] = extract_bucket_counts(bucket)
+            records.append(record)
+        return sort_like_nested_terms(records, list(dict.fromkeys(field_names)))
 
     if flatten_values:
-        # Flatten the nested terms aggregation into a list of dictionaries
-        # where each dictionary represents a unique combination of terms and their file counts.
-        data = flatten_es_terms_aggregation(ret_result)
-        row_totals = flatten_es_terms_aggregation(ret_result, "row_total_field", "row_total_terms")
-        
+        data = collect_flat_records("data")
+        row_totals = collect_flat_records("row_totals")
+
         # Precompute which row fields are composite (list) keys once, rather than
         # re-testing isinstance() for every field of every item.
         composite_row_fields = [field for field in row_agg_fields_orig if isinstance(field, list)]
