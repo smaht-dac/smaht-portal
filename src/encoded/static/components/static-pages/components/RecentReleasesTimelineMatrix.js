@@ -1114,6 +1114,11 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
         );
     }
 
+    const detailsHeading =
+        timelineMode === TIMELINE_MODES.DAILY ? 'Release Day Details'
+            : timelineMode === TIMELINE_MODES.WEEKLY ? 'Release Week Details'
+                : 'Release Details';
+
     return (
         <div className="recent-releases-page">
             <div className="recent-releases-timeline-column card">
@@ -1318,13 +1323,12 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                 <div className="card-body">
                     <div className="recent-releases-matrix-header">
                         <div>
+                            {/* Put the selected period in the heading so the date stands out; fall back to the generic heading */}
                             <h3 className="recent-releases-title mb-0">
-                                {timelineMode === TIMELINE_MODES.DAILY ? 'Release Day Details' : null}
-                                {timelineMode === TIMELINE_MODES.WEEKLY ? 'Release Week Details' : null}
-                                {timelineMode === TIMELINE_MODES.MONTHLY || timelineMode === TIMELINE_MODES.RANGE ? 'Release Details' : null}
+                                {selectedDayLabel ? `Released Files: ${selectedDayLabel}` : detailsHeading}
                             </h3>
                             {selectedDayLabel ? (
-                                <p className="recent-releases-subtitle mb-0">{selectedDayLabel}</p>
+                                <p className="recent-releases-subtitle mb-0">{detailsHeading}</p>
                             ) : null}
                         </div>
                     </div>
