@@ -16,7 +16,8 @@ import {
     isOktaConfigured,
 } from './oktaConfig';
 import { getOktaAuthClient } from './oktaClient';
-import { establishPortalSession } from './oktaSession';
+import { establishPortalSession, isRefusedSignIn } from './oktaSession';
+import { performFullLogout } from './OktaLogoutController';
 
 /**
  * Page rendered at `/okta/callback`, the Okta redirect URI.
@@ -47,7 +48,7 @@ CallbackPending.propTypes = { message: PropTypes.string };
  * Shown when the callback cannot be completed, whether the failure came from
  * the SDK (as `LoginCallback`'s `errorComponent`) or from the portal session
  */
-export function CallbackError({ error }) {
+export function CallbackError({ error, onSignOut = null, signOutStatus = null }) {
     useEffect(() => {
         // The navbar login button shows a login in progress on this page until told otherwise
         window.dispatchEvent(new Event(OKTA_CALLBACK_FAILED_EVENT));
@@ -59,16 +60,57 @@ export function CallbackError({ error }) {
         <div className="container py-5" id="okta-login-callback-error">
             <h3 className="text-400">Login failed</h3>
             <p className="mb-2">{message}</p>
-            <p className="mb-0">
-                <a href="/" className="link-underline-hover">
-                    Return to the homepage
-                </a>{' '}
-                and try logging in again.
-            </p>
+            {onSignOut ? (
+                <SignOutPrompt onSignOut={onSignOut} status={signOutStatus} />
+            ) : (
+                <p className="mb-0">
+                    <a href="/" className="link-underline-hover">
+                        Return to the homepage
+                    </a>{' '}
+                    and try logging in again.
+                </p>
+            )}
         </div>
     );
 }
-CallbackError.propTypes = { error: PropTypes.object };
+CallbackError.propTypes = {
+    error: PropTypes.object,
+    /** Signs the account out of Okta, offered when the portal refused the account */
+    onSignOut: PropTypes.func,
+    /** `pending` while signing out, `failed` if Okta could not be reached */
+    signOutStatus: PropTypes.oneOf(['pending', 'failed']),
+};
+
+/**
+ * Offered when the portal refused the account Okta signed in. Okta keeps that
+ * account signed in, and its sign-out returns to the homepage.
+ */
+function SignOutPrompt({ onSignOut, status = null }) {
+    const isSigningOut = status === 'pending';
+    return (
+        <div className="okta-callback-sign-out">
+            <p>Returning to the homepage signs this account out of Okta, so you can log in with a different one.</p>
+            <div className="okta-callback-actions">
+                <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={onSignOut}
+                    disabled={isSigningOut}>
+                    {isSigningOut ? 'Returning to the homepage…' : 'Return to the homepage'}
+                </button>
+            </div>
+            {status === 'failed' ? (
+                <p className="okta-callback-sign-out-failed">
+                    Could not sign out. Please try again later.
+                </p>
+            ) : null}
+        </div>
+    );
+}
+SignOutPrompt.propTypes = {
+    onSignOut: PropTypes.func.isRequired,
+    status: PropTypes.oneOf(['pending', 'failed']),
+};
 
 /**
  * Send the browser to `uri`, defaulting to the homepage.
@@ -116,7 +158,8 @@ export default class OktaLoginCallbackView extends React.PureComponent {
     constructor(props) {
         super(props);
         this.restoreOriginalUri = this.restoreOriginalUri.bind(this);
-        this.state = { oktaAuth: null, error: null };
+        this.signOut = this.signOut.bind(this);
+        this.state = { oktaAuth: null, error: null, signOutStatus: null };
     }
 
     componentDidMount() {
@@ -165,10 +208,39 @@ export default class OktaLoginCallbackView extends React.PureComponent {
         goTo(originalUri);
     }
 
+    /**
+     * Sign the refused account out of Okta, which returns to the homepage.
+     * Until Okta's session ends, Okta signs the same account straight back in.
+     *
+     * @returns {Promise<void>}
+     */
+    signOut() {
+        const { oktaAuth } = this.state;
+        this.setState({ signOutStatus: 'pending' });
+        return performFullLogout({ oktaAuth })
+            .then(({ oktaSignOutStarted }) => oktaSignOutStarted)
+            .catch((error) => {
+                logger.error('Could not sign out after a refused login: ' + error.message);
+                return false;
+            })
+            .then((started) => {
+                // Once started, Okta navigates this page away
+                if (!started) this.setState({ signOutStatus: 'failed' });
+            });
+    }
+
     render() {
-        const { oktaAuth, error } = this.state;
+        const { oktaAuth, error, signOutStatus } = this.state;
         if (error) {
-            return <CallbackError error={error} />;
+            // Other failures can be retried with the same account
+            const canSignOut = !!oktaAuth && isRefusedSignIn(error);
+            return (
+                <CallbackError
+                    error={error}
+                    onSignOut={canSignOut ? this.signOut : null}
+                    signOutStatus={signOutStatus}
+                />
+            );
         }
         if (!oktaAuth) {
             // Also the server-rendered output: the SDK is browser-only, so the

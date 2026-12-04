@@ -64,6 +64,77 @@ export async function performFullLogout(args) {
     }
 }
 
+/** sessionStorage key holding where a login waiting for Okta's sign-out returns to */
+const LOGIN_AFTER_SIGN_OUT_KEY = 'smaht-okta-login-after-sign-out';
+
+/** This tab's sessionStorage, or null where it is missing or blocked */
+function getSessionStorage() {
+    try {
+        return typeof window !== 'undefined' && window.sessionStorage ? window.sessionStorage : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+/**
+ * Take the login that is waiting for Okta's sign-out to return, if any. It is
+ * removed as it is read, so it starts once.
+ *
+ * @returns {string|null} Where that login returns to
+ */
+export function takeLoginAfterSignOut() {
+    const storage = getSessionStorage();
+    if (!storage) return null;
+    try {
+        const returnTo = storage.getItem(LOGIN_AFTER_SIGN_OUT_KEY);
+        storage.removeItem(LOGIN_AFTER_SIGN_OUT_KEY);
+        return returnTo || null;
+    } catch (e) {
+        return null;
+    }
+}
+
+/** Drop a login that was waiting for an Okta sign-out that did not happen */
+export function forgetLoginAfterSignOut() {
+    const storage = getSessionStorage();
+    if (!storage) return;
+    try {
+        storage.removeItem(LOGIN_AFTER_SIGN_OUT_KEY);
+    } catch (e) {
+        logger.error('Could not drop the login waiting for Okta sign-out: ' + e.message);
+    }
+}
+
+/**
+ * Sign out of Okta, then log in again, so the user can choose a different
+ * account. While its session lasts, Okta signs the same account straight back
+ * in, and asking it to prompt for a login only asks that account for its
+ * password again. Okta's sign-out returns to the homepage, where
+ * `OktaLoginController` starts the waiting login.
+ *
+ * @param {Object} args
+ * @param {Object} args.oktaAuth Okta client holding the ID token of the account to sign out
+ * @param {string} [args.returnTo] Where the new login returns to
+ * @returns {Promise<boolean>} Whether Okta's sign-out started, taking this page away
+ */
+export async function switchOktaAccount(args) {
+    const { oktaAuth = null, returnTo = '/' } = args || {};
+    const storage = getSessionStorage();
+    try {
+        if (storage) storage.setItem(LOGIN_AFTER_SIGN_OUT_KEY, returnTo);
+    } catch (e) {
+        // Okta's sign-out still helps: the next login reaches its sign-in page
+        logger.error('Could not save the login to start after Okta sign-out: ' + e.message);
+    }
+    let started = false;
+    try {
+        ({ oktaSignOutStarted: started } = await performFullLogout({ oktaAuth }));
+        return started;
+    } finally {
+        if (!started) forgetLoginAfterSignOut();
+    }
+}
+
 export class OktaLogoutController extends React.PureComponent {
     static propTypes = {
         children: PropTypes.element.isRequired,

@@ -60,14 +60,20 @@ const {
 
 const {
     PortalSessionError,
+    declineOktaSignIn,
     establishPortalSession,
+    isOktaSignInDeclined,
     performPortalLogout,
     profileUrlFromUserInfo,
     unverifiedEmailFromIdToken,
 } = require('../auth/oktaSession');
 
 const { createOktaAuthClient } = require('../auth/oktaClient');
-const { performFullLogout } = require('../auth/OktaLogoutController');
+const {
+    performFullLogout,
+    switchOktaAccount,
+    takeLoginAfterSignOut,
+} = require('../auth/OktaLogoutController');
 const { OktaLoginController } = require('../auth/OktaLoginController');
 const {
     default: OktaLoginCallbackView,
@@ -84,14 +90,14 @@ const VALID_RAW_CONFIG = Object.freeze({
 });
 
 /** Minimal unsigned JWT-shaped string carrying `claims`. Never verified here. */
-function fakeJwt(claims) {
+function fakeJwt(claims, signature = 'signature') {
     const encode = (obj) =>
         Buffer.from(JSON.stringify(obj))
             .toString('base64')
             .replace(/\+/g, '-')
             .replace(/\//g, '_')
             .replace(/=+$/, '');
-    return [encode({ alg: 'RS256' }), encode(claims), 'signature'].join('.');
+    return [encode({ alg: 'RS256' }), encode(claims), signature].join('.');
 }
 
 describe('oktaConfig - configuration validation', () => {
@@ -259,15 +265,13 @@ describe('oktaSession - establishing the portal session', () => {
     });
 
     it('surfaces a 401 from /session-properties as the registration signal', async () => {
-        const { calls, fetchImpl } = fetchStub({
+        const { fetchImpl } = fetchStub({
             '/login': { saved_cookie: true },
             '/session-properties': { code: 401, title: 'Login Failure' },
         });
         await expect(establishPortalSession({ idToken, fetchImpl })).rejects.toMatchObject(
             { name: 'PortalSessionError', code: 401 }
         );
-        // Registration authenticates with the cookie /login saved
-        expect(calls.map((call) => call.url)).not.toContain('/logout');
     });
 
     it('fails when /login did not save the cookie', async () => {
@@ -277,10 +281,9 @@ describe('oktaSession - establishing the portal session', () => {
         ).rejects.toMatchObject({ type: 'login-failed' });
     });
 
-    const restrictedTitle =
-        'Email address someone@example.org restricted due to NIH CADR Security Guidelines';
-
     it('reports why /login refused the token', async () => {
+        const restrictedTitle =
+            'Email address someone@example.org restricted due to NIH CADR Security Guidelines';
         const { calls, fetchImpl } = fetchStub({
             '/login': { code: 403, title: restrictedTitle },
         });
@@ -288,25 +291,6 @@ describe('oktaSession - establishing the portal session', () => {
             establishPortalSession({ idToken, fetchImpl })
         ).rejects.toMatchObject({ code: 403, message: restrictedTitle, type: 'login-failed' });
         expect(calls.map((call) => call.url)).toEqual(['/login']);
-    });
-
-    it.each([
-        ['succeeds', { deleted_cookie: true }],
-        ['fails', { deleted_cookie: false }],
-    ])('drops the saved cookie of a refused user, even if that logout %s', async (_, logoutResponse) => {
-        const { calls, fetchImpl } = fetchStub({
-            '/login': { saved_cookie: true },
-            '/session-properties': { code: 403, title: restrictedTitle },
-            '/logout': logoutResponse,
-        });
-        await expect(
-            establishPortalSession({ idToken, fetchImpl })
-        ).rejects.toMatchObject({ code: 403, message: restrictedTitle });
-        expect(calls.map((call) => call.url)).toEqual([
-            '/login',
-            '/session-properties',
-            '/logout',
-        ]);
     });
 
     it('fails when the session carries no email', async () => {
@@ -459,7 +443,10 @@ describe('OktaLoginController - login redirect', () => {
             controller.state = { ...controller.state, ...nextState };
             if (typeof callback === 'function') callback();
         };
-        controller.oktaAuth = oktaAuth || null;
+        // A browser holding no Okta tokens, unless the test says otherwise
+        controller.oktaAuth = oktaAuth
+            ? { tokenManager: { getTokensSync: () => ({}), hasExpired: () => false }, ...oktaAuth }
+            : null;
         return controller;
     }
 
@@ -661,12 +648,13 @@ describe('OktaLoginController - restoring the session on page load', () => {
         expect(typeof controller.onRegistrationCompleteBoundWithToken).toBe('function');
     });
 
-    it('drops the Okta tokens when registration is declined, so it does not re-prompt', () => {
+    it('drops the Okta tokens when the browser cannot record a cancelled registration', () => {
+        // No window here, so no localStorage to record it in
         let cleared = false;
+        const idToken = fakeJwt({ email: 'newcomer@example.org' });
         const controller = makeController(
             { session: false },
             {
-                getIdToken: () => 'token',
                 tokenManager: {
                     clear: () => {
                         cleared = true;
@@ -674,8 +662,9 @@ describe('OktaLoginController - restoring the session on page load', () => {
                 },
             }
         );
-        controller.state = { ...controller.state, unverifiedUserEmail: 'x@example.org' };
-        controller.onRegistrationCancel();
+        controller.beginRegistration(idToken);
+        controller.onRegistrationCancelBoundWithToken();
+        // Otherwise the next page load would offer registration again
         expect(cleared).toBe(true);
         expect(controller.state.unverifiedUserEmail).toBeNull();
     });
@@ -707,5 +696,529 @@ describe('OktaLoginCallbackView - rendering', () => {
             })
         );
         expect(markup).toContain('PKCE code verifier missing');
+    });
+
+    it('suggests logging in again when the account was not refused', () => {
+        const markup = renderToStaticMarkup(
+            React.createElement(CallbackError, { error: new Error('state parameter did not match') })
+        );
+        expect(markup).toContain('try logging in again');
+        expect(markup).not.toContain('</button>');
+    });
+
+    it('offers to sign out when the portal refused the account', () => {
+        const markup = renderToStaticMarkup(
+            React.createElement(CallbackError, {
+                error: new Error('Email address someone@example.org restricted'),
+                onSignOut: () => {},
+            })
+        );
+        expect(markup).toContain('so you can log in with a different one');
+        expect(markup).toContain('>Return to the homepage</button>');
+        // A plain homepage link beside it would keep Okta's session
+        expect(markup).not.toContain('href="/"');
+        expect(markup).not.toContain('try logging in again');
+    });
+
+    it.each([
+        ['pending', 'Returning to the homepage…', true],
+        ['failed', 'Could not sign out', false],
+    ])('renders the %s sign-out state', (signOutStatus, text, disabled) => {
+        const markup = renderToStaticMarkup(
+            React.createElement(CallbackError, {
+                error: new Error('Login refused'),
+                onSignOut: () => {},
+                signOutStatus,
+            })
+        );
+        expect(markup).toContain(text);
+        expect(markup.includes('disabled=""')).toBe(disabled);
+    });
+});
+
+const portalUtil = require('@hms-dbmi-bgm/shared-portal-components/es/components/util');
+const refusedTitle =
+    'Email address someone@example.org restricted due to NIH CADR Security Guidelines';
+
+function makeView(oktaAuth) {
+    const view = new OktaLoginCallbackView({ context: {} });
+    view.setState = (nextState, callback) => {
+        view.state = { ...view.state, ...nextState };
+        if (typeof callback === 'function') callback();
+    };
+    view.state = { ...view.state, oktaAuth };
+    return view;
+}
+
+/** Answer the portal requests `run` makes from `responses`, keyed by URL, and list them */
+async function withPortal(responses, run) {
+    const priorFetch = portalUtil.ajax.fetch;
+    const calls = [];
+    portalUtil.ajax.fetch = (url) => {
+        calls.push(url);
+        return Promise.resolve(responses[url]);
+    };
+    try {
+        await run();
+        return calls;
+    } finally {
+        portalUtil.ajax.fetch = priorFetch;
+    }
+}
+
+/** In-memory stand-in for a browser Storage object */
+function memoryStorage() {
+    const items = {};
+    return {
+        getItem: (key) => (key in items ? items[key] : null),
+        setItem: (key, value) => {
+            items[key] = String(value);
+        },
+        removeItem: (key) => {
+            delete items[key];
+        },
+    };
+}
+
+/** Run `run` in a browser window whose storage starts empty */
+async function withBrowserStorage(run) {
+    const priorWindow = global.window;
+    global.window = { localStorage: memoryStorage(), sessionStorage: memoryStorage() };
+    try {
+        await run();
+    } finally {
+        global.window = priorWindow;
+    }
+}
+
+/** Let every promise already settled run its handlers */
+function flushPromises() {
+    return new Promise((resolve) => setImmediate(resolve));
+}
+
+/** ID token of the account the portal refuses in these tests */
+const REFUSED_ID_TOKEN = fakeJwt({ email: 'someone@example.org' }, 'refused-signature');
+
+/** A different account's ID token, which the portal never refused */
+const OTHER_ID_TOKEN = fakeJwt({ email: 'other@example.org' }, 'other-signature');
+
+/** ID token of an account Okta knows and the portal does not, so it offers registration */
+const UNREGISTERED_ID_TOKEN = fakeJwt({ email: 'newcomer@example.org' }, 'unregistered-signature');
+
+/** Have the portal refuse `idToken`, as it does for a restricted email address */
+function refuseSignIn(idToken = REFUSED_ID_TOKEN) {
+    return establishPortalSession({
+        idToken,
+        fetchImpl: () => Promise.resolve({ code: 403, title: refusedTitle }),
+    }).catch(() => {});
+}
+
+/** Okta client holding `idToken`, whose sign-out `signOut` performs */
+function signedInClient({ idToken = { idToken: REFUSED_ID_TOKEN }, expired = false, signOut } = {}) {
+    return {
+        tokenManager: {
+            getTokensSync: () => (idToken ? { idToken } : {}),
+            hasExpired: () => expired,
+            clear: jest.fn(),
+        },
+        signOut: jest.fn(signOut || (() => Promise.resolve(true))),
+        setOriginalUri: jest.fn(),
+        signInWithRedirect: jest.fn(() => Promise.resolve()),
+    };
+}
+
+describe('oktaSession - remembering a declined login', () => {
+    const answer = (responses) => (url) => Promise.resolve(responses[url]);
+
+    it('remembers which token the portal refused', () =>
+        withBrowserStorage(async () => {
+            expect(isOktaSignInDeclined(REFUSED_ID_TOKEN)).toBe(false);
+            await refuseSignIn();
+            expect(isOktaSignInDeclined(REFUSED_ID_TOKEN)).toBe(true);
+        }));
+
+    it.each([
+        ["another account's token", OTHER_ID_TOKEN],
+        ['no token', undefined],
+        ['a value that is not a token', 'not-a-jwt'],
+    ])('never treats %s as refused', (_, idToken) =>
+        withBrowserStorage(async () => {
+            await refuseSignIn();
+            expect(isOktaSignInDeclined(idToken)).toBe(false);
+        }));
+
+    it.each([
+        [
+            'a login succeeds',
+            {
+                '/login': { saved_cookie: true },
+                '/session-properties': { details: { email: 'someone@example.org' } },
+            },
+        ],
+        [
+            'the portal offers registration',
+            {
+                '/login': { saved_cookie: true },
+                '/session-properties': { code: 401, title: 'Login Failure' },
+            },
+        ],
+        ['the portal fails for another reason', { '/login': { code: 500, title: 'Server Error' } }],
+    ])('forgets a refusal once %s', (_, responses) =>
+        withBrowserStorage(async () => {
+            await refuseSignIn();
+            await establishPortalSession({
+                idToken: REFUSED_ID_TOKEN,
+                fetchImpl: answer(responses),
+            }).catch(() => {});
+            expect(isOktaSignInDeclined(REFUSED_ID_TOKEN)).toBe(false);
+        }));
+
+    it('remembers which token the user cancelled registering', () =>
+        withBrowserStorage(async () => {
+            expect(declineOktaSignIn(UNREGISTERED_ID_TOKEN)).toBe(true);
+            expect(isOktaSignInDeclined(UNREGISTERED_ID_TOKEN)).toBe(true);
+            expect(isOktaSignInDeclined(OTHER_ID_TOKEN)).toBe(false);
+        }));
+
+    it('says when a cancelled registration could not be recorded', async () => {
+        // No window here, so no localStorage
+        expect(declineOktaSignIn(UNREGISTERED_ID_TOKEN)).toBe(false);
+        await withBrowserStorage(async () => {
+            expect(declineOktaSignIn('not-a-jwt')).toBe(false);
+        });
+        await withBrowserStorage(async () => {
+            // e.g. a full storage quota
+            global.window.localStorage.setItem = () => {
+                throw new Error('QuotaExceededError');
+            };
+            expect(declineOktaSignIn(UNREGISTERED_ID_TOKEN)).toBe(false);
+        });
+    });
+
+    it('forgets a cancelled registration once a login with that account is tried again', () =>
+        withBrowserStorage(async () => {
+            declineOktaSignIn(UNREGISTERED_ID_TOKEN);
+            await establishPortalSession({
+                idToken: UNREGISTERED_ID_TOKEN,
+                fetchImpl: answer({
+                    '/login': { saved_cookie: true },
+                    '/session-properties': { code: 401, title: 'Login Failure' },
+                }),
+            }).catch(() => {});
+            expect(isOktaSignInDeclined(UNREGISTERED_ID_TOKEN)).toBe(false);
+        }));
+});
+
+describe('OktaLogoutController - switching accounts', () => {
+    it("ends Okta's session with the account's ID token, then has a login wait for it", () =>
+        withBrowserStorage(async () => {
+            const oktaAuth = signedInClient();
+            let started = null;
+            const calls = await withPortal({ '/logout': { deleted_cookie: true } }, async () => {
+                started = await switchOktaAccount({ oktaAuth, returnTo: '/browse/' });
+            });
+            expect(started).toBe(true);
+            expect(calls).toEqual(['/logout']);
+            // Okta's logout page needs the ID token to know which session to end
+            expect(oktaAuth.signOut).toHaveBeenCalledWith({
+                idToken: { idToken: REFUSED_ID_TOKEN },
+                clearTokensBeforeRedirect: true,
+            });
+            expect(takeLoginAfterSignOut()).toBe('/browse/');
+            // It starts once
+            expect(takeLoginAfterSignOut()).toBe(null);
+        }));
+
+    it.each([
+        ['Okta cannot be reached', { deleted_cookie: true }],
+        ['the portal logout fails', { deleted_cookie: false }],
+    ])('leaves no login waiting when %s', (_, logoutResponse) =>
+        withBrowserStorage(async () => {
+            const oktaAuth = signedInClient({
+                signOut: () => Promise.reject(new Error('network down')),
+            });
+            await withPortal({ '/logout': logoutResponse }, () =>
+                switchOktaAccount({ oktaAuth }).catch(() => false)
+            );
+            expect(takeLoginAfterSignOut()).toBe(null);
+        }));
+});
+
+describe('OktaLoginController - switching accounts', () => {
+    function makeController(props, oktaAuth) {
+        const controller = new OktaLoginController({
+            updateAppSessionState: () => {},
+            children: null,
+            ...props,
+        });
+        controller.setState = (nextState, callback) => {
+            controller.state = { ...controller.state, ...nextState };
+            if (typeof callback === 'function') callback();
+        };
+        controller.oktaAuth = oktaAuth;
+        return controller;
+    }
+
+    /** Click login on /browse/ with `oktaAuth`, answering the portal's logout */
+    async function clickLogin(oktaAuth) {
+        const controller = makeController({ href: 'https://portal.example.org/browse/' }, oktaAuth);
+        await withPortal({ '/logout': { deleted_cookie: true } }, async () => {
+            controller.showLock();
+            await flushPromises();
+        });
+        return controller;
+    }
+
+    it('signs a refused account out of Okta before logging in, since Okta would sign it straight back in', () =>
+        withBrowserStorage(async () => {
+            await refuseSignIn();
+            const oktaAuth = signedInClient();
+            const controller = await clickLogin(oktaAuth);
+            expect(oktaAuth.signOut).toHaveBeenCalled();
+            expect(oktaAuth.signInWithRedirect).not.toHaveBeenCalled();
+            // Okta is navigating the page away
+            expect(controller.state.isLoading).toBe(true);
+            expect(takeLoginAfterSignOut()).toBe('https://portal.example.org/browse/');
+        }));
+
+    it('signs out of Okta first when the user cancelled registering the account Okta holds', () =>
+        withBrowserStorage(async () => {
+            const oktaAuth = signedInClient({ idToken: { idToken: UNREGISTERED_ID_TOKEN } });
+            const controller = makeController(
+                {
+                    href: 'https://portal.example.org/browse/',
+                    children: React.createElement(function LoginNavItemStub() {
+                        return null;
+                    }),
+                },
+                oktaAuth
+            );
+            controller.beginRegistration(UNREGISTERED_ID_TOKEN);
+            // The modal calls it with no arguments when closed
+            const [form] = controller.render();
+            form.props.onRegistrationCancel();
+            expect(controller.state.unverifiedUserEmail).toBeNull();
+            expect(oktaAuth.tokenManager.clear).not.toHaveBeenCalled();
+            await withPortal({ '/logout': { deleted_cookie: true } }, async () => {
+                controller.showLock();
+                await flushPromises();
+            });
+            expect(oktaAuth.signOut).toHaveBeenCalledWith({
+                idToken: { idToken: UNREGISTERED_ID_TOKEN },
+                clearTokensBeforeRedirect: true,
+            });
+            expect(oktaAuth.signInWithRedirect).not.toHaveBeenCalled();
+            expect(takeLoginAfterSignOut()).toBe('https://portal.example.org/browse/');
+        }));
+
+    it('stops offering registration on page loads once the user cancelled it', () =>
+        withBrowserStorage(async () => {
+            const oktaAuth = signedInClient({ idToken: { idToken: UNREGISTERED_ID_TOKEN } });
+            declineOktaSignIn(UNREGISTERED_ID_TOKEN);
+            const controller = makeController({ href: 'https://portal.example.org/', session: false }, oktaAuth);
+            const calls = await withPortal({}, async () => {
+                controller.restorePortalSession();
+                await flushPromises();
+            });
+            expect(calls).toEqual([]);
+            expect(controller.state.unverifiedUserEmail).toBeNull();
+            expect(oktaAuth.tokenManager.clear).not.toHaveBeenCalled();
+        }));
+
+    it('logs in directly while the registration form is still open', () =>
+        withBrowserStorage(async () => {
+            const oktaAuth = signedInClient({ idToken: { idToken: UNREGISTERED_ID_TOKEN } });
+            await withPortal({}, async () => {
+                const controller = makeController({ href: 'https://portal.example.org/browse/' }, oktaAuth);
+                controller.beginRegistration(UNREGISTERED_ID_TOKEN);
+                controller.showLock();
+                await flushPromises();
+            });
+            expect(oktaAuth.signOut).not.toHaveBeenCalled();
+            expect(oktaAuth.signInWithRedirect).toHaveBeenCalled();
+        }));
+
+    it.each([
+        ['the portal accepted the last login', false, {}],
+        ["the refused account's ID token has expired", true, { expired: true }],
+        ["the browser holds another account's token", true, { idToken: { idToken: OTHER_ID_TOKEN } }],
+    ])('logs in directly when %s', (_, isRefused, client) =>
+        withBrowserStorage(async () => {
+            if (isRefused) await refuseSignIn();
+            const oktaAuth = signedInClient(client);
+            await clickLogin(oktaAuth);
+            expect(oktaAuth.signOut).not.toHaveBeenCalled();
+            expect(oktaAuth.setOriginalUri).toHaveBeenCalledWith('https://portal.example.org/browse/');
+            expect(oktaAuth.signInWithRedirect).toHaveBeenCalled();
+        }));
+
+    it('ignores another click while the sign-out is under way', () =>
+        withBrowserStorage(async () => {
+            await refuseSignIn();
+            // Clearing really removes the token, as in the browser
+            let heldToken = { idToken: REFUSED_ID_TOKEN };
+            const oktaAuth = signedInClient();
+            oktaAuth.tokenManager.getTokensSync = () => (heldToken ? { idToken: heldToken } : {});
+            oktaAuth.tokenManager.clear = () => {
+                heldToken = null;
+            };
+            const controller = makeController({ href: 'https://portal.example.org/browse/' }, oktaAuth);
+            await withPortal({ '/logout': { deleted_cookie: true } }, async () => {
+                controller.showLock();
+                controller.showLock();
+                await flushPromises();
+            });
+            expect(oktaAuth.signOut).toHaveBeenCalledTimes(1);
+            expect(oktaAuth.signInWithRedirect).not.toHaveBeenCalled();
+        }));
+
+    it('lets the user try again when Okta cannot be reached to sign out', () =>
+        withBrowserStorage(async () => {
+            await refuseSignIn();
+            const alertCount = alertsQueued.length;
+            const oktaAuth = signedInClient({
+                signOut: () => Promise.reject(new Error('network down')),
+            });
+            const controller = await clickLogin(oktaAuth);
+            expect(controller.state.isLoading).toBe(false);
+            expect(alertsQueued.slice(alertCount)).toEqual([{ title: 'Login Failed' }]);
+            expect(takeLoginAfterSignOut()).toBe(null);
+            await withPortal({ '/logout': { deleted_cookie: true } }, async () => {
+                controller.showLock();
+                await flushPromises();
+            });
+            expect(oktaAuth.signOut).toHaveBeenCalledTimes(2);
+        }));
+
+    it('drops the waiting login when the user comes back before Okta signs out', () =>
+        withBrowserStorage(async () => {
+            await refuseSignIn();
+            const controller = await clickLogin(signedInClient());
+            controller.onPageShow({ persisted: true });
+            expect(controller.state.isLoading).toBe(false);
+            expect(takeLoginAfterSignOut()).toBe(null);
+        }));
+
+    it("starts the waiting login once Okta's sign-out returns, instead of a restore", () =>
+        withBrowserStorage(async () => {
+            await withPortal({ '/logout': { deleted_cookie: true } }, () =>
+                switchOktaAccount({ oktaAuth: signedInClient(), returnTo: '/browse/' })
+            );
+            const oktaAuth = signedInClient({ idToken: null });
+            const getTokens = jest.spyOn(oktaAuth.tokenManager, 'getTokensSync');
+            const controller = makeController({ href: 'https://portal.example.org/', session: false }, oktaAuth);
+            controller.onClientReady();
+            expect(oktaAuth.setOriginalUri).toHaveBeenCalledWith('/browse/');
+            expect(oktaAuth.signInWithRedirect).toHaveBeenCalled();
+            expect(getTokens).not.toHaveBeenCalled();
+            expect(takeLoginAfterSignOut()).toBe(null);
+        }));
+
+    it('restores the portal session when no login is waiting', () => {
+        const oktaAuth = signedInClient({ idToken: null });
+        const getTokens = jest.spyOn(oktaAuth.tokenManager, 'getTokensSync');
+        const controller = makeController({ href: 'https://portal.example.org/', session: false }, oktaAuth);
+        controller.onClientReady();
+        expect(getTokens).toHaveBeenCalled();
+        expect(oktaAuth.signInWithRedirect).not.toHaveBeenCalled();
+    });
+
+    it("keeps a refused account's tokens on page load instead of asking the portal again", () =>
+        withBrowserStorage(async () => {
+            await refuseSignIn();
+            const oktaAuth = signedInClient();
+            const controller = makeController({ href: 'https://portal.example.org/', session: false }, oktaAuth);
+            const calls = await withPortal({}, async () => {
+                controller.restorePortalSession();
+                await flushPromises();
+            });
+            expect(calls).toEqual([]);
+            expect(oktaAuth.tokenManager.clear).not.toHaveBeenCalled();
+            expect(controller.state.isLoading).toBe(false);
+        }));
+
+    it('keeps the tokens when a page load is the first to find the account refused', () =>
+        withBrowserStorage(async () => {
+            const oktaAuth = signedInClient();
+            const controller = makeController({ href: 'https://portal.example.org/', session: false }, oktaAuth);
+            const calls = await withPortal({ '/login': { code: 403, title: refusedTitle } }, async () => {
+                controller.restorePortalSession();
+                await flushPromises();
+            });
+            expect(calls).toEqual(['/login']);
+            // The next login click needs them to end Okta's session
+            expect(oktaAuth.tokenManager.clear).not.toHaveBeenCalled();
+            expect(isOktaSignInDeclined(REFUSED_ID_TOKEN)).toBe(true);
+            expect(controller.state.isLoading).toBe(false);
+        }));
+
+    it('still drops the tokens when a page load fails for another reason', () =>
+        withBrowserStorage(async () => {
+            const oktaAuth = signedInClient();
+            const controller = makeController({ href: 'https://portal.example.org/', session: false }, oktaAuth);
+            await withPortal({ '/login': { code: 500, title: 'Server Error' } }, async () => {
+                controller.restorePortalSession();
+                await flushPromises();
+            });
+            expect(oktaAuth.tokenManager.clear).toHaveBeenCalled();
+        }));
+});
+
+describe('OktaLoginCallbackView - signing out after a refused login', () => {
+    it('offers to sign out once the portal refuses a login Okta completed', async () => {
+        const oktaAuth = { getIdToken: () => fakeJwt({ email: 'someone@example.org' }) };
+        const view = makeView(oktaAuth);
+        await withPortal({ '/login': { code: 403, title: refusedTitle } }, () =>
+            view.restoreOriginalUri(oktaAuth, '/')
+        );
+        const markup = renderToStaticMarkup(view.render());
+        expect(markup).toContain(refusedTitle);
+        expect(markup).toContain('>Return to the homepage</button>');
+    });
+
+    it('suggests logging in again with the same account when the portal failed for another reason', async () => {
+        const oktaAuth = { getIdToken: () => fakeJwt({ email: 'someone@example.org' }) };
+        const view = makeView(oktaAuth);
+        await withPortal({ '/login': { code: 500, title: 'Server Error' } }, () =>
+            view.restoreOriginalUri(oktaAuth, '/')
+        );
+        const markup = renderToStaticMarkup(view.render());
+        expect(markup).toContain('Server Error');
+        expect(markup).toContain('try logging in again');
+        expect(markup).not.toContain('</button>');
+    });
+
+    it('does not offer to sign out when the page failed before Okta signed anyone in', () => {
+        const view = makeView(null);
+        view.state = { ...view.state, error: Object.assign(new Error('Okta is not configured'), { code: 403 }) };
+        const markup = renderToStaticMarkup(view.render());
+        expect(markup).not.toContain('</button>');
+    });
+
+    it('ends the Okta session with the refused account, leaving the next login to the user', () =>
+        withBrowserStorage(async () => {
+            const oktaAuth = signedInClient();
+            const view = makeView(oktaAuth);
+            await withPortal({ '/logout': { deleted_cookie: true } }, () => view.signOut());
+            // Okta's logout page needs the ID token to know which session to end
+            expect(oktaAuth.signOut).toHaveBeenCalledWith({
+                idToken: { idToken: REFUSED_ID_TOKEN },
+                clearTokensBeforeRedirect: true,
+            });
+            // Okta is navigating the page away, so the button stays disabled
+            expect(view.state.signOutStatus).toBe('pending');
+            // Okta's sign-out lands on the homepage, which stays there
+            expect(takeLoginAfterSignOut()).toBe(null);
+        }));
+
+    it('lets the user try again when Okta cannot be reached', async () => {
+        const oktaAuth = signedInClient({ signOut: () => Promise.reject(new Error('network down')) });
+        const view = makeView(oktaAuth);
+        view.state = { ...view.state, error: Object.assign(new Error(refusedTitle), { code: 403 }) };
+        await withPortal({ '/logout': { deleted_cookie: true } }, () => view.signOut());
+        expect(view.state.signOutStatus).toBe('failed');
+        const markup = renderToStaticMarkup(view.render());
+        expect(markup).toContain('Could not sign out');
+        expect(markup).not.toContain('disabled=""');
     });
 });

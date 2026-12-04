@@ -672,6 +672,21 @@ div.navbar-fixed-top {
     font-weight: 600 !important;
 }
 
+/* Okta login callback page, when the login fails */
+#okta-login-callback-error {
+    .okta-callback-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1.5rem;
+        margin-top: 20px;
+    }
+
+    .okta-callback-sign-out-failed {
+        margin: 1rem 0 0;
+    }
+}
+
 
 /** Shown above navbar sometimes **/
 .test-warning {

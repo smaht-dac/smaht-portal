@@ -22,10 +22,18 @@ import {
 } from './oktaConfig';
 import { getOktaAuthClient } from './oktaClient';
 import {
+    declineOktaSignIn,
     establishPortalSession,
+    isOktaSignInDeclined,
+    isRefusedSignIn,
     profileUrlFromUserInfo,
     unverifiedEmailFromIdToken,
 } from './oktaSession';
+import {
+    forgetLoginAfterSignOut,
+    switchOktaAccount,
+    takeLoginAfterSignOut,
+} from './OktaLogoutController';
 
 /**
  * Re-render the current view now that a session cookie exists, preserving any
@@ -60,6 +68,9 @@ function isOktaCallbackHref(href) {
  *
  * Login is a redirect, not a modal: `showLock` sends the browser to Okta and
  * the response lands on `/okta/callback`, handled by `OktaLoginCallbackView`.
+ * When Okta holds an account the portal refused, or one its user declined to
+ * register, `showLock` signs it out of Okta first, since Okta would sign it
+ * straight back in.
  * This component additionally restores the portal session on page load when
  * the Okta tokens are still valid but the portal cookie is not, and surfaces
  * the self-registration modal for an Okta user with no portal account.
@@ -97,6 +108,8 @@ export class OktaLoginController extends React.PureComponent {
         this.didAttemptRestore = false;
         /** True once `showLock` starts the Okta redirect, until it is abandoned or fails */
         this.isRedirectingToOkta = false;
+        /** True while `switchAccount` signs a declined account out of Okta */
+        this.isSwitchingAccount = false;
     }
 
     componentDidMount() {
@@ -117,7 +130,7 @@ export class OktaLoginController extends React.PureComponent {
                 }
                 this.oktaAuth = getOktaAuthClient(rawConfig);
                 this.setState({ isLoginLibraryLoaded: true }, () => {
-                    this.restorePortalSession();
+                    this.onClientReady();
                 });
             })
             .catch((error) => {
@@ -160,10 +173,25 @@ export class OktaLoginController extends React.PureComponent {
         this.clearAbandonedRedirect();
     }
 
-    /** Undo the spinner `showLock` started for a redirect that never reached the callback */
+    /** Undo what `showLock` started for a redirect that never reached Okta */
     clearAbandonedRedirect() {
         this.isRedirectingToOkta = false;
+        this.isSwitchingAccount = false;
+        forgetLoginAfterSignOut();
         this.setState({ isLoading: false });
+    }
+
+    /**
+     * Start the login that waited for Okta's sign-out (see `switchOktaAccount`),
+     * or else restore the portal session
+     */
+    onClientReady() {
+        const returnTo = takeLoginAfterSignOut();
+        if (returnTo) {
+            this.startLogin(returnTo);
+            return;
+        }
+        this.restorePortalSession();
     }
 
     /** The callback page could not finish its login, so let the user start another */
@@ -199,6 +227,10 @@ export class OktaLoginController extends React.PureComponent {
         const idToken = storedToken && storedToken.idToken;
         if (!idToken) return; // Not logged in to Okta; nothing to restore.
         if (JWT.getUserInfo()) return; // Portal already believes it has a session.
+        // The portal refused this account, or its user declined to register it.
+        // Its tokens stay, since switching to another account needs them to end
+        // Okta's session.
+        if (isOktaSignInDeclined(idToken)) return;
 
         this.setState({ isLoading: true }, () => {
             establishPortalSession({ idToken })
@@ -213,6 +245,10 @@ export class OktaLoginController extends React.PureComponent {
                         // Authenticated with Okta but unknown to the portal:
                         // offer self-registration, as the Auth0 flow did.
                         this.beginRegistration(idToken);
+                        return;
+                    }
+                    if (isRefusedSignIn(error)) {
+                        // Kept, as above, for switching to another account
                         return;
                     }
                     // A silent restore that fails must not leave a half state
@@ -235,9 +271,13 @@ export class OktaLoginController extends React.PureComponent {
             this.clearOktaTokens();
             return;
         }
-        // Bound in a closure rather than held in state so the token is not
+        // Bound in closures rather than held in state so the token is not
         // parked on the component for the life of the modal.
         this.onRegistrationCompleteBoundWithToken = this.onRegistrationComplete.bind(
+            this,
+            idToken
+        );
+        this.onRegistrationCancelBoundWithToken = this.onRegistrationCancel.bind(
             this,
             idToken
         );
@@ -253,7 +293,7 @@ export class OktaLoginController extends React.PureComponent {
         }
     }
 
-    /** Start an Okta Authorization Code + PKCE redirect login. */
+    /** Log in, returning the user to the page they are on */
     showLock() {
         const { href } = this.props;
         const { configError } = this.state;
@@ -267,9 +307,10 @@ export class OktaLoginController extends React.PureComponent {
             return;
         }
         if (!this.oktaAuth) return; // Not initialized yet; button is disabled.
+        // A second click would find the tokens already cleared and log in
+        // directly, racing the sign-out and getting the same account back
+        if (this.isSwitchingAccount) return;
 
-        // Remember where the user was so the callback can send them back.
-        // The SDK stores this alongside the PKCE/state/nonce transaction.
         const currentHref =
             href ||
             (typeof window !== 'undefined' && window.location
@@ -278,6 +319,18 @@ export class OktaLoginController extends React.PureComponent {
         // Never the callback page itself (e.g. retrying from its error
         // message): its authorization code is spent and would fail again
         const returnTo = isOktaCallbackHref(currentHref) ? '/' : currentHref;
+        if (this.holdsDeclinedSignIn()) {
+            // Okta would sign the declined account straight back in
+            this.switchAccount(returnTo);
+            return;
+        }
+        this.startLogin(returnTo);
+    }
+
+    /** Start an Okta Authorization Code + PKCE redirect login that returns to `returnTo` */
+    startLogin(returnTo) {
+        // Remember where the user was so the callback can send them back.
+        // The SDK stores this alongside the PKCE/state/nonce transaction.
         try {
             this.oktaAuth.setOriginalUri(returnTo);
         } catch (e) {
@@ -295,11 +348,49 @@ export class OktaLoginController extends React.PureComponent {
         });
     }
 
+    /**
+     * Whether Okta holds a declined account (see `isOktaSignInDeclined`), and
+     * the browser still has its ID token to end Okta's session with. An expired
+     * token falls back to a plain login: page loads drop expired tokens, and
+     * Okta's handling of one after its own session has ended is untested.
+     */
+    holdsDeclinedSignIn() {
+        const { idToken } = this.oktaAuth.tokenManager.getTokensSync();
+        return (
+            !!idToken &&
+            !idToken.pendingRemove &&
+            !this.oktaAuth.tokenManager.hasExpired(idToken) &&
+            isOktaSignInDeclined(idToken.idToken)
+        );
+    }
+
+    /** Sign the declined account out of Okta, then log in again, returning to `returnTo` */
+    switchAccount(returnTo) {
+        this.isRedirectingToOkta = true;
+        this.isSwitchingAccount = true;
+        this.setState({ isLoading: true }, () => {
+            switchOktaAccount({ oktaAuth: this.oktaAuth, returnTo })
+                .catch((error) => {
+                    logger.error('Could not sign out of Okta to switch accounts: ' + error.message);
+                    return false;
+                })
+                .then((started) => {
+                    // Once started, Okta navigates this page away
+                    if (started) return;
+                    this.isRedirectingToOkta = false;
+                    this.isSwitchingAccount = false;
+                    this.setState({ isLoading: false });
+                    Alerts.queue(Alerts.LoginFailed);
+                });
+        });
+    }
+
     /** Called by the registration form once `/create-unauthorized-user` succeeded. */
     onRegistrationComplete(idToken) {
         const { updateAppSessionState, onLogin = null } = this.props;
         const { unverifiedUserEmail } = this.state;
         delete this.onRegistrationCompleteBoundWithToken;
+        delete this.onRegistrationCancelBoundWithToken;
 
         this.setState({ isLoading: true }, () => {
             establishPortalSession({ idToken })
@@ -361,12 +452,21 @@ export class OktaLoginController extends React.PureComponent {
         });
     }
 
-    onRegistrationCancel() {
+    /**
+     * Called when the user closes the registration form for `idToken`'s account.
+     * Okta keeps that account signed in, so its tokens stay for the next login
+     * to end Okta's session with, and page loads stop offering registration.
+     *
+     * @param {string} idToken
+     */
+    onRegistrationCancel(idToken) {
         delete this.onRegistrationCompleteBoundWithToken;
+        delete this.onRegistrationCancelBoundWithToken;
         JWT.remove();
-        // Drop the Okta tokens too, or the registration prompt would reappear
-        // on the next page load for a user who just declined it.
-        this.clearOktaTokens();
+        if (!declineOktaSignIn(idToken)) {
+            // Without the record, page loads would offer registration again
+            this.clearOktaTokens();
+        }
         this.setState({ unverifiedUserEmail: null });
     }
 
@@ -415,7 +515,7 @@ export class OktaLoginController extends React.PureComponent {
         };
         if (unverifiedUserEmail) {
             childProps.onRegistrationComplete = this.onRegistrationCompleteBoundWithToken;
-            childProps.onRegistrationCancel = this.onRegistrationCancel;
+            childProps.onRegistrationCancel = this.onRegistrationCancelBoundWithToken;
         }
         return React.Children.map(children, function (child) {
             if (!React.isValidElement(child) || typeof child.type === 'string') {

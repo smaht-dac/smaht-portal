@@ -21,6 +21,9 @@ import {
 /** How long to wait for `/login` before giving up, matching the previous flow. */
 export const LOGIN_TIMEOUT_MS = 90000;
 
+/** localStorage key holding the signature of the ID token whose account was declined (see `isOktaSignInDeclined`) */
+const DECLINED_SIGN_IN_KEY = 'smaht-okta-declined-sign-in';
+
 /** Error thrown when the portal session could not be established. */
 export class PortalSessionError extends Error {
     /**
@@ -94,16 +97,118 @@ export function unverifiedEmailFromIdToken(idToken) {
 }
 
 /**
- * Exchange a verified-by-the-server Okta ID token for a portal session.
+ * Whether `error` is the portal refusing the Okta account itself, as it does
+ * for a restricted email address. Logging in with that account again fails the
+ * same way.
+ *
+ * @param {Error} error
+ * @returns {boolean}
+ */
+export function isRefusedSignIn(error) {
+    return !!error && error.code === 403;
+}
+
+/** The browser's localStorage, or null where it is missing or blocked */
+function getLocalStorage() {
+    try {
+        return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+/** The signature part of an ID token, which identifies that one token, or null */
+function tokenSignature(idToken) {
+    if (typeof idToken !== 'string') return null;
+    const parts = idToken.split('.');
+    return parts.length === 3 && parts[2] ? parts[2] : null;
+}
+
+/**
+ * Whether `idToken`'s account was declined: the portal refused it, or its user
+ * cancelled registering it. Okta signs that account straight back in on the
+ * next login, so logging in with another one has to end Okta's session first
+ * (see `switchOktaAccount`). Only the declined token itself matches, so no
+ * other login is ever treated as declined.
+ *
+ * @param {string} idToken
+ * @returns {boolean}
+ */
+export function isOktaSignInDeclined(idToken) {
+    const signature = tokenSignature(idToken);
+    const storage = getLocalStorage();
+    try {
+        return !!signature && !!storage && storage.getItem(DECLINED_SIGN_IN_KEY) === signature;
+    } catch (e) {
+        return false;
+    }
+}
+
+/**
+ * Record that the user cancelled registering `idToken`'s account, which the
+ * portal does not know (see `isOktaSignInDeclined`)
+ *
+ * @param {string} idToken
+ * @returns {boolean} Whether it was recorded
+ */
+export function declineOktaSignIn(idToken) {
+    return rememberDeclinedToken(idToken) && isOktaSignInDeclined(idToken);
+}
+
+/**
+ * Record the ID token whose account was declined, or with null that none was
+ *
+ * @param {string|null} idToken
+ * @returns {boolean} Whether storage accepted the change
+ */
+function rememberDeclinedToken(idToken) {
+    const storage = getLocalStorage();
+    if (!storage) return false;
+    const signature = tokenSignature(idToken);
+    try {
+        if (signature) {
+            storage.setItem(DECLINED_SIGN_IN_KEY, signature);
+        } else {
+            storage.removeItem(DECLINED_SIGN_IN_KEY);
+        }
+        return true;
+    } catch (e) {
+        logger.error('Could not record whether an Okta login was declined: ' + e.message);
+        return false;
+    }
+}
+
+/**
+ * Exchange a verified-by-the-server Okta ID token for a portal session, and
+ * record whether the portal refused the account (see `isOktaSignInDeclined`).
  *
  * @param {Object}   args
  * @param {string}   args.idToken       Okta ID token from the SDK.
  * @param {function} [args.fetchImpl]   Injected for tests; defaults to SPC ajax fetch.
  * @param {number}   [args.timeoutMs]
  * @returns {Promise<Object>} The `/session-properties` payload.
- * @throws {PortalSessionError} `code === 401` when the user has no portal account.
+ * @throws {PortalSessionError} `code === 401` when the user has no portal account,
+ *   `code === 403` when `/login` refused the account.
  */
 export async function establishPortalSession(args) {
+    try {
+        const userInfo = await requestPortalSession(args);
+        rememberDeclinedToken(null);
+        return userInfo;
+    } catch (error) {
+        // Each attempt records the portal's latest answer
+        rememberDeclinedToken(isRefusedSignIn(error) ? (args || {}).idToken : null);
+        throw error;
+    }
+}
+
+/**
+ * The requests behind `establishPortalSession`
+ *
+ * @param {Object} args See `establishPortalSession`
+ * @returns {Promise<Object>} The `/session-properties` payload
+ */
+async function requestPortalSession(args) {
     const {
         idToken,
         fetchImpl = ajax.fetch,
@@ -139,36 +244,6 @@ export async function establishPortalSession(args) {
         );
     }
 
-    let userInfo;
-    try {
-        userInfo = await fetchSessionUser(fetchImpl);
-    } catch (error) {
-        // A failed login must not leave behind the cookie /login just saved, since
-        // the server may refuse every later page that carries it. A 401 keeps it:
-        // the registration form authenticates with that cookie.
-        if (error.code !== 401) {
-            await performPortalLogout({ fetchImpl }).catch((logoutError) => {
-                logger.error(
-                    'Could not clear the session of a failed login: ' +
-                        logoutError.message
-                );
-            });
-        }
-        throw error;
-    }
-
-    JWT.saveUserInfoLocalStorage(userInfo);
-    return userInfo;
-}
-
-/**
- * Read the user `/session-properties` reports for the cookie `/login` saved.
- *
- * @param {function} fetchImpl
- * @returns {Promise<Object>} The `/session-properties` payload.
- * @throws {PortalSessionError} `code === 401` when the user has no portal account.
- */
-async function fetchSessionUser(fetchImpl) {
     // Returns 401 for an Okta-authenticated user with no portal account, which
     // is the signal to offer self-registration rather than an error.
     const userInfo = await fetchImpl('/session-properties');
@@ -186,6 +261,8 @@ async function fetchSessionUser(fetchImpl) {
             { type: 'no-user-details' }
         );
     }
+
+    JWT.saveUserInfoLocalStorage(userInfo);
     return userInfo;
 }
 
