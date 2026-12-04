@@ -534,6 +534,30 @@ def test_data_matrix_aggregations_nested():
     ]
 
 
+def _flat_bucket(key, files, coverage=1.0, donors=1):
+    """A composite aggregation bucket; `key` lists the values in source order."""
+    return {
+        "key": {str(index): value for index, value in enumerate(key)},
+        "doc_count": files,
+        "total_coverage": {"value": coverage},
+        "donors": {"value": donors},
+    }
+
+
+def _flat_search_result(data, row_totals, column_totals=()):
+    return {
+        "total": 100,
+        "facets": [],
+        "filters": [],
+        "aggregations": {
+            "donors": {"value": 12},
+            "data": {"buckets": data},
+            "row_totals": {"buckets": row_totals},
+            "column_totals": {"buckets": list(column_totals)},
+        },
+    }
+
+
 def test_data_matrix_aggregations_flatten_values():
     request = FakeRequest(json_body={
         "search_query_params": {"type": ["File"]},
@@ -541,29 +565,35 @@ def test_data_matrix_aggregations_flatten_values():
         "row_agg_fields": ["tissue"],
         "flatten_values": True,
     })
-    result = _run_view(visualization.data_matrix_aggregations, _data_matrix_search_result(), request)
+    search_result = _flat_search_result(
+        # Elasticsearch returns composite buckets sorted by value
+        data=[
+            _flat_bucket(["Aligned Reads", "Liver"], 20, 10.0, 3),
+            _flat_bucket(["Aligned Reads", "Lung"], 40, 20.0, 5),
+            _flat_bucket(["Unaligned Reads", None], 40, 15.0, 4),
+        ],
+        row_totals=[_flat_bucket(["Liver"], 20, donors=3), _flat_bucket(["Lung"], 80, donors=9)],
+        column_totals=[{"key": "Aligned Reads", "doc_count": 60, "total_coverage": {"value": 30.0}, "donors": {"value": 8}}],
+    )
+    result = _run_view(visualization.data_matrix_aggregations, search_result, request)
     _strip_volatile(result)
 
     assert result["flatten_values"] is True
     assert result["column_agg_fields"] == ["data_type"]
     assert result["row_agg_fields"] == ["tissue"]
     assert result["counts"] == {"files": 100, "donors": 12}
-
-    # data: flattened list of leaf records
-    expected_data = [
+    # Largest groups first, missing values labeled
+    assert result["data"] == [
         {"data_type": "Aligned Reads", "tissue": "Lung",
          "counts": {"files": 40, "total_coverage": 20.0, "donors": 5}},
         {"data_type": "Aligned Reads", "tissue": "Liver",
          "counts": {"files": 20, "total_coverage": 10.0, "donors": 3}},
-        {"data_type": "Unaligned Reads", "tissue": "Lung",
+        {"data_type": "Unaligned Reads", "tissue": "No value",
          "counts": {"files": 40, "total_coverage": 15.0, "donors": 4}},
     ]
-    assert result["data"] == expected_data
+    assert [(row["tissue"], row["counts"]["files"]) for row in result["row_totals"]] == [("Lung", 80), ("Liver", 20)]
     assert result["column_totals"] == [
-        {"data_type": "Aligned Reads",
-         "counts": {"files": 60, "total_coverage": 30.0, "donors": 8}},
-        {"data_type": "Unaligned Reads",
-         "counts": {"files": 40, "total_coverage": 15.0, "donors": 4}},
+        {"data_type": "Aligned Reads", "counts": {"files": 60, "total_coverage": 30.0, "donors": 8}},
     ]
 
 
@@ -690,36 +720,10 @@ def test_data_matrix_aggregations_missing_coverage_and_donors():
 def test_data_matrix_aggregations_flatten_composite_keys():
     """Composite column key (assay+platform) and composite row key
     (tissue+donor) are joined with the delimiter (exercises 3f)."""
-    def c(files):
-        return {"doc_count": files, "total_coverage": {"value": 1.0},
-                "donors": {"value": 1}}
-
-    search_result = {
-        "total": 10,
-        "facets": [],
-        "filters": [],
-        "aggregations": {
-            "donors": {"value": 3},
-            "field_0": {
-                "sum_other_doc_count": 0,
-                "buckets": [
-                    {"key": "WGS", **c(10), "field_1": {"buckets": [
-                        {"key": "Illumina", **c(10), "field_2": {"buckets": [
-                            {"key": "Lung", **c(6), "field_3": {"buckets": [
-                                {"key": "D1", **c(6)},
-                            ]}},
-                        ]}},
-                    ]}},
-                ],
-            },
-            "row_totals_0": {"buckets": [
-                {"key": "Lung", **c(6), "row_totals_1": {"buckets": [
-                    {"key": "D1", **c(6)},
-                ]}},
-            ]},
-            "column_totals": {"buckets": [{"key": "WGS Illumina", **c(10)}]},
-        },
-    }
+    search_result = _flat_search_result(
+        data=[_flat_bucket(["WGS", "Illumina", "Lung", "D1"], 6)],
+        row_totals=[_flat_bucket(["Lung", "D1"], 6)],
+    )
     request = FakeRequest(json_body={
         "search_query_params": {"type": ["File"]},
         "column_agg_fields": ["assay", "platform"],
@@ -867,40 +871,76 @@ def test_bar_plot_response_unchanged_after_slim_aggs():
     }
 
 
-def _data_matrix_aggs(flatten_values):
-    request = FakeRequest(json_body={
-        "search_query_params": {"type": ["File"]},
+def _data_matrix_request(flatten_values):
+    return FakeRequest(json_body={
+        "search_query_params": {"type": ["File"], "additional_facet": ["dataset"]},
         "column_agg_fields": ["assay", "platform"],
-        "row_agg_fields": ["donor", "tissue", "donor"],
+        "row_agg_fields": ["donor", "data_type", "donor"],
         "flatten_values": flatten_values,
     })
+
+
+def test_data_matrix_flattened_aggs_have_one_bucket_per_combination():
+    _, captured = _run_view_capturing(
+        visualization.data_matrix_aggregations, _flat_search_result([], []), _data_matrix_request(True))
+    aggs = captured["custom_aggregations"]
+    assert "field_0" not in aggs and "row_totals_0" not in aggs
+
+    def source_fields(name):
+        terms = [source[str(index)]["terms"] for index, source in enumerate(aggs[name]["composite"]["sources"])]
+        return [term.get("field", "script") for term in terms]
+
+    # The repeated donor field is dropped; data_type is joined by a script.
+    assert source_fields("data") == [
+        "embedded.assay.raw", "embedded.platform.raw", "embedded.donor.raw", "script"]
+    assert source_fields("row_totals") == ["embedded.donor.raw", "script"]
+    assert set(aggs["data"]["aggs"]) == {"total_coverage", "donors"}
+    assert set(aggs["row_totals"]["aggs"]) == {"donors"}
+
+
+def test_data_matrix_flattened_aggs_read_every_page(monkeypatch):
+    monkeypatch.setattr(visualization, "COMPOSITE_PAGE_SIZE", 2)
+    buckets = [_flat_bucket(["WGS", "Illumina", donor, "BAM"], files) for donor, files in
+               [("D1", 5), ("D2", 4), ("D3", 3), ("D4", 2), ("D5", 1)]]
+    searches = []
+
+    def fake_make_subreq(request, path):
+        return path
+
+    def fake_search(context, path, custom_aggregations=None):
+        searches.append((path, sorted(custom_aggregations)))
+        composite = custom_aggregations["data"]["composite"]
+        start = 0
+        if "after" in composite:
+            start = 1 + next(i for i, bucket in enumerate(buckets) if bucket["key"] == composite["after"])
+        page = buckets[start:start + 2]
+        result = _flat_search_result(page, [])
+        if page:
+            result["aggregations"]["data"]["after_key"] = page[-1]["key"]
+        return result
+
+    monkeypatch.setattr(visualization, "make_search_subreq", fake_make_subreq)
+    monkeypatch.setattr(visualization, "perform_search_request", fake_search)
+    view = getattr(visualization.data_matrix_aggregations, "__wrapped__", visualization.data_matrix_aggregations)
+    result = view(None, _data_matrix_request(True))
+
+    assert [row["donor"] for row in result["data"]] == ["D1", "D2", "D3", "D4", "D5"]
+    assert len(searches) == 3
+    for path, aggregation_names in searches[1:]:
+        assert aggregation_names == ["data"]
+        assert "skip_default_facets=true" in path and "additional_facet" not in path
+
+
+def test_data_matrix_nested_aggs_keep_metrics_on_every_level():
     search_result = {
         "total": 0, "facets": [], "filters": [],
         "aggregations": {"field_0": {"buckets": []}, "row_totals_0": {"buckets": []}},
     }
-    _, captured = _run_view_capturing(visualization.data_matrix_aggregations, search_result, request)
-    return captured["custom_aggregations"]
-
-
-def _agg_levels(agg, prefix):
-    """Metric names at each nesting level, outermost first."""
-    levels = []
-    while agg is not None:
-        sub_aggs = agg["aggs"]
-        levels.append({name for name in sub_aggs if not name.startswith(prefix)})
-        agg = next((sub for name, sub in sub_aggs.items() if name.startswith(prefix)), None)
-    return levels
-
-
-def test_data_matrix_flattened_aggs_are_deduplicated_with_leaf_only_metrics():
-    aggs = _data_matrix_aggs(flatten_values=True)
-    # assay > platform > donor > tissue; the repeated donor is dropped.
-    assert _agg_levels(aggs["field_0"], "field_") == [set(), set(), set(), {"total_coverage", "donors"}]
-    assert _agg_levels(aggs["row_totals_0"], "row_totals_") == [set(), {"donors"}]
-    assert set(aggs["column_totals"]["aggs"]) == {"total_coverage", "donors"}
-
-
-def test_data_matrix_nested_aggs_keep_metrics_on_every_level():
-    aggs = _data_matrix_aggs(flatten_values=False)
-    assert _agg_levels(aggs["field_0"], "field_") == [{"total_coverage", "donors"}] * 5
-    assert _agg_levels(aggs["row_totals_0"], "row_totals_") == [{"donors"}] * 3
+    _, captured = _run_view_capturing(
+        visualization.data_matrix_aggregations, search_result, _data_matrix_request(False))
+    level, depth = captured["custom_aggregations"]["field_0"], 0
+    while level:
+        assert {"total_coverage", "donors"} <= set(level["aggs"])
+        depth += 1
+        level = level["aggs"].get(f"field_{depth}")
+    assert depth == 5
