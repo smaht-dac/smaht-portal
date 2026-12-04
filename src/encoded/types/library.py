@@ -33,7 +33,7 @@ ASSAY_DEPENDENT = {
 # Assays whose RNA analytes are not required to have `rna_integrity_number`
 # (single-cell ResolveOME RNA, where RIN is not measured per cell).
 # NOTE: keep in step with RIN_EXEMPT_ASSAYS in submitr validators/analyte_rin_validator.py.
-RIN_EXEMPT_ASSAYS = ["sc_resolveome_rna_seq"]
+RIN_EXEMPT_ASSAYS = ["resolveome_rna"]
 
 def _build_library_embedded_list():
     """Embeds for search on libraries."""
