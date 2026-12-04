@@ -36,6 +36,41 @@ portal-session error replaces the callback.
 Ordinary navigation uses token storage directly, so logout safety does not depend
 on a later `tokenManager.start()` clearing pending tokens.
 
+### Accounts the portal refuses, or whose registration is cancelled
+
+`/login` refuses some accounts outright with HTTP 403, such as a restricted
+email address, before saving any cookie. Saving it first would lock the user
+out: the authentication policy refuses every request that carries a restricted
+user's token, `/logout` included, until the token expires. An account Okta
+knows and the portal does not gets the self-registration form instead, which
+the user may close. Either way Okta keeps its own session for that account, and
+while the session lasts it signs the same account straight back in. Sending
+`prompt=login` does not help: Okta holds one user session per browser, so it
+only asks that account for its password again.
+
+After a refusal, or a cancelled registration, the browser therefore keeps the
+account's Okta tokens, and page loads stop retrying `/login` with them, so the
+registration form is not offered again. The SPA records the declined ID token's
+signature in localStorage, so only that exact token is ever treated as
+declined; any other login, or a later attempt with that account, takes the
+normal path. None of this grants access: the server checks restricted emails on
+`/login` and on every request, and an unregistered account has no portal user.
+If localStorage cannot record a cancelled registration, its tokens are cleared
+as before. Okta's logout needs the declined ID token as its logout hint, and it
+can only return to a registered sign-out redirect URI, the homepage:
+
+- The callback page's **Return to the homepage** button, offered after a
+  refusal, signs out of Okta on the way, so logging in from the homepage
+  reaches Okta's sign-in page.
+- A **Login / Register** click signs out of Okta first, and `OktaLoginController`
+  on the homepage then starts the login that was waiting for it, so one click
+  reaches Okta's sign-in page after a brief stop at the homepage.
+
+If the token has expired, login falls back to a plain redirect: a refusal shows
+the sign-out button again, and an unregistered account gets the registration
+form again. An upstream identity provider's own session, such as Google's,
+survives Okta's sign-out and can still pick the same account.
+
 ## Registering the application in Okta
 
 Create an **OIDC → Single-Page Application** with:
