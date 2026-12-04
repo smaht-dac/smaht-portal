@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import ReactTooltip from 'react-tooltip';
 import _ from 'underscore';
 import { ajax, console } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { SelectedItemsController } from '@hms-dbmi-bgm/shared-portal-components/es/components/browse/EmbeddedSearchView';
@@ -595,7 +594,8 @@ const buildWeekBucketsForMonth = (month = {}, allMonths = [month]) => {
                 key: `week-${key}`,
                 from,
                 to,
-                ownerMonthKey: monthKeys.has(from.slice(0, 7)) ? from.slice(0, 7) : day.value.slice(0, 7),
+                // List a week once, under the month it ends in, so the newest month is never left empty.
+                ownerMonthKey: monthKeys.has(to.slice(0, 7)) ? to.slice(0, 7) : day.value.slice(0, 7),
                 count: 0
             };
         }
@@ -701,6 +701,27 @@ const formatSelectedMonths = (values = []) => {
     }).join(', ');
 };
 
+const toggleValue = (values, value) => (
+    values.includes(value) ? values.filter((item) => item !== value) : [...values, value]
+);
+
+// The checkbox adds/removes the period; the rest of the row selects only that period.
+const ReleaseBucket = ({ label, count, isSelected, isChecking, onSelect, onToggle }) => (
+    <div className={`release-bucket-row ${isSelected ? 'selected' : ''}`}>
+        <label className="release-bucket-check">
+            <input type="checkbox" aria-label={`Include ${label}`} checked={isChecking && isSelected} onChange={onToggle} />
+        </label>
+        <button
+            type="button"
+            className={`release-bucket-btn ${isSelected ? 'selected' : ''}`}
+            aria-pressed={isSelected}
+            onClick={onSelect}>
+            <span className="bucket-label">{label}</span>
+            <span className="bucket-count">{count}</span>
+        </button>
+    </div>
+);
+
 export const RecentReleasesTimelineMatrix = ({ session }) => {
     const initialURLState = useMemo(() => getRecentReleasesURLState(), []);
     const [isLoading, setIsLoading] = useState(true);
@@ -714,15 +735,10 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
     const [customPreviewTarget, setCustomPreviewTarget] = useState(null);
     const [draftRange, setDraftRange] = useState(initialURLState.range || { from: '', to: '' });
     const [rangeError, setRangeError] = useState('');
-    const [isMultipleSelection, setIsMultipleSelection] = useState((initialURLState.selectedMonths?.length || initialURLState.selectedPeriods?.length || 0) > 1);
     const [selectedMonthKey, setSelectedMonthKey] = useState(initialURLState.selectedMonthKey || null);
     const [monthWindowStartIndex, setMonthWindowStartIndex] = useState(0);
     const [timelineMode, setTimelineMode] = useState(initialURLState.timelineMode);
-    const multipleSelectionTooltip = `Select multiple ${timelineMode === TIMELINE_MODES.DAILY ? 'days' : timelineMode === TIMELINE_MODES.WEEKLY ? 'weeks' : 'months'}`;
-    useEffect(() => {
-        if (!isLoading) ReactTooltip.rebuild();
-    }, [isLoading, timelineMode]);
-
+    const [isMultiSelect, setIsMultiSelect] = useState(false);
 
     const pendingURLTargetRef = useRef(initialURLState.selectedDate);
     const isApplyingURLStateRef = useRef(!!initialURLState.selectedDate);
@@ -778,13 +794,40 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
     const activePeriods = selectedPeriods === null
         ? [timelineMode === TIMELINE_MODES.DAILY ? selectedDay?.key : baseTimelineTarget?.from].filter(Boolean)
         : selectedPeriods;
-    const selectPeriod = (period, monthKey) => {
+    // The first checkbox starts a new selection; the ones after it add to or remove from it.
+    const selectedCount = timelineMode === TIMELINE_MODES.MONTHLY ? activeMonths.length : activePeriods.length;
+    const isChecking = isMultiSelect || selectedCount > 1;
+    const selectPeriod = (period, monthKey, isToggle = false) => {
         const value = timelineMode === TIMELINE_MODES.DAILY ? period.key : period.from;
-        setSelectedPeriods(!isMultipleSelection ? [value] : activePeriods.includes(value)
-            ? activePeriods.filter((item) => item !== value) : [...activePeriods, value]);
+        setSelectedPeriods(isToggle && isChecking ? toggleValue(activePeriods, value) : [value]);
+        setIsMultiSelect(isToggle);
         setSelectedDay(timelineMode === TIMELINE_MODES.DAILY ? period : null);
         setSelectedMonthKey(monthKey);
         setSelectedTimelineTarget(period);
+    };
+    const selectMonth = (monthKey, isToggle = false) => {
+        setSelectedMonths(isToggle && isChecking ? toggleValue(activeMonths, monthKey) : [monthKey]);
+        setIsMultiSelect(isToggle);
+        setSelectedMonthKey(monthKey);
+    };
+    // The only selected period stays in view; its checkbox just shows or hides the other checkboxes.
+    const handleCheck = (isSelected, toggle) => {
+        if (isSelected && selectedCount === 1) setIsMultiSelect(!isMultiSelect);
+        else toggle();
+    };
+    // Back to the state the view opens with: newest months, latest period with files.
+    const resetSelection = () => {
+        const latest = months
+            .filter((month) => timelineMode !== TIMELINE_MODES.MONTHLY || month.count > 0)
+            .map((month) => buildTimelineSelectionForMonth(months, timelineMode, month.value))
+            .find((selection) => selection?.selectedTimelineTarget);
+        setSelectedMonths(null);
+        setSelectedPeriods(null);
+        setIsMultiSelect(false);
+        setSelectedDay(latest?.selectedDay || null);
+        setSelectedTimelineTarget(latest?.selectedTimelineTarget || null);
+        setSelectedMonthKey(latest?.selectedMonthKey || null);
+        setMonthWindowStartIndex(0);
     };
     const selectedTimelineTarget = useMemo(() => {
         const isRange = timelineMode === TIMELINE_MODES.RANGE;
@@ -885,7 +928,7 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
         }
         setSelectedMonths(null);
         setSelectedPeriods(null);
-        setIsMultipleSelection(false);
+        setIsMultiSelect(false);
         // Carry the currently focused month across view-mode changes instead of
         // resetting to the newest month / first available bucket in the dataset.
         const targetMonthKey = requestedMonthKey || selectedMonthKey
@@ -1170,7 +1213,6 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                                 setSelectedMonths(range.months);
                                 setSelectedPeriods(null);
                                 setSelectedMonthKey(range.months[0]);
-                                setIsMultipleSelection(range.months.length > 1);
                                 [pendingURLTargetRef.current] = range.months;
                                 isApplyingURLStateRef.current = true;
                                 setTimelineMode(TIMELINE_MODES.MONTHLY);
@@ -1203,11 +1245,6 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                                 <i className="icon icon-chevron-left fas" />
                                 <span>{isLoadingOlderMonths ? 'Loading' : 'Older'}</span>
                             </button>
-                            <label className="release-multiple-toggle" data-tip={multipleSelectionTooltip}>
-                                <input type="checkbox" role="switch" aria-label={multipleSelectionTooltip} checked={isMultipleSelection} onChange={(event) => setIsMultipleSelection(event.target.checked)} />
-                                <span className="release-switch-track" aria-hidden="true" />
-                                <span>Multiple</span>
-                            </label>
                             <button
                                 type="button"
                                 className="btn btn-outline-secondary btn-sm"
@@ -1218,7 +1255,12 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                             </button>
                         </div>
                     ) : null}
-                    <div className="recent-releases-months">
+                    {timelineMode === TIMELINE_MODES.WEEKLY || timelineMode === TIMELINE_MODES.MONTHLY ? (
+                        <p className="release-selection-prompt">
+                            {isChecking ? `Select multiple ${timelineMode === TIMELINE_MODES.WEEKLY ? 'weeks' : 'months'} to view a wider date range` : null}
+                        </p>
+                    ) : null}
+                    <div className={`recent-releases-months ${isChecking ? 'is-checking' : ''}`}>
                         {(timelineMode === TIMELINE_MODES.RANGE ? [] : visibleMonthsWithWeeks).map((month) => (
                             <section key={month.key} className="release-month-section">
                                 {timelineMode !== TIMELINE_MODES.MONTHLY ? (
@@ -1280,43 +1322,39 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                                 ) : null}
                                 {timelineMode === TIMELINE_MODES.WEEKLY ? (
                                     <div className="release-bucket-list">
-                                        {(month.weeks || []).map((week) => {
-                                            const isSelected = activePeriods.includes(week.from);
-                                            return (
-                                                <button
-                                                    key={week.key}
-                                                    type="button"
-                                                    className={`release-bucket-btn ${isSelected ? 'selected' : ''}`}
-                                                    aria-pressed={isSelected}
-                                                    onClick={() => selectPeriod(week, month.value)}>
-                                                    <span className="bucket-label">{week.label}</span>
-                                                    <span className="bucket-count">{formatCalendarDayCount(week.count)}</span>
-                                                </button>
-                                            );
-                                        })}
+                                        {(month.weeks || []).map((week) => (
+                                            <ReleaseBucket
+                                                key={week.key}
+                                                label={week.label}
+                                                count={formatCalendarDayCount(week.count)}
+                                                isSelected={activePeriods.includes(week.from)}
+                                                onSelect={() => selectPeriod(week, month.value)}
+                                                isChecking={isChecking}
+                                                onToggle={() => handleCheck(activePeriods.includes(week.from), () => selectPeriod(week, month.value, true))}
+                                            />
+                                        ))}
                                     </div>
                                 ) : null}
                                 {timelineMode === TIMELINE_MODES.MONTHLY ? (
                                     <div className="release-bucket-list">
-                                        <button
-                                            type="button"
-                                            className={`release-bucket-btn ${activeMonths.includes(month.value) ? 'selected' : ''}`}
-                                            aria-pressed={activeMonths.includes(month.value)}
-                                            onClick={() => {
-                                                const next = !isMultipleSelection ? [month.value] : activeMonths.includes(month.value)
-                                                    ? activeMonths.filter((value) => value !== month.value)
-                                                    : [...activeMonths, month.value];
-                                                setSelectedMonths(next);
-                                                setSelectedMonthKey(month.value);
-                                            }}>
-                                            <span className="bucket-label">{month.label}</span>
-                                            <span className="bucket-count">{month.count}</span>
-                                        </button>
+                                        <ReleaseBucket
+                                            label={month.label}
+                                            count={month.count}
+                                            isSelected={activeMonths.includes(month.value)}
+                                            onSelect={() => selectMonth(month.value)}
+                                            isChecking={isChecking}
+                                            onToggle={() => handleCheck(activeMonths.includes(month.value), () => selectMonth(month.value, true))}
+                                        />
                                     </div>
                                 ) : null}
                             </section>
                         ))}
                     </div>
+                    {timelineMode !== TIMELINE_MODES.RANGE && selectedCount > 1 ? (
+                        <div className="release-selection-reset">
+                            <button type="button" aria-label="Reset selection" onClick={resetSelection}>Reset</button>
+                        </div>
+                    ) : null}
                 </div>
             </div>
             <div className="recent-releases-matrix-column card">

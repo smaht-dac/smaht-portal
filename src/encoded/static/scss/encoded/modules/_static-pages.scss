@@ -219,51 +219,34 @@
         }
     }
 
-    .release-multiple-toggle {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.35rem;
-        margin: 0;
+    // Keeps its height while empty, so the list doesn't move when the text appears.
+    .release-selection-prompt {
+        min-height: 1.2em;
+        margin: -0.6rem 0 0.6rem;
         color: #5c7295;
-        font-size: 0.7rem;
-        white-space: nowrap;
-        cursor: pointer;
-        position: relative;
+        font-size: 0.75rem;
+        line-height: 1.2;
+    }
 
-        input {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            opacity: 0;
-        }
-        .release-switch-track {
-            width: 1.5rem;
-            height: 0.85rem;
-            border-radius: 1rem;
-            background: #cbd7e8;
-            position: relative;
-            flex-shrink: 0;
-            transition: background 120ms ease;
-            &::after {
-                content: '';
-                position: absolute;
-                top: 0.15rem;
-                left: 0.15rem;
-                width: 0.55rem;
-                height: 0.55rem;
-                border-radius: 50%;
-                background: #fff;
-                transition: transform 120ms ease;
+    .release-selection-reset {
+        // Stay in view when the list runs past the bottom of the window.
+        position: sticky;
+        bottom: 0;
+        padding: 0.75rem 0;
+        background: #ffffff;
+        font-size: 0.8rem;
+        text-align: center;
+
+        button {
+            padding: 0;
+            border: none;
+            background: none;
+            color: #114a82;
+            font-weight: 600;
+
+            &:hover {
+                text-decoration: underline;
             }
-        }
-        input:checked + .release-switch-track {
-            background: #114a82;
-            &::after { transform: translateX(0.65rem); }
-        }
-        input:focus-visible + .release-switch-track {
-            outline: 2px solid #316ad9;
-            outline-offset: 3px;
         }
     }
 
@@ -453,11 +436,63 @@
         gap: 0.46rem;
     }
 
-    .release-bucket-btn {
+    .release-bucket-row {
+        display: flex;
         border: 1px solid #d7e3f7;
         background: #f7fbff;
         border-radius: 0.56rem;
-        padding: 0.26rem 0.34rem 0.26rem 0.42rem;
+        transition: border-color 120ms ease, background-color 120ms ease,
+            box-shadow 120ms ease;
+
+        &:hover,
+        &:focus-within {
+            border-color: #9cbbef;
+            background: #edf5ff;
+        }
+
+        &.selected {
+            border-color: #2f67cc;
+            background: #e7f0ff;
+            box-shadow: inset 0 0 0 1px rgba(47, 103, 204, 0.18);
+        }
+    }
+
+    // Full row height, so a near miss on the box doesn't replace the selection.
+    .release-bucket-check {
+        display: flex;
+        align-items: center;
+        flex: none;
+        justify-content: center;
+        width: 2rem;
+        margin: 0;
+        overflow: hidden;
+        cursor: pointer;
+        transition: width 120ms ease;
+
+        input {
+            flex: none;
+            margin: 0;
+            cursor: pointer;
+        }
+    }
+
+    // While one period is in view, only the hovered row offers its checkbox.
+    @media (hover: hover) {
+        .recent-releases-months:not(.is-checking) .release-bucket-row:not(:hover) .release-bucket-check:not(:has(:focus-visible)) {
+            width: 0.6rem;
+
+            input {
+                opacity: 0;
+            }
+        }
+    }
+
+    .release-bucket-btn {
+        flex: 1 1 auto;
+        min-width: 0;
+        border: none;
+        background: transparent;
+        padding: 0.26rem 0.34rem 0.26rem 0;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -465,8 +500,7 @@
         color: #325180;
         font-size: 0.84rem;
         min-height: 2.45rem;
-        transition: border-color 120ms ease, background-color 120ms ease,
-            box-shadow 120ms ease, color 120ms ease;
+        transition: color 120ms ease;
 
         .bucket-label {
             font-weight: 600;
@@ -485,17 +519,11 @@
             margin-left: 0.75rem;
         }
 
-        &:hover,
-        &:focus {
-            border-color: #9cbbef;
-            background: #edf5ff;
+        &:focus:not(:focus-visible) {
             outline: none;
         }
 
         &.selected {
-            border-color: #2f67cc;
-            background: #e7f0ff;
-            box-shadow: inset 0 0 0 1px rgba(47, 103, 204, 0.18);
             color: #1c3f79;
         }
     }
