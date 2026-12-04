@@ -15,6 +15,11 @@ def get_molecule(analyte: Dict[str, Any]) -> List[str]:
     return analyte.get("molecule", [])
 
 
+def get_rna_integrity_number(analyte: Dict[str, Any]) -> Union[float, None]:
+    """Get RNA integrity number (RIN) of analyte, if present."""
+    return analyte.get("rna_integrity_number")
+
+
 def get_analyte_preparation(analyte: Dict[str, Any]) -> Union[str, Dict[str, Any]]:
     """Get analyte preparation connected to analyte."""
     return analyte.get("analyte_preparation", "")
