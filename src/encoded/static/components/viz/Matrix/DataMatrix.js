@@ -68,6 +68,14 @@ export default class DataMatrix extends React.PureComponent {
     // the full facet list for the left panel is loaded separately (see loadPanelFacets).
     static SUMMARY_FACET_FIELDS = ['donors.display_title', 'dataset'];
 
+    static withoutQueryParams(href, params) {
+        const [path, query = ''] = href.split('?');
+        const searchParams = new URLSearchParams(query);
+        _.forEach(params, (param) => searchParams.delete(param));
+        const queryString = searchParams.toString();
+        return queryString ? `${path}?${queryString}` : path;
+    }
+
     static isPlainObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 
     // Simple recursive deep clone that works with objects and arrays
@@ -1559,15 +1567,21 @@ export default class DataMatrix extends React.PureComponent {
     /**
      * Loads the left panel's facets independently of the matrix, which is the slower of the two requests.
      * They depend only on the search filters, so switching matrix tabs reuses the loaded ones.
+     * With facetTermsPanelFields set, only those facets are computed; each one costs the search about the same.
      */
     loadPanelFacets({ forceRefresh = false } = {}) {
-        const { session, showFacetTermsPanel } = this.props;
+        const { session, showFacetTermsPanel, facetTermsPanelFields } = this.props;
         const { query: { url: requestUrl } } = this.state;
         if (!showFacetTermsPanel || typeof requestUrl !== 'string' || !requestUrl) return;
 
+        const onlyPanelFields = Array.isArray(facetTermsPanelFields) && facetTermsPanelFields.length > 0;
+        const panelFacetParams = onlyPanelFields
+            ? { skip_default_facets: 'true', additional_facet: facetTermsPanelFields }
+            : {};
+
         // URLSearchParams encodes like the backend does; any other encoding costs a redirect to the normalized URL.
         const searchParams = new URLSearchParams();
-        _.forEach({ ...this.getSearchQueryParams(), limit: 0 }, (values, field) => {
+        _.forEach({ ...this.getSearchQueryParams(), limit: 0, ...panelFacetParams }, (values, field) => {
             _.forEach([].concat(values), (value) => searchParams.append(field, value));
         });
         const searchQuery = searchParams.toString();
@@ -1580,8 +1594,14 @@ export default class DataMatrix extends React.PureComponent {
             if (!Array.isArray(resp?.facets)) {
                 this.panelFacetsKey = null; // failed; retry on the next load
             }
+            // A filter's "remove" link becomes the next facet href, so it must not carry the facet-selection params.
+            const filters = _.map(resp?.filters || [], (filter) => (
+                (onlyPanelFields && typeof filter?.remove === 'string')
+                    ? { ...filter, remove: DataMatrix.withoutQueryParams(filter.remove, _.keys(panelFacetParams)) }
+                    : filter
+            ));
             this.setState(
-                { facetsForPanel: resp?.facets || [], facetFiltersForPanel: resp?.filters || [] },
+                { facetsForPanel: resp?.facets || [], facetFiltersForPanel: filters },
                 () => ReactTooltip.rebuild()
             );
         };
