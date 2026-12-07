@@ -1,11 +1,11 @@
 <TissueOverviewPage
-    tileSource="/static/img/slides/CMU-1-Small-Region.dzi"
+    tileSource="https://smaht-open-data-public.s3.amazonaws.com/smaht-production/histology_test_slides/SMHT005-3AE-001.tif"
     tissueInfo={{
-        donorId: 'CMU-1',
-        tissueType: 'Test Tissue Sample',
+        donorId: 'SMHT005',
+        tissueType: 'Skin, Calf (Fixed)',
         stain: 'H&E',
         magnification: '20x',
-        collectionDate: '',
-        notes: 'Public domain test slide from the OpenSlide test dataset, used for viewer prototyping.',
+        micronsPerPixel: 0.5032,
+        notes: 'Slide SMHT005-3AE-001, tiled TIFF read directly from S3.',
     }}
 />
