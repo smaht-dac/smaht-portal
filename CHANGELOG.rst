@@ -7,6 +7,35 @@ smaht-portal
 Change Log
 ----------
 
+2.15.32
+=======
+
+`PR 806: feat: update smaht data image on homepage <https://github.com/smaht-dac/smaht-portal/pull/806>`_
+
+* Update image on homepage
+
+
+2.15.31
+=======
+
+`PR 810: feat: update create an account doc <https://github.com/smaht-dac/smaht-portal/pull/810>`_
+
+* Update create an account documentation
+* Upload new screenshot images for okta login
+
+
+2.15.30
+=======
+
+`PR 799: feat: documentation and copy updates <https://github.com/smaht-dac/smaht-portal/pull/799>`_
+
+* Update Data Availability and Access page
+* Update dbGaP Documentation page
+* Correct Privacy Policy link in self registration modal
+* Update Browse View Modal Text
+* Fix documentation banner text overflowing its padding
+
+
 2.15.29
 =======
 
