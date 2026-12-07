@@ -706,33 +706,43 @@ describe('OktaLoginCallbackView - rendering', () => {
         expect(markup).not.toContain('</button>');
     });
 
-    it('offers to sign out when the portal refused the account', () => {
+    it('offers to log in with a different account when the portal refused the account', () => {
         const markup = renderToStaticMarkup(
             React.createElement(CallbackError, {
                 error: new Error('Email address someone@example.org restricted'),
-                onSignOut: () => {},
+                onSwitchAccount: () => {},
             })
         );
-        expect(markup).toContain('so you can log in with a different one');
-        expect(markup).toContain('>Return to the homepage</button>');
+        expect(markup).toContain('signs it out of Okta first');
+        expect(markup).toContain('>Log in with a different account</button>');
         // A plain homepage link beside it would keep Okta's session
         expect(markup).not.toContain('href="/"');
         expect(markup).not.toContain('try logging in again');
     });
 
-    it.each([
-        ['pending', 'Returning to the homepage…', true],
-        ['failed', 'Could not sign out', false],
-    ])('renders the %s sign-out state', (signOutStatus, text, disabled) => {
+    it('disables the button while signing out of Okta', () => {
         const markup = renderToStaticMarkup(
             React.createElement(CallbackError, {
                 error: new Error('Login refused'),
-                onSignOut: () => {},
-                signOutStatus,
+                onSwitchAccount: () => {},
+                switchStatus: 'pending',
             })
         );
-        expect(markup).toContain(text);
-        expect(markup.includes('disabled=""')).toBe(disabled);
+        expect(markup).toContain('Signing out of Okta…');
+        expect(markup).toContain('disabled=""');
+    });
+
+    it('suggests logging in again, rather than another try, once signing out of Okta failed', () => {
+        const markup = renderToStaticMarkup(
+            React.createElement(CallbackError, {
+                error: new Error('Login refused'),
+                onSwitchAccount: () => {},
+                switchStatus: 'failed',
+            })
+        );
+        expect(markup).toContain('Could not sign out of Okta.');
+        expect(markup).toContain('try logging in again');
+        expect(markup).not.toContain('</button>');
     });
 });
 
@@ -815,11 +825,15 @@ function refuseSignIn(idToken = REFUSED_ID_TOKEN) {
 
 /** Okta client holding `idToken`, whose sign-out `signOut` performs */
 function signedInClient({ idToken = { idToken: REFUSED_ID_TOKEN }, expired = false, signOut } = {}) {
+    let tokens = idToken ? { idToken } : {};
     return {
         tokenManager: {
-            getTokensSync: () => (idToken ? { idToken } : {}),
+            getTokensSync: () => tokens,
             hasExpired: () => expired,
-            clear: jest.fn(),
+            // Clearing really removes the tokens, as in the browser
+            clear: jest.fn(() => {
+                tokens = {};
+            }),
         },
         signOut: jest.fn(signOut || (() => Promise.resolve(true))),
         setOriginalUri: jest.fn(),
@@ -1055,13 +1069,7 @@ describe('OktaLoginController - switching accounts', () => {
     it('ignores another click while the sign-out is under way', () =>
         withBrowserStorage(async () => {
             await refuseSignIn();
-            // Clearing really removes the token, as in the browser
-            let heldToken = { idToken: REFUSED_ID_TOKEN };
             const oktaAuth = signedInClient();
-            oktaAuth.tokenManager.getTokensSync = () => (heldToken ? { idToken: heldToken } : {});
-            oktaAuth.tokenManager.clear = () => {
-                heldToken = null;
-            };
             const controller = makeController({ href: 'https://portal.example.org/browse/' }, oktaAuth);
             await withPortal({ '/logout': { deleted_cookie: true } }, async () => {
                 controller.showLock();
@@ -1072,7 +1080,7 @@ describe('OktaLoginController - switching accounts', () => {
             expect(oktaAuth.signInWithRedirect).not.toHaveBeenCalled();
         }));
 
-    it('lets the user try again when Okta cannot be reached to sign out', () =>
+    it('logs in directly on the next click when Okta could not be reached to sign out', () =>
         withBrowserStorage(async () => {
             await refuseSignIn();
             const alertCount = alertsQueued.length;
@@ -1083,11 +1091,15 @@ describe('OktaLoginController - switching accounts', () => {
             expect(controller.state.isLoading).toBe(false);
             expect(alertsQueued.slice(alertCount)).toEqual([{ title: 'Login Failed' }]);
             expect(takeLoginAfterSignOut()).toBe(null);
-            await withPortal({ '/logout': { deleted_cookie: true } }, async () => {
+            // The failed attempt cleared the tokens, so the next click cannot end
+            // Okta's session. If Okta signs the refused account back in, the portal
+            // refuses its new token and the click after that switches accounts.
+            await withPortal({}, async () => {
                 controller.showLock();
                 await flushPromises();
             });
-            expect(oktaAuth.signOut).toHaveBeenCalledTimes(2);
+            expect(oktaAuth.signOut).toHaveBeenCalledTimes(1);
+            expect(oktaAuth.signInWithRedirect).toHaveBeenCalled();
         }));
 
     it('drops the waiting login when the user comes back before Okta signs out', () =>
@@ -1164,8 +1176,8 @@ describe('OktaLoginController - switching accounts', () => {
         }));
 });
 
-describe('OktaLoginCallbackView - signing out after a refused login', () => {
-    it('offers to sign out once the portal refuses a login Okta completed', async () => {
+describe('OktaLoginCallbackView - switching accounts after a refused login', () => {
+    it('offers another account once the portal refuses a login Okta completed', async () => {
         const oktaAuth = { getIdToken: () => fakeJwt({ email: 'someone@example.org' }) };
         const view = makeView(oktaAuth);
         await withPortal({ '/login': { code: 403, title: refusedTitle } }, () =>
@@ -1173,7 +1185,7 @@ describe('OktaLoginCallbackView - signing out after a refused login', () => {
         );
         const markup = renderToStaticMarkup(view.render());
         expect(markup).toContain(refusedTitle);
-        expect(markup).toContain('>Return to the homepage</button>');
+        expect(markup).toContain('>Log in with a different account</button>');
     });
 
     it('suggests logging in again with the same account when the portal failed for another reason', async () => {
@@ -1188,37 +1200,41 @@ describe('OktaLoginCallbackView - signing out after a refused login', () => {
         expect(markup).not.toContain('</button>');
     });
 
-    it('does not offer to sign out when the page failed before Okta signed anyone in', () => {
+    it('does not offer another account when the page failed before Okta signed anyone in', () => {
         const view = makeView(null);
         view.state = { ...view.state, error: Object.assign(new Error('Okta is not configured'), { code: 403 }) };
         const markup = renderToStaticMarkup(view.render());
         expect(markup).not.toContain('</button>');
     });
 
-    it('ends the Okta session with the refused account, leaving the next login to the user', () =>
+    it('ends the Okta session with the refused account, then has a login wait on the homepage', () =>
         withBrowserStorage(async () => {
             const oktaAuth = signedInClient();
             const view = makeView(oktaAuth);
-            await withPortal({ '/logout': { deleted_cookie: true } }, () => view.signOut());
+            await withPortal({ '/logout': { deleted_cookie: true } }, () => view.switchAccount());
             // Okta's logout page needs the ID token to know which session to end
             expect(oktaAuth.signOut).toHaveBeenCalledWith({
                 idToken: { idToken: REFUSED_ID_TOKEN },
                 clearTokensBeforeRedirect: true,
             });
             // Okta is navigating the page away, so the button stays disabled
-            expect(view.state.signOutStatus).toBe('pending');
-            // Okta's sign-out lands on the homepage, which stays there
-            expect(takeLoginAfterSignOut()).toBe(null);
+            expect(view.state.switchStatus).toBe('pending');
+            // Never the spent callback URL
+            expect(takeLoginAfterSignOut()).toBe('/');
         }));
 
-    it('lets the user try again when Okta cannot be reached', async () => {
-        const oktaAuth = signedInClient({ signOut: () => Promise.reject(new Error('network down')) });
-        const view = makeView(oktaAuth);
-        view.state = { ...view.state, error: Object.assign(new Error(refusedTitle), { code: 403 }) };
-        await withPortal({ '/logout': { deleted_cookie: true } }, () => view.signOut());
-        expect(view.state.signOutStatus).toBe('failed');
-        const markup = renderToStaticMarkup(view.render());
-        expect(markup).toContain('Could not sign out');
-        expect(markup).not.toContain('disabled=""');
-    });
+    it('stops offering the button when Okta cannot be reached, since its tokens are gone', () =>
+        withBrowserStorage(async () => {
+            const oktaAuth = signedInClient({ signOut: () => Promise.reject(new Error('network down')) });
+            const view = makeView(oktaAuth);
+            view.state = { ...view.state, error: Object.assign(new Error(refusedTitle), { code: 403 }) };
+            await withPortal({ '/logout': { deleted_cookie: true } }, () => view.switchAccount());
+            expect(view.state.switchStatus).toBe('failed');
+            expect(oktaAuth.tokenManager.getTokensSync()).toEqual({});
+            expect(takeLoginAfterSignOut()).toBe(null);
+            const markup = renderToStaticMarkup(view.render());
+            expect(markup).toContain('Could not sign out of Okta.');
+            expect(markup).toContain('try logging in again');
+            expect(markup).not.toContain('</button>');
+        }));
 });

@@ -57,18 +57,18 @@ normal path. None of this grants access: the server checks restricted emails on
 `/login` and on every request, and an unregistered account has no portal user.
 If localStorage cannot record a cancelled registration, its tokens are cleared
 as before. Okta's logout needs the declined ID token as its logout hint, and it
-can only return to a registered sign-out redirect URI, the homepage:
+can only return to a registered sign-out redirect URI, the homepage. So a
+**Login / Register** click, or the callback page's **Log in with a different
+account** button offered after a refusal, signs out of Okta first, and
+`OktaLoginController` on the homepage then starts the login that was waiting
+for it. One click reaches Okta's sign-in page after a brief stop at the
+homepage.
 
-- The callback page's **Return to the homepage** button, offered after a
-  refusal, signs out of Okta on the way, so logging in from the homepage
-  reaches Okta's sign-in page.
-- A **Login / Register** click signs out of Okta first, and `OktaLoginController`
-  on the homepage then starts the login that was waiting for it, so one click
-  reaches Okta's sign-in page after a brief stop at the homepage.
-
-If the token has expired, login falls back to a plain redirect: a refusal shows
-the sign-out button again, and an unregistered account gets the registration
-form again. An upstream identity provider's own session, such as Google's,
+If Okta cannot be reached to sign out, the tokens are cleared anyway, so the
+callback page's button gives way to its plain homepage link and the next login
+is a plain redirect. If the token has expired, login also falls back to a plain
+redirect. Either way, a refusal shows the callback page's button again, and an
+unregistered account gets the registration form again. An upstream identity provider's own session, such as Google's,
 survives Okta's sign-out and can still pick the same account.
 
 ## Registering the application in Okta
