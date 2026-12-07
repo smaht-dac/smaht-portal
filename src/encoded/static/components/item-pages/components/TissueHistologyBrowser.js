@@ -41,10 +41,31 @@ function pickScaleBarStepUm(micronsPerScreenPixel) {
     return chosen;
 }
 
-export const TissueHistologyBrowser = ({ tileSource, tissueInfo = {} }) => {
+// Allows a query string or fragment after the extension, as on presigned S3 URLs
+function isTiffUrl(source) {
+    return typeof source === 'string' && /\.tiff?(?:[?#]|$)/i.test(source);
+}
+
+/**
+ * Deep-zoom slide viewer (OpenSeadragon) with zoom/reset/expand controls, a
+ * navigator and a scale bar
+ * @param {Object} props
+ * @param {string|Object} props.tileSource DZI or tiled TIFF URL, or an OpenSeadragon tile source
+ * @param {Object} props.tissueInfo values for the default "Sample Details" panel
+ * @param {JSX.Element} props.panel replaces the default details panel, shown over the left of the slide
+ */
+export const TissueHistologyBrowser = ({
+    tileSource,
+    tissueInfo = {},
+    panel = null,
+}) => {
     const viewerRef = useRef(null);
     const toolbarRef = useRef(null);
     const osdInstance = useRef(null);
+    // OpenSeadragon draws the navigator into an element by id, kept inside the toolbar so both move together in full page mode
+    const navigatorId = useRef(
+        `histology-navigator-${Math.random().toString(36).slice(2)}`
+    );
     const [isFullPage, setIsFullPage] = useState(false);
     const [viewerState, setViewerState] = useState({
         canZoomIn: true,
@@ -52,6 +73,7 @@ export const TissueHistologyBrowser = ({ tileSource, tissueInfo = {} }) => {
         isHome: true,
     });
     const [scaleBar, setScaleBar] = useState(null);
+    const [loadError, setLoadError] = useState(null);
 
     const micronsPerPixel =
         tissueInfo.micronsPerPixel || DEFAULT_MICRONS_PER_PIXEL;
@@ -63,6 +85,22 @@ export const TissueHistologyBrowser = ({ tileSource, tissueInfo = {} }) => {
         async function initViewer() {
             const OpenSeadragon = (await import('openseadragon')).default;
 
+            let tileSources = tileSource;
+            if (isTiffUrl(tileSource)) {
+                const { enableTiffTileSource } = await import(
+                    './geotiffTileSource'
+                );
+                enableTiffTileSource(OpenSeadragon);
+                // The first source is the slide itself. Scanner files can also
+                // carry label/macro images as extra sources, not wanted here.
+                const [slideSource] =
+                    await OpenSeadragon.GeoTIFFTileSource.getAllTileSources(
+                        tileSource,
+                        { logLatency: false }
+                    );
+                tileSources = slideSource;
+            }
+
             if (!isMounted || !viewerRef.current) return;
 
             osdInstance.current = OpenSeadragon({
@@ -73,8 +111,9 @@ export const TissueHistologyBrowser = ({ tileSource, tissueInfo = {} }) => {
                 toolbar: toolbarRef.current,
                 prefixUrl:
                     'https://openseadragon.github.io/openseadragon/images/',
-                tileSources: tileSource,
+                tileSources,
                 showNavigator: true,
+                navigatorId: navigatorId.current,
                 showNavigationControl: false,
             });
 
@@ -152,7 +191,13 @@ export const TissueHistologyBrowser = ({ tileSource, tissueInfo = {} }) => {
             });
         }
 
-        initViewer();
+        setLoadError(null);
+        // Opening a TIFF fetches its header before the viewer exists, so a missing
+        // file or a blocked cross-origin request (e.g. S3 CORS) surfaces here
+        initViewer().catch((error) => {
+            console.error('Could not load slide', tileSource, error);
+            if (isMounted) setLoadError(error);
+        });
 
         return () => {
             isMounted = false;
@@ -188,41 +233,42 @@ export const TissueHistologyBrowser = ({ tileSource, tissueInfo = {} }) => {
         <div className="histology-viewer">
             <div className="histology-viewer-main">
                 <div className="histology-viewer-toolbar" ref={toolbarRef}>
-                    <h4>Controls</h4>
                     <div
-                        className="btn-group"
+                        className="histology-viewer-controls"
                         role="group"
                         aria-label="Tissue histology viewer controls">
                         <button
                             type="button"
-                            className="btn btn-outline-secondary"
-                            title="Zoom in"
-                            disabled={!viewerState.canZoomIn}
-                            onClick={onZoomIn}>
-                            <i className="icon icon-fw fas icon-magnifying-glass-plus" />
-                        </button>
-                        <button
-                            type="button"
-                            className="btn btn-outline-secondary"
-                            title="Zoom out"
-                            disabled={!viewerState.canZoomOut}
-                            onClick={onZoomOut}>
-                            <i className="icon icon-fw fas icon-magnifying-glass-minus" />
-                        </button>
-                        <button
-                            type="button"
-                            className="btn btn-outline-secondary"
+                            className="viewer-control"
                             title="Reset view"
                             disabled={viewerState.isHome}
                             onClick={onGoHome}>
-                            <i className="icon icon-fw fas icon-house" />
+                            <i className="icon icon-fw fas icon-rotate-left" />
+                            Reset
                         </button>
+                        <div className="viewer-control viewer-control-group">
+                            <span>Zoom</span>
+                            <button
+                                type="button"
+                                className="viewer-control-icon"
+                                title="Zoom in"
+                                disabled={!viewerState.canZoomIn}
+                                onClick={onZoomIn}>
+                                <i className="icon icon-fw fas icon-plus" />
+                            </button>
+                            <button
+                                type="button"
+                                className="viewer-control-icon"
+                                title="Zoom out"
+                                disabled={!viewerState.canZoomOut}
+                                onClick={onZoomOut}>
+                                <i className="icon icon-fw fas icon-minus" />
+                            </button>
+                        </div>
                         <button
                             type="button"
-                            className="btn btn-outline-secondary"
-                            title={
-                                isFullPage ? 'Exit full page' : 'Full page'
-                            }
+                            className="viewer-control"
+                            title={isFullPage ? 'Exit full page' : 'Full page'}
                             onClick={onToggleFullPage}>
                             <i
                                 className={
@@ -232,10 +278,21 @@ export const TissueHistologyBrowser = ({ tileSource, tissueInfo = {} }) => {
                                         : 'icon-expand')
                                 }
                             />
+                            {isFullPage ? 'Exit' : 'Expand'}
                         </button>
                     </div>
+                    <div
+                        id={navigatorId.current}
+                        className="histology-viewer-navigator"
+                    />
                 </div>
                 <div ref={viewerRef} className="histology-viewer-osd" />
+                {loadError && (
+                    <div className="histology-viewer-error" role="alert">
+                        <h4>Could not load this slide</h4>
+                        <p>{loadError.message || String(loadError)}</p>
+                    </div>
+                )}
                 {scaleBar && (
                     <div className="histology-viewer-scalebar">
                         <div
@@ -247,21 +304,25 @@ export const TissueHistologyBrowser = ({ tileSource, tissueInfo = {} }) => {
                         </div>
                     </div>
                 )}
-                <div className="histology-viewer-info">
-                    <h4>Sample Details</h4>
-                    <dl>
-                        {INFO_FIELDS.map(({ key, label, suffix }) => (
-                            <div className="info-field" key={key}>
-                                <dt>{label}</dt>
-                                <dd>
-                                    {displayInfo[key]
-                                        ? `${displayInfo[key]}${suffix || ''}`
-                                        : '-'}
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                </div>
+                {panel ? (
+                    <div className="histology-viewer-panel">{panel}</div>
+                ) : (
+                    <div className="histology-viewer-info">
+                        <h4>Sample Details</h4>
+                        <dl>
+                            {INFO_FIELDS.map(({ key, label, suffix = '' }) => (
+                                <div className="info-field" key={key}>
+                                    <dt>{label}</dt>
+                                    <dd>
+                                        {displayInfo[key]
+                                            ? `${displayInfo[key]}${suffix}`
+                                            : '-'}
+                                    </dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </div>
+                )}
             </div>
         </div>
     );
