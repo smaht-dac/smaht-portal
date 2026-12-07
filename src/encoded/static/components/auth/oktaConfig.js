@@ -16,6 +16,16 @@ export const OKTA_CALLBACK_PATH = '/okta/callback';
 /** Portal-defined window event (not from the Okta SDK) the callback page fires when it cannot complete a login */
 export const OKTA_CALLBACK_FAILED_EVENT = 'smaht:okta-callback-failed';
 
+/**
+ * Okta returns this as the `state` query parameter when its sign-out lands on
+ * the homepage for a waiting login (see `switchOktaAccount`). It only lets the
+ * server render that page under a sign-in card, and authorizes nothing.
+ */
+export const OKTA_SWITCH_ACCOUNT_STATE = 'smaht-switch-account';
+
+/** Portal-defined window event `OktaLoginController` fires when a login it was starting cannot start */
+export const OKTA_LOGIN_START_FAILED_EVENT = 'smaht:okta-login-start-failed';
+
 /** Endpoint serving the public SPA configuration (`encoded.okta.okta_config_view`). */
 export const OKTA_CONFIG_ENDPOINT = '/okta_config';
 

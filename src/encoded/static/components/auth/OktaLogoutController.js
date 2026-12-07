@@ -11,7 +11,11 @@ import {
     logger,
 } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 
-import { OKTA_CONFIG_ENDPOINT, isOktaConfigured } from './oktaConfig';
+import {
+    OKTA_CONFIG_ENDPOINT,
+    OKTA_SWITCH_ACCOUNT_STATE,
+    isOktaConfigured,
+} from './oktaConfig';
 import { clearBrowserOktaTokens, getOktaAuthClient } from './oktaClient';
 import { performPortalLogout } from './oktaSession';
 
@@ -29,12 +33,14 @@ import { performPortalLogout } from './oktaSession';
  * @param {Object} [args]
  * @param {Object} [args.oktaAuth] Okta client, when one is available.
  * @param {function} [args.fetchImpl]
+ * @param {string} [args.state] Okta returns it as the `state` query parameter
+ *   of its redirect to the homepage.
  * @returns {Promise<{portalLoggedOut: boolean, oktaSignOutStarted: boolean}>}
  *   `oktaSignOutStarted` is true when a redirect to Okta's end-session
  *   endpoint was initiated (in which case this page is going away).
  */
 export async function performFullLogout(args) {
-    const { oktaAuth = null, fetchImpl } = args || {};
+    const { oktaAuth = null, fetchImpl, state = null } = args || {};
     const tokens = oktaAuth ? oktaAuth.tokenManager.getTokensSync() : {};
     clearBrowserOktaTokens(oktaAuth);
     try {
@@ -46,6 +52,7 @@ export async function performFullLogout(args) {
         try {
             await oktaAuth.signOut({
                 ...tokens,
+                ...(state ? { state } : {}),
                 clearTokensBeforeRedirect: true,
             });
             return { portalLoggedOut: true, oktaSignOutStarted: true };
@@ -94,6 +101,28 @@ export function takeLoginAfterSignOut() {
     }
 }
 
+/** Whether a login is waiting for Okta's sign-out to return, without taking it */
+export function hasLoginAfterSignOut() {
+    const storage = getSessionStorage();
+    try {
+        return !!storage && !!storage.getItem(LOGIN_AFTER_SIGN_OUT_KEY);
+    } catch (e) {
+        return false;
+    }
+}
+
+/** Whether `href` is Okta's sign-out returning for a waiting login (see `switchOktaAccount`) */
+export function isSignOutReturnHref(href) {
+    if (!href) return false;
+    try {
+        // The base only resolves relative hrefs; its host is never compared
+        const { searchParams } = new URL(href, 'http://localhost');
+        return searchParams.get('state') === OKTA_SWITCH_ACCOUNT_STATE;
+    } catch (e) {
+        return false;
+    }
+}
+
 /** Drop a login that was waiting for an Okta sign-out that did not happen */
 export function forgetLoginAfterSignOut() {
     const storage = getSessionStorage();
@@ -110,7 +139,9 @@ export function forgetLoginAfterSignOut() {
  * account. While its session lasts, Okta signs the same account straight back
  * in, and asking it to prompt for a login only asks that account for its
  * password again. Okta's sign-out returns to the homepage, where
- * `OktaLoginController` starts the waiting login.
+ * `OktaLoginController` starts the waiting login. Its `state` parameter lets
+ * the server render that page under `OktaSignOutReturnOverlay`, since the
+ * waiting login is in sessionStorage, which only the browser can read.
  *
  * @param {Object} args
  * @param {Object} args.oktaAuth Okta client holding the ID token of the account to sign out
@@ -128,7 +159,10 @@ export async function switchOktaAccount(args) {
     }
     let started = false;
     try {
-        ({ oktaSignOutStarted: started } = await performFullLogout({ oktaAuth }));
+        ({ oktaSignOutStarted: started } = await performFullLogout({
+            oktaAuth,
+            state: OKTA_SWITCH_ACCOUNT_STATE,
+        }));
         return started;
     } finally {
         if (!started) forgetLoginAfterSignOut();

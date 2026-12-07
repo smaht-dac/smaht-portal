@@ -50,6 +50,8 @@ jest.mock('@okta/okta-react', () => ({
 
 const {
     OKTA_CALLBACK_PATH,
+    OKTA_LOGIN_START_FAILED_EVENT,
+    OKTA_SWITCH_ACCOUNT_STATE,
     OktaConfigError,
     assertNoClientSecret,
     buildOktaAuthConfig,
@@ -79,6 +81,7 @@ const {
     default: OktaLoginCallbackView,
     CallbackError,
 } = require('../auth/OktaLoginCallbackView');
+const { OktaSignOutReturnOverlay } = require('../auth/OktaSignInCard');
 
 const VALID_RAW_CONFIG = Object.freeze({
     // Synthetic values only; these are not a real Okta tenant.
@@ -790,10 +793,13 @@ function memoryStorage() {
     };
 }
 
-/** Run `run` in a browser window whose storage starts empty */
+/** Run `run` in a browser window whose storage starts empty, and which dispatches events */
 async function withBrowserStorage(run) {
     const priorWindow = global.window;
-    global.window = { localStorage: memoryStorage(), sessionStorage: memoryStorage() };
+    global.window = Object.assign(new EventTarget(), {
+        localStorage: memoryStorage(),
+        sessionStorage: memoryStorage(),
+    });
     try {
         await run();
     } finally {
@@ -839,6 +845,26 @@ function signedInClient({ idToken = { idToken: REFUSED_ID_TOKEN }, expired = fal
         setOriginalUri: jest.fn(),
         signInWithRedirect: jest.fn(() => Promise.resolve()),
     };
+}
+
+/** The homepage as Okta's sign-out returns to it for a waiting login */
+const SIGN_OUT_RETURN_HREF = 'https://portal.example.org/?state=' + OKTA_SWITCH_ACCOUNT_STATE;
+
+/** Have a login wait for Okta's sign-out to return, as switching accounts does */
+function leaveLoginWaiting() {
+    return withPortal({ '/logout': { deleted_cookie: true } }, () =>
+        switchOktaAccount({ oktaAuth: signedInClient(), returnTo: '/browse/' })
+    );
+}
+
+/** Mount the overlay as the page at `href` does, applying `setState` at once */
+function mountSignOutReturnOverlay(href = SIGN_OUT_RETURN_HREF) {
+    const overlay = new OktaSignOutReturnOverlay({ href });
+    overlay.setState = (nextState) => {
+        overlay.state = { ...overlay.state, ...nextState };
+    };
+    overlay.componentDidMount();
+    return overlay;
 }
 
 describe('oktaSession - remembering a declined login', () => {
@@ -936,6 +962,8 @@ describe('OktaLogoutController - switching accounts', () => {
             // Okta's logout page needs the ID token to know which session to end
             expect(oktaAuth.signOut).toHaveBeenCalledWith({
                 idToken: { idToken: REFUSED_ID_TOKEN },
+                // Okta hands it back to the homepage, which renders under a sign-in card
+                state: OKTA_SWITCH_ACCOUNT_STATE,
                 clearTokensBeforeRedirect: true,
             });
             expect(takeLoginAfterSignOut()).toBe('/browse/');
@@ -1019,6 +1047,7 @@ describe('OktaLoginController - switching accounts', () => {
             });
             expect(oktaAuth.signOut).toHaveBeenCalledWith({
                 idToken: { idToken: UNREGISTERED_ID_TOKEN },
+                state: OKTA_SWITCH_ACCOUNT_STATE,
                 clearTokensBeforeRedirect: true,
             });
             expect(oktaAuth.signInWithRedirect).not.toHaveBeenCalled();
@@ -1174,6 +1203,89 @@ describe('OktaLoginController - switching accounts', () => {
             });
             expect(oktaAuth.tokenManager.clear).toHaveBeenCalled();
         }));
+
+    it('keeps the homepage covered while the waiting login leaves for Okta', () =>
+        withBrowserStorage(async () => {
+            await leaveLoginWaiting();
+            const overlay = mountSignOutReturnOverlay();
+            const oktaAuth = signedInClient({ idToken: null });
+            const controller = makeController({ href: SIGN_OUT_RETURN_HREF, session: false }, oktaAuth);
+            controller.onClientReady();
+            await flushPromises();
+            expect(oktaAuth.signInWithRedirect).toHaveBeenCalled();
+            expect(overlay.state.isShown).toBe(true);
+            overlay.componentWillUnmount();
+        }));
+
+    it('uncovers the homepage when the waiting login cannot reach Okta', () =>
+        withBrowserStorage(async () => {
+            await leaveLoginWaiting();
+            const overlay = mountSignOutReturnOverlay();
+            const oktaAuth = signedInClient({ idToken: null });
+            oktaAuth.signInWithRedirect.mockImplementation(() => Promise.reject(new Error('network down')));
+            const controller = makeController({ href: SIGN_OUT_RETURN_HREF, session: false }, oktaAuth);
+            controller.onClientReady();
+            await flushPromises();
+            expect(oktaAuth.signInWithRedirect).toHaveBeenCalled();
+            expect(overlay.state.isShown).toBe(false);
+            overlay.componentWillUnmount();
+        }));
+
+    it('uncovers the homepage when Okta login is not configured', () =>
+        withBrowserStorage(async () => {
+            await leaveLoginWaiting();
+            const overlay = mountSignOutReturnOverlay();
+            const { isServerSide, ajax } = portalUtil;
+            const priorPromise = ajax.promise;
+            portalUtil.isServerSide = () => false;
+            ajax.promise = () => Promise.resolve({});
+            const controller = makeController({ href: SIGN_OUT_RETURN_HREF, session: false }, null);
+            try {
+                controller.componentDidMount();
+                await flushPromises();
+            } finally {
+                controller.componentWillUnmount();
+                portalUtil.isServerSide = isServerSide;
+                ajax.promise = priorPromise;
+            }
+            expect(controller.state.configError).toBeTruthy();
+            expect(overlay.state.isShown).toBe(false);
+            overlay.componentWillUnmount();
+        }));
+});
+
+describe('OktaSignOutReturnOverlay - covering the homepage while a switched account logs in', () => {
+    it("is in the server-rendered homepage that Okta's sign-out returns to", () => {
+        const markup = renderToStaticMarkup(
+            React.createElement(OktaSignOutReturnOverlay, { href: SIGN_OUT_RETURN_HREF })
+        );
+        expect(markup).toContain('okta-sign-in-overlay');
+        expect(markup).toContain('Signing you in…');
+    });
+
+    it.each([
+        ['the plain homepage', 'https://portal.example.org/'],
+        ['a page with another state', 'https://portal.example.org/?state=elsewhere'],
+    ])('is absent from %s', (_, href) => {
+        expect(renderToStaticMarkup(React.createElement(OktaSignOutReturnOverlay, { href }))).toBe('');
+    });
+
+    it('goes at once when no login is waiting, as after a reload', () =>
+        withBrowserStorage(async () => {
+            const overlay = mountSignOutReturnOverlay();
+            expect(overlay.state.isShown).toBe(false);
+        }));
+
+    it('goes when the back button brings the page back from the cache', () =>
+        withBrowserStorage(async () => {
+            await leaveLoginWaiting();
+            const overlay = mountSignOutReturnOverlay();
+            window.dispatchEvent(new Event('pageshow'));
+            expect(overlay.state.isShown).toBe(true);
+            window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+            expect(overlay.state.isShown).toBe(false);
+            overlay.componentWillUnmount();
+        }));
 });
 
 describe('OktaLoginCallbackView - switching accounts after a refused login', () => {
@@ -1215,6 +1327,7 @@ describe('OktaLoginCallbackView - switching accounts after a refused login', () 
             // Okta's logout page needs the ID token to know which session to end
             expect(oktaAuth.signOut).toHaveBeenCalledWith({
                 idToken: { idToken: REFUSED_ID_TOKEN },
+                state: OKTA_SWITCH_ACCOUNT_STATE,
                 clearTokensBeforeRedirect: true,
             });
             // Okta is navigating the page away, so the button stays disabled

@@ -672,6 +672,148 @@ div.navbar-fixed-top {
     font-weight: 600 !important;
 }
 
+/*
+ * The portal's own steps of an Okta login (see OktaSignInCard.js), styled like
+ * the portal's Okta sign-in page: its card, callout and primary button
+ */
+$okta-sign-in-blue: #3473ce;
+$okta-sign-in-blue-dark: #2a5fae;
+$okta-sign-in-ink: #1f2937;
+
+.okta-sign-in-overlay {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1040;
+    display: flex;
+    justify-content: center;
+    // The card sits near the top, where Okta's does, rather than centered
+    align-items: flex-start;
+    padding: 2rem 1rem;
+    overflow-y: auto;
+    background: linear-gradient(135deg, #fff 0%, #eaf8fc 55%, #d8f3fb 100%);
+}
+
+.okta-sign-in-card {
+    width: 100%;
+    max-width: 460px;
+    padding: 2.15rem 2.3rem 2.4rem;
+    color: #4b5563;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    background-color: #fff;
+    border-top: 7px solid $okta-sign-in-blue;
+    border-radius: 10px;
+    box-shadow: 0 16px 50px rgba($okta-sign-in-blue, 0.16);
+
+    p {
+        margin: 0 0 0.75rem;
+
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    a {
+        color: #1a63c7;
+        text-decoration: underline;
+    }
+
+    .okta-sign-in-logo {
+        display: block;
+        height: 72px;
+        margin: 0 auto 1.5rem;
+    }
+
+    .okta-sign-in-title {
+        margin: 0 0 1.25rem;
+        color: #1e2a4a;
+        font-size: 1.45rem;
+        font-weight: 700;
+        line-height: 1.3;
+        text-align: center;
+    }
+
+    .okta-sign-in-callout {
+        margin-bottom: 1.5rem;
+        padding: 0.9rem 1rem;
+        font-size: 0.83rem;
+        line-height: 1.6;
+        background-color: #f7f9fb;
+        border: 1px solid #e3e7ec;
+        border-left: 4px solid $okta-sign-in-blue;
+        border-radius: 5px;
+
+        &.is-error {
+            border-left-color: #c9372c;
+        }
+
+        .okta-sign-in-callout-heading {
+            display: block;
+            margin-bottom: 0.25rem;
+            color: $okta-sign-in-ink;
+            font-weight: 600;
+        }
+    }
+
+    .okta-sign-in-button {
+        display: block;
+        width: 100%;
+        min-height: 48px;
+        padding: 0.75rem 1rem;
+        color: #fff;
+        font-size: 1rem;
+        font-weight: 500;
+        background-color: $okta-sign-in-blue;
+        border: 1px solid $okta-sign-in-blue;
+        border-radius: 3px;
+
+        &:hover:not(:disabled),
+        &:focus-visible {
+            background-color: $okta-sign-in-blue-dark;
+            border-color: $okta-sign-in-blue-dark;
+        }
+
+        &:disabled {
+            opacity: 0.7;
+            cursor: default;
+        }
+    }
+
+    .okta-sign-in-progress {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.5rem 0 1rem;
+        text-align: center;
+
+        .icon {
+            color: $okta-sign-in-blue;
+        }
+
+        p {
+            color: $okta-sign-in-ink;
+            font-size: 1rem;
+            font-weight: 500;
+        }
+    }
+}
+
+// Phones get an edge-to-edge card, as on Okta's page
+@media (max-width: 480px) {
+    .okta-sign-in-overlay {
+        padding: 0;
+    }
+
+    .okta-sign-in-card {
+        padding: 1.75rem 1.25rem;
+        border-radius: 0;
+    }
+}
+
 
 /** Shown above navbar sometimes **/
 .test-warning {

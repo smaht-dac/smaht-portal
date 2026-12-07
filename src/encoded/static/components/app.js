@@ -19,6 +19,7 @@ import ErrorPage from './static-pages/ErrorPage';
 import { NavigationBar } from './navigation/NavigationBar';
 import { NotLoggedInAlert } from './navigation/components/LoginNavItem';
 import { OKTA_CALLBACK_PATH } from './auth/oktaConfig';
+import { OktaSignOutReturnOverlay } from './auth/OktaSignInCard';
 import { buildContentSecurityPolicy } from './contentSecurityPolicy';
 import { Footer } from './Footer';
 import { store, batchDispatch } from './../store';
@@ -2412,6 +2413,8 @@ class BodyElement extends React.PureComponent {
                 </div>
 
                 <div id="overlays-container" ref={this.overlaysContainerRef} />
+
+                <OktaSignOutReturnOverlay href={href} />
 
                 {mounted ? (
                     <ReactTooltip

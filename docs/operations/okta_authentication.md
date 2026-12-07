@@ -64,12 +64,21 @@ account** button offered after a refusal, signs out of Okta first, and
 for it. One click reaches Okta's sign-in page after a brief stop at the
 homepage.
 
+That stop stays hidden behind a sign-in card. The sign-out passes Okta a
+`state` of `smaht-switch-account`, which Okta returns as a query parameter, so
+the server renders the homepage under `OktaSignOutReturnOverlay` from the first
+paint. The waiting login itself is in sessionStorage, which only the browser
+can read, so the overlay goes away when no login is waiting or it cannot start.
+The callback page uses the same card (`OktaSignInCard`), so the portal's steps
+between Okta's pages look like one sign-in page.
+
 If Okta cannot be reached to sign out, the tokens are cleared anyway, so the
 callback page's button gives way to its plain homepage link and the next login
 is a plain redirect. If the token has expired, login also falls back to a plain
 redirect. Either way, a refusal shows the callback page's button again, and an
-unregistered account gets the registration form again. An upstream identity provider's own session, such as Google's,
-survives Okta's sign-out and can still pick the same account.
+unregistered account gets the registration form again. An upstream identity
+provider's own session, such as Google's, survives Okta's sign-out and can still
+pick the same account.
 
 ## Registering the application in Okta
 

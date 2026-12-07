@@ -17,6 +17,7 @@ import {
     OKTA_CALLBACK_FAILED_EVENT,
     OKTA_CALLBACK_PATH,
     OKTA_CONFIG_ENDPOINT,
+    OKTA_LOGIN_START_FAILED_EVENT,
     OktaConfigError,
     isOktaConfigured,
 } from './oktaConfig';
@@ -44,6 +45,11 @@ function reloadCurrentView() {
         (typeof window !== 'undefined' && window.location && window.location.hash) ||
         '';
     navigate(windowHash, { inPlace: true, dontScrollToTop: !!windowHash });
+}
+
+/** Tell `OktaSignOutReturnOverlay` that the login it covers for will not start */
+function reportLoginStartFailed() {
+    window.dispatchEvent(new Event(OKTA_LOGIN_START_FAILED_EVENT));
 }
 
 /** Whether `href` is the Okta redirect page, where `OktaLoginCallbackView` finishes a login */
@@ -141,6 +147,7 @@ export class OktaLoginController extends React.PureComponent {
                     configError: error.message || String(error),
                     isLoginLibraryLoaded: false,
                 });
+                reportLoginStartFailed();
             });
     }
 
@@ -343,6 +350,7 @@ export class OktaLoginController extends React.PureComponent {
                 this.isRedirectingToOkta = false;
                 this.setState({ isLoading: false });
                 logger.error('Okta redirect login failed: ' + error.message);
+                reportLoginStartFailed();
                 Alerts.queue(Alerts.LoginFailed);
             });
         });

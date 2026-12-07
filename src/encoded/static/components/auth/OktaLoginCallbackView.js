@@ -18,6 +18,7 @@ import {
 import { getOktaAuthClient } from './oktaClient';
 import { establishPortalSession, isRefusedSignIn } from './oktaSession';
 import { switchOktaAccount } from './OktaLogoutController';
+import { OktaSignInCard, OktaSignInProgress } from './OktaSignInCard';
 
 /**
  * Page rendered at `/okta/callback`, the Okta redirect URI.
@@ -36,10 +37,9 @@ import { switchOktaAccount } from './OktaLogoutController';
 /** Shown while the SDK completes the exchange and `/login` is in flight. */
 function CallbackPending({ message = 'Signing you in…' }) {
     return (
-        <div className="container text-center py-5" id="okta-login-callback">
-            <i className="icon icon-circle-notch icon-spin fas icon-2x text-secondary" />
-            <h4 className="mt-3 text-400">{message}</h4>
-        </div>
+        <OktaSignInCard id="okta-login-callback">
+            <OktaSignInProgress message={message} />
+        </OktaSignInCard>
     );
 }
 CallbackPending.propTypes = { message: PropTypes.string };
@@ -58,25 +58,35 @@ export function CallbackError({ error, onSwitchAccount = null, switchStatus = nu
         'An unknown error occurred.';
     // A failed switch has already cleared the tokens it needs, so it is not offered again
     const switchFailed = switchStatus === 'failed';
+    const canSwitchAccount = !!onSwitchAccount && !switchFailed;
+    const isSwitching = switchStatus === 'pending';
     return (
-        <div className="container py-5" id="okta-login-callback-error">
-            <h3 className="text-400">Login failed</h3>
-            <p className="mb-2">{message}</p>
-            {onSwitchAccount && !switchFailed ? (
-                <SwitchAccountPrompt
-                    onSwitchAccount={onSwitchAccount}
-                    isSwitching={switchStatus === 'pending'}
-                />
+        <OktaSignInCard id="okta-login-callback-error">
+            <div className="okta-sign-in-callout is-error" role="alert">
+                <strong className="okta-sign-in-callout-heading">Login failed</strong>
+                <p>{message}</p>
+                {canSwitchAccount ? (
+                    // Okta keeps the refused account signed in, so logging in again has to sign it out first
+                    <p>
+                        Okta is still signed in with this account. Logging in with a different account signs it out of Okta first.
+                    </p>
+                ) : null}
+            </div>
+            {canSwitchAccount ? (
+                <button
+                    type="button"
+                    className="okta-sign-in-button"
+                    onClick={onSwitchAccount}
+                    disabled={isSwitching}>
+                    {isSwitching ? 'Signing out of Okta…' : 'Log in with a different account'}
+                </button>
             ) : (
-                <p className="mb-0">
+                <p>
                     {switchFailed ? 'Could not sign out of Okta. ' : null}
-                    <a href="/" className="link-underline-hover">
-                        Return to the homepage
-                    </a>{' '}
-                    and try logging in again.
+                    <a href="/">Return to the homepage</a> and try logging in again.
                 </p>
             )}
-        </div>
+        </OktaSignInCard>
     );
 }
 CallbackError.propTypes = {
@@ -85,29 +95,6 @@ CallbackError.propTypes = {
     onSwitchAccount: PropTypes.func,
     /** `pending` while signing out, `failed` if Okta could not be reached */
     switchStatus: PropTypes.oneOf(['pending', 'failed']),
-};
-
-/**
- * Offered when the portal refused the account Okta signed in. Okta keeps that
- * account signed in, so logging in again has to sign it out of Okta first.
- */
-function SwitchAccountPrompt({ onSwitchAccount, isSwitching = false }) {
-    return (
-        <div>
-            <p>Okta is still signed in with this account. Logging in with a different account signs it out of Okta first.</p>
-            <button
-                type="button"
-                className="btn btn-primary"
-                onClick={onSwitchAccount}
-                disabled={isSwitching}>
-                {isSwitching ? 'Signing out of Okta…' : 'Log in with a different account'}
-            </button>
-        </div>
-    );
-}
-SwitchAccountPrompt.propTypes = {
-    onSwitchAccount: PropTypes.func.isRequired,
-    isSwitching: PropTypes.bool,
 };
 
 /**
