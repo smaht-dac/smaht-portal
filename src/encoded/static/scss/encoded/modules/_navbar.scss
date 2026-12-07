@@ -746,8 +746,11 @@ $okta-sign-in-ink: #1f2937;
         border-left: 4px solid $okta-sign-in-blue;
         border-radius: 5px;
 
+        // A light tint of the portal's danger red, close to the registration form's error box
         &.is-error {
-            border-left-color: #c9372c;
+            background-color: rgba($danger, 0.07);
+            border-color: rgba($danger, 0.25);
+            border-left-color: $danger;
         }
 
         .okta-sign-in-callout-heading {

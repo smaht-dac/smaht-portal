@@ -716,7 +716,7 @@ describe('OktaLoginCallbackView - rendering', () => {
                 onSwitchAccount: () => {},
             })
         );
-        expect(markup).toContain('signs it out of Okta first');
+        expect(markup).toContain('Email address someone@example.org restricted');
         expect(markup).toContain('>Log in with a different account</button>');
         // A plain homepage link beside it would keep Okta's session
         expect(markup).not.toContain('href="/"');

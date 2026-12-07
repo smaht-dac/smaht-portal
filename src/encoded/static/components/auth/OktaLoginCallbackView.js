@@ -65,12 +65,6 @@ export function CallbackError({ error, onSwitchAccount = null, switchStatus = nu
             <div className="okta-sign-in-callout is-error" role="alert">
                 <strong className="okta-sign-in-callout-heading">Login failed</strong>
                 <p>{message}</p>
-                {canSwitchAccount ? (
-                    // Okta keeps the refused account signed in, so logging in again has to sign it out first
-                    <p>
-                        Okta is still signed in with this account. Logging in with a different account signs it out of Okta first.
-                    </p>
-                ) : null}
             </div>
             {canSwitchAccount ? (
                 <button
