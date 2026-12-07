@@ -40,6 +40,8 @@ export const BrowseLink = (props) => {
         }
     } else if (type === 'File') {
         hrefToUse = BROWSE_LINKS.file;
+    } else if (type === 'Histology') {
+        hrefToUse = BROWSE_LINKS.histology;
     }
 
     return (
@@ -52,7 +54,7 @@ export const BrowseLink = (props) => {
             }
             className="browse-link">
             <BrowseLinkIcon {...{ type }} />
-            {type}
+            {type === 'Histology' ? 'Tissue Histology' : type}
         </a>
     );
 };

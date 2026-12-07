@@ -44,6 +44,7 @@ import { transformedFacets, termTransformFxnWithOverrides } from './SearchView';
 import { BrowseDonorBody } from './browse-view/BrowseDonor';
 import { BrowseProtectedDonorBody } from './browse-view/BrowseProtectedDonor';
 import { BrowsePublicationBody } from './browse-view/BrowsePublication';
+import { BrowseHistologyPage } from './browse-view/BrowseHistology';
 import { renderProtectedAccessPopover } from '../item-pages/PublicDonorView';
 import { useUserDownloadAccess } from '../util/hooks';
 import { DonorMetadataDownloadButton } from '../shared/DonorMetadataDownloadButton';
@@ -62,6 +63,10 @@ export const BROWSE_LINKS = {
         '/browse/?type=ProtectedDonor&study=Production&tags=has_released_files&' +
         BROWSE_STATUS_FILTERS,
     publication: '/browse/?type=Publication&status=open',
+    // Slides keep file statuses (e.g. uploaded) while their pathology reports carry the release status
+    histology:
+        '/browse/?type=HistologyImage&' +
+        BROWSE_STATUS_FILTERS.replace(/(^|&)status=/g, '$1pathology_reports.status='),
 };
 
 export const FILE_BROWSE_HIDE_FACETS = [
@@ -300,27 +305,45 @@ const BrowseViewContent = (props) => {
         return <div className="browse-body">{renderBrowseBody(passProps)}</div>;
     }
 
+    const sidebar = (
+        <BrowseSidebarNav
+            userDownloadAccess={userDownloadAccess}
+            session={session}
+        />
+    );
+
+    // Histology browse renders its own title, below a tab bar for opened slides
+    if (context?.['@type'][0] === 'HistologyImageSearchResults') {
+        return <BrowseHistologyPage {...passProps} sidebar={sidebar} />;
+    }
+
     return (
         <SlidingSidebarLayout openByDefault={false}>
-            <div className="sidebar-nav-body">
-                <h3 className="browse-links-header">
-                    Browse Production Data By
-                </h3>
-                <div className="browse-links">
-                    <BrowseLink type="File" />
-                    <BrowseLink
-                        type="Donor"
-                        userDownloadAccess={userDownloadAccess}
-                        session={session}
-                    />
-                    <BrowseLink type="Tissue" disabled />
-                    <BrowseLink type="Assay" disabled />
-                </div>
-            </div>
+            {sidebar}
             <div className="browse-body">{renderBrowseBody(passProps)}</div>
         </SlidingSidebarLayout>
     );
 };
+
+/**
+ * Links to the other browse pages, shown in the sliding sidebar
+ */
+const BrowseSidebarNav = ({ userDownloadAccess, session }) => (
+    <div className="sidebar-nav-body">
+        <h3 className="browse-links-header">Browse Production Data By</h3>
+        <div className="browse-links">
+            <BrowseLink type="File" />
+            <BrowseLink
+                type="Donor"
+                userDownloadAccess={userDownloadAccess}
+                session={session}
+            />
+            <BrowseLink type="Histology" />
+            <BrowseLink type="Tissue" disabled />
+            <BrowseLink type="Assay" disabled />
+        </div>
+    </div>
+);
 
 export class BrowseViewBody extends React.PureComponent {
     constructor(props) {
@@ -453,8 +476,6 @@ const BrowseViewPageTitle = React.memo(function BrowseViewPageTitle(props) {
         );
     }
 
-    const commonCls = 'col-12';
-
     let BrowseType = null;
     switch (context['@type'][0]) {
         case 'FileSearchResults':
@@ -468,10 +489,23 @@ const BrowseViewPageTitle = React.memo(function BrowseViewPageTitle(props) {
         case 'PublicationSearchResults':
             BrowseType = 'Publication';
             break;
+        case 'HistologyImageSearchResults':
+            // Rendered by BrowseHistologyPage instead, below its tab bar
+            return null;
         default:
             break;
     }
 
+    return <BrowsePageTitle browseType={BrowseType} />;
+});
+
+/**
+ * Breadcrumbs and title of a browse page
+ * @param {string|null} browseType label in the "Browse By" breadcrumb, e.g. "File"
+ */
+export const BrowsePageTitle = React.memo(function BrowsePageTitle({
+    browseType = null,
+}) {
     return (
         <PageTitleContainer
             alerts={[]}
@@ -498,12 +532,12 @@ const BrowseViewPageTitle = React.memo(function BrowseViewPageTitle(props) {
                         data-name="Production"
                         key="/browse">
                         <span>
-                            {BrowseType ? `Browse By ${BrowseType}` : 'Browse'}
+                            {browseType ? `Browse By ${browseType}` : 'Browse'}
                         </span>
                     </div>
                 </div>
-                <OnlyTitle className={commonCls + ' mx-0 px-0'}>
-                    {BrowseType === 'Publication'
+                <OnlyTitle className="col-12 mx-0 px-0">
+                    {browseType === 'Publication'
                         ? 'Browse by Publication'
                         : 'SMaHT Production Data'}
                 </OnlyTitle>

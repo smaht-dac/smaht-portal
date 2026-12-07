@@ -256,6 +256,12 @@ export const BrowseSummaryStat = React.memo(function BrowseSummaryStat(props) {
         case 'File Size':
             if (!subtitleText) subtitleText = 'Total File Size';
             break;
+        case 'Histology Image':
+            if (!subtitleText) subtitleText = 'Histology Images';
+            break;
+        case 'Pathology Report':
+            if (!subtitleText) subtitleText = 'Pathology Reports';
+            break;
         default:
             throw new Error('Must provide a valid type.');
     }

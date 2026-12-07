@@ -27,6 +27,18 @@ export const BrowseLinkIcon = React.memo(function BrowseLinkIcon(props) {
             iconCls = 'download';
             dataAttribute = 'file-size';
             break;
+        case 'Histology':
+            iconCls = 'microscope';
+            dataAttribute = 'histology-image';
+            break;
+        case 'Histology Image':
+            iconCls = 'image';
+            dataAttribute = 'histology-image';
+            break;
+        case 'Pathology Report':
+            iconCls = 'clipboard-list';
+            dataAttribute = 'pathology-report';
+            break;
         default:
             throw new Error(
                 'Error in BrowseLinkIcon - Must provide a valid type.'
