@@ -27,7 +27,9 @@ import { OktaSignInCard, OktaSignInProgress } from './OktaSignInCard';
  * parameter, replaying the PKCE `code_verifier`, checking the ID token's
  * `nonce` - is done by the Okta SDK inside `LoginCallback`/`handleLoginRedirect`.
  * This component's own job is the portal-specific part: swap the resulting ID
- * token for a portal session and send the user back where they started.
+ * token for a portal session and send the user back where they started. When
+ * the portal refuses the account, it offers to sign that account out of Okta
+ * and log in with another (see `switchAccount`).
  *
  * The server view for this route (`encoded.okta.okta_login_callback_view`)
  * deliberately ignores the query string; the authorization code is never seen

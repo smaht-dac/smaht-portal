@@ -76,7 +76,9 @@ function isOktaCallbackHref(href) {
  * the response lands on `/okta/callback`, handled by `OktaLoginCallbackView`.
  * When Okta holds an account the portal refused, or one its user declined to
  * register, `showLock` signs it out of Okta first, since Okta would sign it
- * straight back in.
+ * straight back in. Okta's sign-out returns to the homepage, where this
+ * component starts the login that waited for it.
+ *
  * This component additionally restores the portal session on page load when
  * the Okta tokens are still valid but the portal cookie is not, and surfaces
  * the self-registration modal for an Okta user with no portal account.

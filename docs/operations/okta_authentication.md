@@ -14,7 +14,9 @@ values below are **synthetic examples**; substitute your own tenant's.
    **in the browser** using the PKCE verifier. The server never sees the code.
 4. The SPA POSTs the resulting **ID token** to `/login`, which stores it as the
    httpOnly `jwtToken` cookie; `/session-properties` then reports the in-system
-   user. This is the portal's pre-existing session contract, unchanged.
+   user. This is the portal's pre-existing session contract. The one addition
+   is that `/login` refuses a restricted email address with HTTP 403 before
+   saving the cookie (see *Accounts the portal refuses* below).
 5. Every later request is authenticated by verifying that cookie against the
    issuer's JWKS (see *Token verification* below).
 
@@ -44,20 +46,20 @@ out: the authentication policy refuses every request that carries a restricted
 user's token, `/logout` included, until the token expires. An account Okta
 knows and the portal does not gets the self-registration form instead, which
 the user may close. Either way Okta keeps its own session for that account, and
-while the session lasts it signs the same account straight back in. Sending
-`prompt=login` does not help: Okta holds one user session per browser, so it
-only asks that account for its password again.
+while the session lasts it signs the same account straight back in.
 
 After a refusal, or a cancelled registration, the browser therefore keeps the
-account's Okta tokens, and page loads stop retrying `/login` with them, so the
-registration form is not offered again. The SPA records the declined ID token's
-signature in localStorage, so only that exact token is ever treated as
-declined; any other login, or a later attempt with that account, takes the
-normal path. None of this grants access: the server checks restricted emails on
-`/login` and on every request, and an unregistered account has no portal user.
-If localStorage cannot record a cancelled registration, its tokens are cleared
-as before. Okta's logout needs the declined ID token as its logout hint, and it
-can only return to a registered sign-out redirect URI, the homepage. So a
+account's Okta tokens, and page loads stop retrying `/login` with them, which
+would repeat the refusal or offer the registration form again. The SPA records
+the declined ID token's signature in localStorage, so only that exact token is
+ever treated as declined; any other login, or a later attempt with that
+account, takes the normal path. None of this grants access: the server checks
+restricted emails on `/login` and on every request, and an unregistered account
+has no portal user. If localStorage cannot record a cancelled registration, its
+tokens are cleared instead, and the next login is a plain redirect.
+
+Okta's logout needs the declined ID token as its logout hint, and it can only
+return to a registered sign-out redirect URI, the homepage. So a
 **Login / Register** click, or the callback page's **Log in with a different
 account** button offered after a refusal, signs out of Okta first, and
 `OktaLoginController` on the homepage then starts the login that was waiting
@@ -67,10 +69,12 @@ homepage.
 That stop stays hidden behind a sign-in card. The sign-out passes Okta a
 `state` of `smaht-switch-account`, which Okta returns as a query parameter, so
 the server renders the homepage under `OktaSignOutReturnOverlay` from the first
-paint. The waiting login itself is in sessionStorage, which only the browser
-can read, so the overlay goes away when no login is waiting or it cannot start.
-The callback page uses the same card (`OktaSignInCard`), so the portal's steps
-between Okta's pages look like one sign-in page.
+paint. This is the sign-out request's own `state`, which only selects that
+card and authorizes nothing; the login request's `state` is still the SDK's
+random, checked value. The waiting login itself is in sessionStorage, which
+only the browser can read, so the overlay goes away when no login is waiting
+or it cannot start. The callback page uses the same card (`OktaSignInCard`),
+so the portal's steps between Okta's pages look like one sign-in page.
 
 If Okta cannot be reached to sign out, the tokens are cleared anyway, so the
 callback page's button gives way to its plain homepage link and the next login
@@ -194,9 +198,11 @@ code. `src/encoded/tests/test_okta.py::TestCanonicalRedirect` pins this.
 
 ## Content Security Policy
 
-`app.js` allows `connect-src https://*.okta.com https://*.oktapreview.com` for
-the token exchange, token revocation, and discovery/JWKS fetches. A different
-Okta domain suffix needs adding there, or login fails on deployed origins only.
+`buildContentSecurityPolicy` in `static/components/contentSecurityPolicy.js`,
+which `app.js` emits, allows `connect-src` to `https://*.okta.com`,
+`https://*.oktapreview.com`, and the organization's custom issuer domains, for
+the token exchange, token revocation, and discovery/JWKS fetches. An issuer on
+any other host needs adding there, or login fails on deployed origins only.
 
 ## Okta-hosted expired sign-in recovery
 
@@ -243,12 +249,14 @@ registered client IDs and callback-origin allowlists.
 | --- | --- |
 | `src/encoded/okta.py` | settings, `/okta_config`, `/okta/callback` page route, ID-token verification |
 | `src/encoded/authentication.py` | policy routing between the Okta and legacy paths; Okta branch of self-registration |
+| `src/encoded/project/authentication.py` | `/login` refusing a restricted email address before the cookie is saved |
 | `static/components/auth/oktaConfig.js` | pure config validation; the no-client-secret assertion |
 | `static/components/auth/oktaClient.js` | the single browser-only `OktaAuth` instance |
-| `static/components/auth/oktaSession.js` | `/login` + `/session-properties` + `/logout` |
-| `static/components/auth/OktaLoginController.js` | redirect login, reload restoration, self-registration |
-| `static/components/auth/OktaLoginCallbackView.js` | `/okta/callback` page (`@okta/okta-react`) |
-| `static/components/auth/OktaLogoutController.js` | portal-then-Okta logout |
+| `static/components/auth/oktaSession.js` | `/login` + `/session-properties` + `/logout`; the declined-account record |
+| `static/components/auth/OktaLoginController.js` | redirect login, reload restoration, self-registration, the login waiting for a sign-out |
+| `static/components/auth/OktaLoginCallbackView.js` | `/okta/callback` page (`@okta/okta-react`); switching accounts after a refusal |
+| `static/components/auth/OktaLogoutController.js` | portal-then-Okta logout; the sign-out that switches accounts |
+| `static/components/auth/OktaSignInCard.js` | sign-in card for the callback page and the sign-out return overlay |
 
 `react-router-dom` is installed only because `@okta/okta-react` imports it at
 module scope for its (unused) `SecureRoute`; the portal wires no router.

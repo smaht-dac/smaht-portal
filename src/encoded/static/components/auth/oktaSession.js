@@ -180,7 +180,7 @@ function rememberDeclinedToken(idToken) {
 
 /**
  * Exchange a verified-by-the-server Okta ID token for a portal session, and
- * record whether the portal refused the account (see `isOktaSignInDeclined`).
+ * record whether the portal refused the account (see `isOktaSignInDeclined`)
  *
  * @param {Object}   args
  * @param {string}   args.idToken       Okta ID token from the SDK.

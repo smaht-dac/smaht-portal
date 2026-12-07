@@ -20,7 +20,8 @@ import { clearBrowserOktaTokens, getOktaAuthClient } from './oktaClient';
 import { performPortalLogout } from './oktaSession';
 
 /**
- * Logout for both halves of the session.
+ * Logout for both halves of the session, and the Okta sign-out that lets a
+ * declined account switch to another (see `switchOktaAccount`).
  *
  * Replaces `LogoutController` from shared-portal-components, whose module also
  * contains the `auth0-lock` dynamic import - importing it at all would keep
@@ -137,8 +138,7 @@ export function forgetLoginAfterSignOut() {
 /**
  * Sign out of Okta, then log in again, so the user can choose a different
  * account. While its session lasts, Okta signs the same account straight back
- * in, and asking it to prompt for a login only asks that account for its
- * password again. Okta's sign-out returns to the homepage, where
+ * in. Okta's sign-out returns to the homepage, where
  * `OktaLoginController` starts the waiting login. Its `state` parameter lets
  * the server render that page under `OktaSignOutReturnOverlay`, since the
  * waiting login is in sessionStorage, which only the browser can read.
