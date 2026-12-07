@@ -123,7 +123,9 @@ $tabbar-text-active-color: #000 !default;
 $tabbar-bg-active-color: #fff !default;
 $tabbar-height: 46px;
 
-.item-page-container {
+// Tab bar from item-pages/components/TabView.js, also used by the histology browse page (BrowseHistology.js)
+.item-page-container,
+.histology-browse {
     .tabs-bar-outer {
         display: block;
         //position: sticky;
@@ -1769,16 +1771,63 @@ div.subscription-confirm-modal {
     }
 }
 
-/*******************************************
-File, Donor, and Publication Overview Styles
-********************************************/
+// Overview-style tab bar of File, Donor and Publication pages, also used by the histology browse page
+@mixin overview-tabs-bar {
+    @include media-breakpoint-up(lg) {
+        .tabs-bar-outer {
+            .tabs-bar {
+                background-color: #f5f9fb;
+                padding-left: 36px;
+                border-top: 1px solid $porcelain;
+                height: 39px;
+                border-bottom: 1px solid #bbc5d8;
+                overflow: visible;
 
-.item-page-container.type-File,
-.item-page-container.type-ProtectedDonor,
-.item-page-container.type-Donor,
-.item-page-container.type-Publication {
-    font-family: 'Inter';
+                .tab {
+                    &-item {
+                        background-color: transparent;
+                        min-width: 170px;
+                        border-right: 1px solid $porcelain;
+                        border-top: none;
+                        justify-content: center;
+                        border-bottom: none;
 
+                        &:not(:first-child) {
+                            border-right: 1px solid $porcelain;
+                            border-left: none;
+                        }
+
+                        &.active {
+                            background-color: #ffffff;
+                            border-top: 4px solid #6a92c3;
+                            border-left: 1px solid #bbc5d8;
+                            border-right-color: #bbc5d8;
+                            box-shadow: none;
+                            border-radius: 3px 3px 0px 0px;
+                            height: 39px;
+
+                            span {
+                                font-weight: 500;
+                            }
+                        }
+
+                        &.tab-prefix {
+                            display: none;
+                        }
+
+                        span {
+                            font-size: 0.875rem;
+                            font-weight: 400;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Header with breadcrumbs and title of File, Donor and Publication pages, also used by the histology browse page
+@mixin overview-view-title {
     .view-title {
         background: url('/static/img/polygon-bg-header.svg'),
             linear-gradient(303deg, rgb(229, 241, 254) 0.52%, #f7fdff 99.55%);
@@ -1830,6 +1879,19 @@ File, Donor, and Publication Overview Styles
             margin: 5px 0px 0px 0px;
         }
     }
+}
+
+/*******************************************
+File, Donor, and Publication Overview Styles
+********************************************/
+
+.item-page-container.type-File,
+.item-page-container.type-ProtectedDonor,
+.item-page-container.type-Donor,
+.item-page-container.type-Publication {
+    font-family: 'Inter';
+
+    @include overview-view-title;
 
     .view-content {
         padding: 40px 32px 0px;
@@ -2406,57 +2468,7 @@ File, Donor, and Publication Overview Styles
         }
     }
 
-    @include media-breakpoint-up(lg) {
-        .tabs-bar-outer {
-            .tabs-bar {
-                background-color: #f5f9fb;
-                padding-left: 36px;
-                border-top: 1px solid $porcelain;
-                height: 39px;
-                border-bottom: 1px solid #bbc5d8;
-                overflow: visible;
-
-                .tab {
-                    &-item {
-                        background-color: transparent;
-                        min-width: 170px;
-                        border-right: 1px solid $porcelain;
-                        border-top: none;
-                        justify-content: center;
-                        border-bottom: none;
-
-                        &:not(:first-child) {
-                            border-right: 1px solid $porcelain;
-                            border-left: none;
-                        }
-
-                        &.active {
-                            background-color: #ffffff;
-                            border-top: 4px solid #6a92c3;
-                            border-left: 1px solid #bbc5d8;
-                            border-right-color: #bbc5d8;
-                            box-shadow: none;
-                            border-radius: 3px 3px 0px 0px;
-                            height: 39px;
-
-                            span {
-                                font-weight: 500;
-                            }
-                        }
-
-                        &.tab-prefix {
-                            display: none;
-                        }
-
-                        span {
-                            font-size: 0.875rem;
-                            font-weight: 400;
-                        }
-                    }
-                }
-            }
-        }
-    }
+    @include overview-tabs-bar;
 
     @include media-breakpoint-down(xl) {
         .view-content {
@@ -3295,25 +3307,17 @@ File, Donor, and Publication Overview Styles
 		}
 	}
 
+	// Reset / Zoom / Expand controls with the navigator below, over the top right of the slide
 	.histology-viewer-toolbar {
 		position: absolute;
 		top: 14px;
 		right: 14px;
 		z-index: 10;
-		text-align: center;
-		background-color: rgba(255, 255, 255, 0.9);
-		border-radius: 8px;
-		box-shadow: 0 0 8px rgba(0, 0, 0, 0.35);
-		padding: 8px;
-
-		.btn {
-			padding: 0.5rem 0.75rem;
-			font-size: 1.1rem;
-
-			&:disabled {
-				opacity: 0.35;
-			}
-		}
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 10px;
+		font-family: 'Inter';
 
 		// OpenSeadragon reparents the toolbar to <body> and applies this
 		// class while the viewer is in full-page mode, so it must be able
@@ -3326,10 +3330,118 @@ File, Donor, and Publication Overview Styles
 		}
 	}
 
+	.histology-viewer-controls {
+		display: flex;
+		align-items: stretch;
+		gap: 6px;
+		padding: 5px;
+		background-color: rgba(245, 247, 250, 0.92);
+		border-radius: 10px;
+		box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
+
+		.viewer-control {
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			padding: 6px 14px;
+			border: 1px solid #e3e8ef;
+			border-radius: 7px;
+			background-color: #fff;
+			color: #5b698b;
+			font-size: 0.875rem;
+			font-weight: 500;
+
+			&:disabled {
+				opacity: 0.5;
+			}
+		}
+
+		button.viewer-control:not(:disabled):hover {
+			color: #0e3669;
+			border-color: #bbc5d8;
+		}
+
+		.viewer-control-group {
+			padding-right: 6px;
+		}
+
+		.viewer-control-icon {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 24px;
+			height: 24px;
+			padding: 0;
+			border: 1px solid #bbc5d8;
+			border-radius: 5px;
+			background-color: #fff;
+			color: #5b698b;
+			font-size: 0.7rem;
+
+			&:disabled {
+				opacity: 0.4;
+			}
+
+			&:not(:disabled):hover {
+				color: #0e3669;
+			}
+		}
+	}
+
+	// OpenSeadragon draws the navigator into this element (navigatorId)
+	.histology-viewer-navigator {
+		width: 360px;
+		height: 260px;
+		max-width: 40vw;
+		background-color: #fff;
+		border: 2px solid #3a3a3a;
+		box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
+	}
+
+	// Custom details panel (e.g. the histology browse page's pathology report), over the left of the slide
+	.histology-viewer-panel {
+		position: absolute;
+		top: 14px;
+		left: 14px;
+		bottom: 14px;
+		z-index: 10;
+		width: 360px;
+		max-width: calc(100% - 28px);
+		overflow-y: auto;
+		pointer-events: none;
+
+		> * {
+			pointer-events: auto;
+		}
+	}
+
+	.histology-viewer-error {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		z-index: 10;
+		max-width: 80%;
+		padding: 16px 20px;
+		background-color: rgba(255, 255, 255, 0.95);
+		border-radius: 8px;
+		box-shadow: 0 0 8px rgba(0, 0, 0, 0.35);
+		color: #0E3669;
+
+		h4 {
+			margin-bottom: 4px;
+		}
+
+		p {
+			margin-bottom: 0;
+			word-break: break-word;
+		}
+	}
+
 	.histology-viewer-scalebar {
 		position: absolute;
 		bottom: 14px;
-		left: 14px;
+		right: 14px;
 		z-index: 10;
 		display: flex;
 		flex-direction: column;
@@ -3394,9 +3506,7 @@ File, Donor, and Publication Overview Styles
 		}
 	}
 
-	// Shared "pill" label for the two floating panels' headers
-	// (Sample Details / Controls), matching the mockup's rounded-button look.
-	.histology-viewer-toolbar h4,
+	// "Pill" label for the Sample Details panel header
 	.histology-viewer-info h4 {
 		display: inline-block;
 		margin: 0 0 12px;

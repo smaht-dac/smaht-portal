@@ -1,0 +1,376 @@
+/**************************************************************
+ * Browse by Tissue Histology (browse-view/BrowseHistology.js)
+ **************************************************************/
+
+.histology-browse {
+    // Same tab bar and header as the File, Donor and Publication pages
+    @include overview-tabs-bar;
+    @include overview-view-title;
+
+    > .tabs-bar-outer,
+    .view-title {
+        font-family: 'Inter';
+    }
+
+    // Slide tabs hold a label button and a close button, styled as one tab
+    .tabs-bar-outer div.tabs-bar > .tab-item {
+        > button {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 100%;
+            padding: 0;
+            border: none;
+            background: none;
+            color: inherit;
+            font: inherit;
+        }
+
+        &.slide-tab {
+            gap: 12px;
+
+            .slide-tab-label .icon {
+                color: #c2185b;
+            }
+
+            .slide-tab-close {
+                color: #6c757d;
+
+                &:hover {
+                    color: #343741;
+                }
+            }
+        }
+    }
+
+    .histology-browse-panel[hidden] {
+        display: none;
+    }
+
+    .histology-open-slide {
+        padding: 0;
+        border: none;
+        font-size: inherit;
+        vertical-align: baseline;
+        text-decoration: none;
+
+        &:hover {
+            text-decoration: underline;
+        }
+    }
+
+    .histology-outcome-badge {
+        display: inline-block;
+        padding: 0.1rem 0.55rem;
+        border-radius: 999px;
+        font-size: 0.85em;
+        font-weight: 500;
+
+        &[data-outcome='acceptable'] {
+            background: #e3f5e9;
+            color: #1b6e3a;
+        }
+
+        &[data-outcome='unacceptable'] {
+            background: #fde6e6;
+            color: #a12222;
+        }
+    }
+
+    .histology-slide-status {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 300px;
+        color: #6c757d;
+
+        h4 {
+            color: #343741;
+            margin: 0;
+        }
+    }
+}
+
+.histology-viz-container {
+    .histology-summary {
+        display: flex;
+        flex-direction: column;
+        gap: 0.9rem;
+        margin: 0.5rem 0 1rem;
+        padding: 1rem 1.25rem;
+        border: 1px solid #a3c4ed;
+        border-radius: 10px;
+
+        hr {
+            margin: 0.25rem 0;
+        }
+    }
+
+    .histology-viz-column {
+        min-width: 0;
+    }
+
+    .histology-tissue-view {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.5rem;
+
+        .histology-chart-area {
+            flex: 1 1 500px;
+            min-width: 0;
+        }
+
+        .histology-chart-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+            flex: 0 0 260px;
+
+            label {
+                margin: 0.5rem 0 0;
+                font-weight: 500;
+            }
+        }
+    }
+
+    .histology-chart-legend {
+        margin: 0.75rem 0 0;
+        padding: 0;
+        list-style: none;
+
+        li {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.9rem;
+        }
+
+        .swatch {
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+        }
+
+        .count {
+            color: #6c757d;
+        }
+    }
+}
+
+.histology-grouped-chart {
+    position: relative;
+    width: 100%;
+
+    svg {
+        display: block;
+        overflow: visible;
+    }
+
+    .grid-line {
+        line {
+            stroke: #e9edf2;
+        }
+
+        text {
+            fill: #6b7280;
+            font-size: 12px;
+        }
+    }
+
+    .axis-title {
+        fill: #343741;
+        font-size: 12px;
+    }
+
+    .group-label {
+        fill: #343741;
+        font-size: 12px;
+    }
+
+    .bar {
+        transition: opacity 0.15s;
+
+        &.clickable {
+            cursor: pointer;
+        }
+
+        &.hovered {
+            opacity: 0.75;
+        }
+    }
+
+    .histology-grouped-chart-status {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 240px;
+        color: #6c757d;
+    }
+
+    .histology-grouped-chart-hover {
+        position: absolute;
+        top: 0;
+        right: 0;
+        padding: 0.25rem 0.6rem;
+        border: 1px solid #dee2e6;
+        border-radius: 4px;
+        background: #fff;
+        font-size: 0.85rem;
+    }
+}
+
+/**************************************************************
+ * Slide tab (browse-view/HistologySlideTab.js), built on the
+ * Tissue Overview header styles (.tissue-overview-page)
+ **************************************************************/
+
+.histology-slide-tab {
+    .data-group.data-row.header {
+        align-items: center;
+        gap: 12px;
+
+        .header-text strong {
+            font-weight: 600;
+        }
+    }
+
+    .header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+
+        .btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            height: 31px;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        .download-button i {
+            margin-right: 0;
+        }
+    }
+
+    .histology-slide-viewer {
+        margin-top: 16px;
+        border: 1px solid #e3e8ef;
+    }
+}
+
+// Pathology report panel over the left of the slide
+.pathology-report-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 8px;
+    border-radius: 10px;
+    background-color: rgba(245, 247, 250, 0.75);
+    font-family: 'Inter';
+    color: #343741;
+
+    .panel-card {
+        padding: 14px 16px;
+        border: 1px solid #e3e8ef;
+        border-radius: 6px;
+        background-color: rgba(255, 255, 255, 0.95);
+
+        h5 {
+            margin: 0 0 12px;
+            text-align: center;
+            color: #7b2546;
+            font-size: 1.05rem;
+            font-weight: 600;
+        }
+
+        h6 {
+            margin: 14px 0 8px;
+            text-align: center;
+            color: #9c2f58;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+    }
+
+    .panel-header {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        width: 100%;
+        text-align: left;
+        font: inherit;
+        color: inherit;
+
+        .panel-donor {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 0.7rem;
+            color: #5b698b;
+
+            img {
+                width: 40px;
+                height: 40px;
+            }
+
+            .panel-donor-age {
+                margin-top: -14px;
+                font-weight: 600;
+                color: #0e3669;
+            }
+        }
+
+        .panel-title {
+            flex-grow: 1;
+            color: #7b2546;
+            font-size: 1.15rem;
+            font-weight: 600;
+            line-height: 1.2;
+        }
+
+        .icon {
+            color: #9aa5b8;
+            font-size: 1.25rem;
+        }
+    }
+
+    .panel-row {
+        display: flex;
+        gap: 12px;
+        padding: 6px 0;
+        border-bottom: 1px solid #eef1f5;
+        font-size: 0.85rem;
+
+        &:last-child {
+            border-bottom: none;
+        }
+
+        .panel-row-label {
+            flex: 0 0 120px;
+            color: #343741;
+            font-weight: 500;
+        }
+
+        .panel-row-value {
+            flex: 1 1 auto;
+            min-width: 0;
+            word-break: break-word;
+
+            &.muted {
+                color: #9aa5b8;
+            }
+        }
+    }
+
+    .muted {
+        color: #9aa5b8;
+    }
+
+    .panel-text {
+        margin: 0;
+        font-size: 0.85rem;
+    }
+}

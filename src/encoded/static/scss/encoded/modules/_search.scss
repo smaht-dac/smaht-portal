@@ -1963,6 +1963,20 @@ div.browse-link-icon {
             color: #707070;
         }
     }
+    &[data-icon-type='histology-image'] {
+        background-color: #fdeef4;
+        border: 1px solid #e46b9a;
+        > i {
+            color: #c2185b;
+        }
+    }
+    &[data-icon-type='pathology-report'] {
+        background-color: #eef0fd;
+        border: 1px solid #7f87e6;
+        > i {
+            color: #3d47c4;
+        }
+    }
 }
 
 .browse-viz-container {
