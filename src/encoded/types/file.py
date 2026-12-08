@@ -7,7 +7,7 @@ from pyramid.httpexceptions import (
     HTTPNotFound,
 )
 from boto3 import client as boto_client
-from datetime import datetime
+from datetime import datetime, timedelta
 import functools
 from pyramid.request import Request
 from botocore.exceptions import ClientError
@@ -1557,6 +1557,33 @@ def download_cli(context, request):
     return CoreDownloadCli(context, request)
 
 
+def get_download_location_expiration(location: str) -> Optional[str]:
+    """ Returns when a download location expires as an ISO timestamp, or None if it doesn't
+        (e.g. public open data URLs). Handles SigV2 (`Expires`) and SigV4
+        (`X-Amz-Date` + `X-Amz-Expires`) presigned URLs.
+    """
+    query = parse_qs(urlparse(location).query)
+    if 'Expires' in query:
+        expires = datetime.fromtimestamp(int(query['Expires'][0]), pytz.utc)
+        return expires.isoformat()
+    if 'X-Amz-Date' in query and 'X-Amz-Expires' in query:
+        signed_at = datetime.strptime(query['X-Amz-Date'][0], '%Y%m%dT%H%M%SZ')
+        expires = signed_at.replace(tzinfo=pytz.utc) + timedelta(
+            seconds=int(query['X-Amz-Expires'][0])
+        )
+        return expires.isoformat()
+    return None
+
+
+def soft_redirect_response(location: str) -> dict:
+    """ Response for `soft=true` downloads, which return the location instead of redirecting """
+    return {
+        '@type': ['SoftRedirect'],
+        'location': location,
+        'expires': get_download_location_expiration(location),
+    }
+
+
 @view_config(name='download', context=File, request_method='GET',
              permission='view', subpath_segments=[0, 1])
 def download(context, request):
@@ -1664,12 +1691,7 @@ def download(context, request):
                                 user_uuid, user_groups, exp_or_assay_type, dataset, file_type)
 
     if asbool(request.params.get('soft')):
-        expires = int(parse_qs(urlparse(location).query)['Expires'][0])
-        return {
-            '@type': ['SoftRedirect'],
-            'location': location,
-            'expires': datetime.datetime.fromtimestamp(expires, pytz.utc).isoformat(),
-        }
+        return soft_redirect_response(location)
 
     # We don't use X-Accel-Redirect here so that client behaviour is similar for
     # both aws and non-aws users.
