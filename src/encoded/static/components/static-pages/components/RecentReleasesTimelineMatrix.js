@@ -1220,7 +1220,7 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                         }}>
                             <div className="release-range-inputs"><label>From<input required type="date" className="form-control" value={draftRange.from} onChange={(event) => setDraftRange({ ...draftRange, from: event.target.value })} /></label>
                                 <label>To<input required type="date" className="form-control" min={draftRange.from} value={draftRange.to} onChange={(event) => setDraftRange({ ...draftRange, to: event.target.value })} /></label>
-                                <button type="submit" className="btn btn-primary btn-xs" aria-label="Apply date range">Apply</button>
+                                <button type="submit" className="btn btn-primary btn-xs">Apply Custom Date Range</button>
                             </div>
                             {rangeError ? <p role="alert">{rangeError}</p> : null}
                         </form>

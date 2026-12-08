@@ -193,17 +193,19 @@
         border: 0;
         background: transparent;
 
+        // From, To and Apply each take a full row.
         .release-range-inputs {
             display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-            align-items: end;
+            grid-template-columns: minmax(0, 1fr);
             gap: 0.5rem;
         }
         label { min-width: 0; margin: 0; color: #35527a; font-size: 0.72rem; }
         .btn {
             height: 2rem;
+            margin-top: 0.5rem;
             padding: 0.35rem 0.5rem;
             font-size: 0.7rem;
+            font-weight: 600;
             white-space: nowrap;
         }
         input {
@@ -223,7 +225,10 @@
     .release-selection-prompt {
         min-height: 1.2em;
         margin: -0.6rem 0 0.6rem;
+        // Match the month list's right padding, so the text centres over the buttons.
+        padding-right: 0.35rem;
         color: #5c7295;
+        text-align: center;
         font-size: 0.75rem;
         line-height: 1.2;
     }
@@ -302,10 +307,6 @@
     }
 
     @container release-timeline (max-width: 320px) {
-        .release-custom-range .release-range-inputs {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            .btn { grid-column: 1 / -1; justify-self: end; }
-        }
         .release-view-mode-toggle.release-view-mode-toggle {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             border-radius: 1rem;
