@@ -252,16 +252,11 @@ function CustomStaticLinks({ pathName, href, session }) {
                             <h4 className="text-large">Browse By Donor</h4>
                         </BigDropdownBigLink>
                         <BigDropdownBigLink
-                            disabled
-                            href=""
+                            href={BROWSE_LINKS.histology}
                             titleIcon="lungs fas mb-03"
                             className="primary-big-link is-fa-icon">
                             <h4 className="text-large">
-                                Tissue Histology Browser
-                                <span className="text-300 fst-italic text-medium">
-                                    {' '}
-                                    - Coming Soon
-                                </span>
+                                Browse Tissue Histology
                             </h4>
                         </BigDropdownBigLink>
                     </div>
