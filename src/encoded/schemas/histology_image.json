@@ -74,6 +74,117 @@
         },
         "submitted_id": {
             "pattern": "^[A-Z0-9]{3,}_HISTOLOGY-IMAGE_[A-Z0-9-_.]{4,}$"
+        },
+        "tiled_image_url": {
+            "title": "Tiled Image URL",
+            "description": "Link to the tiled, pyramidal TIFF made from this image, which the slide viewer reads directly. The host must allow cross-origin range requests (e.g. the SMaHT open data bucket).",
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://"
+        }
+    },
+    "facets": {
+        "access_status": {
+            "title": "Access"
+        },
+        "pathology_reports.tissue_samples.external_id": {
+            "title": "Sample ID"
+        },
+        "pathology_reports.tissue_samples.sample_sources.donor.display_title": {
+            "title": "Donor"
+        },
+        "pathology_reports.tissue_samples.sample_sources.donor.donor_groups": {
+            "title": "Donor Groups"
+        },
+        "pathology_reports.tissue_samples.sample_sources.donor.age": {
+            "title": "Donor Age",
+            "aggregation_type": "range",
+            "number_step": 1,
+            "ranges": [
+                {
+                    "from": 18,
+                    "to": 30
+                },
+                {
+                    "from": 31,
+                    "to": 55
+                },
+                {
+                    "from": 56,
+                    "to": 65
+                },
+                {
+                    "from": 66,
+                    "to": 75
+                },
+                {
+                    "from": 76,
+                    "to": 85
+                },
+                {
+                    "from": 86
+                }
+            ]
+        },
+        "pathology_reports.tissue_samples.sample_sources.donor.sex": {
+            "title": "Donor Sex"
+        },
+        "pathology_reports.tissue_samples.sample_sources.donor.hardy_scale": {
+            "title": "Donor Hardy Scale",
+            "aggregation_type": "terms"
+        },
+        "pathology_reports.tissue_samples.sample_sources.tissue_type": {
+            "title": "Tissue",
+            "group_by_field": "pathology_reports.tissue_samples.sample_sources.category"
+        },
+        "pathology_reports.tissue_autolysis_score": {
+            "title": "Autolysis Score",
+            "aggregation_type": "terms"
+        },
+        "pathology_reports.outcome": {
+            "title": "Outcome"
+        },
+        "pathology_reports.pathologic_findings_present": {
+            "title": "Pathologic Finding"
+        },
+        "file_size": {
+            "title": "File Size",
+            "aggregation_type": "stats"
+        }
+    },
+    "columns": {
+        "access_status": {
+            "title": "Access"
+        },
+        "pathology_reports.tissue_samples.external_id": {
+            "title": "Sample Image"
+        },
+        "pathology_reports.tissue_samples.sample_sources.donor.display_title": {
+            "title": "Donor"
+        },
+        "pathology_reports.tissue_samples.sample_sources.tissue_type": {
+            "title": "Tissue"
+        },
+        "pathology_reports.tissue_samples.sample_sources.donor.age": {
+            "title": "Age"
+        },
+        "pathology_reports.tissue_samples.sample_sources.donor.sex": {
+            "title": "Sex"
+        },
+        "pathology_reports.pathologic_findings_present": {
+            "title": "Unexpected/Pathogenic Finding"
+        },
+        "pathology_reports.final_neuropathological_diagnosis": {
+            "title": "Brain - Final Neuropathological Diagnosis"
+        },
+        "pathology_reports.additional_notes": {
+            "title": "Additional Notes"
+        },
+        "pathology_reports.outcome": {
+            "title": "Outcome"
+        },
+        "pathology_reports.unacceptable_description": {
+            "title": "Unacceptable Description"
         }
     }
 }
