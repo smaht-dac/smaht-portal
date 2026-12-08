@@ -111,9 +111,11 @@ let cachedLinkedCounts = null;
  * field], the chart's own keys), counted server side by
  * /tissue_sample_aggregations/ -- samples with pathology reports (see the
  * top of this file), one per physical aliquot. Resolves to that endpoint's
- * response, or null when it fails.
+ * response, or null when it fails. `onlyWithPathologyReports: false` counts
+ * every sample of the same population instead (Browse by Tissue's tissue
+ * cards: donors with any sample of a tissue, reviewed or not).
  */
-export function loadTissueSampleAggregations(fields = []) {
+export function loadTissueSampleAggregations(fields = [], { onlyWithPathologyReports = true } = {}) {
     return new Promise((resolve) => {
         ajax.load(
             '/tissue_sample_aggregations/',
@@ -123,7 +125,7 @@ export function loadTissueSampleAggregations(fields = []) {
             JSON.stringify({
                 search_query_params: SAMPLE_SEARCH_PARAMS,
                 fields_to_aggregate_for: _.compact(fields.map((field) => AGGREGATION_FIELDS[field])),
-                only_with_pathology_reports: true,
+                only_with_pathology_reports: onlyWithPathologyReports,
             })
         );
     });

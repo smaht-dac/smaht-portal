@@ -24,6 +24,7 @@ import {
     hexToRgba,
 } from '../../item-pages/components/tissue-overview/helpers';
 import { getTissueInternalCodeFromFacetTerm } from '../../util/data';
+import { loadTissueSampleAggregations, TISSUE_FIELD } from '../../viz/BarPlot/tissue-histology-samples';
 import smahtTissueColors from '../../../data/color-schemes/smaht_tissue_colors.json';
 
 // Fixed display order for the 5 raw categories item_utils/tissue.py's
@@ -165,49 +166,45 @@ const ALL_TISSUE_TYPES = Object.entries(smahtTissueColors)
     })
     .sort(TISSUE_SORT_MODES[0].compare);
 
-// Re-keys a `/bar_plot_aggregations/` response's `resp.terms` (raw
-// tissue_type term string -> {donors, files, doc_count}, same shape
-// buildTissueCategoryChartData reads `.donors` off of) by each term's stable
+// Re-keys a `/tissue_sample_aggregations/` response's `resp.terms` (raw
+// tissue_type term string -> {all_donors_ids, ...}) by each term's stable
 // 4-letter internal code, so a count can be looked up against
 // ALL_TISSUE_TYPES' own internalCode regardless of which exact tissue_type
-// string variant a given term happens to use.
+// string variant a given term uses -- donors are unioned, not summed, when
+// several variants share one code.
 export const buildDonorCountByInternalCode = (terms = {}) => {
-    const counts = {};
+    const donorIdsByCode = {};
     Object.entries(terms).forEach(([term, bucket]) => {
         const internalCode = getTissueInternalCodeFromFacetTerm(term);
-        if (internalCode) counts[internalCode] = bucket?.donors || 0;
+        if (!internalCode) return;
+        const donorIds = donorIdsByCode[internalCode] || (donorIdsByCode[internalCode] = new Set());
+        (bucket?.all_donors_ids || []).forEach((id) => donorIds.add(id));
     });
-    return counts;
+    return _.mapObject(donorIdsByCode, (donorIds) => donorIds.size);
 };
 
-// Donors-with-released-files count per tissue type, shared by both Tissue
-// View modes below (Basic and Advanced stay mounted together, see
+// Donors with any sample of each tissue type (pathology reviewed or not) --
+// the same TissueSample population as the Sample Count chart, so the cards,
+// that chart and the heatmap below describe the same donors (design
+// feedback), rather than only donors with released files. Shared by both
+// Tissue View modes below (Basic and Advanced stay mounted together, see
 // BrowseTissueVizWrapper) so they need one fetch, not one each.
-const useTissueDonorCounts = (fileFilters, session) => {
+const useTissueDonorCounts = (session) => {
     const [loading, setLoading] = useState(true);
     const [donorCountByInternalCode, setDonorCountByInternalCode] = useState({});
 
     useEffect(() => {
+        let cancelled = false;
         setLoading(true);
-
-        const requestBody = {
-            search_query_params: fileFilters,
-            fields_to_aggregate_for: ['sample_summary.tissues'],
+        loadTissueSampleAggregations([TISSUE_FIELD], { onlyWithPathologyReports: false }).then((resp) => {
+            if (cancelled) return;
+            setDonorCountByInternalCode(buildDonorCountByInternalCode(resp?.terms));
+            setLoading(false);
+        });
+        return () => {
+            cancelled = true;
         };
-
-        ajax.load(
-            '/bar_plot_aggregations/',
-            (resp) => {
-                setDonorCountByInternalCode(buildDonorCountByInternalCode(resp?.terms));
-                setLoading(false);
-            },
-            'POST',
-            () => setLoading(false),
-            JSON.stringify(requestBody),
-            {},
-            null
-        );
-    }, [fileFilters, session]);
+    }, [session]);
 
     return { loading, donorCountByInternalCode };
 };
@@ -839,8 +836,7 @@ export const BrowseTissueVizWrapper = (props) => {
     // query-string portion (search) skips that.
     const hrefSearch = useMemo(() => url.parse(href).search || '', [href]);
 
-    // Shared by useTissueDonorCounts and TissueCohortCharts -- both need the
-    // same File-mapped, tissue-population-filtered query params.
+    // TissueCohortCharts' File-mapped, tissue-population-filtered query params.
     const fileFilters = useMemo(() => {
         const hrefParts = url.parse(href, true);
         const hrefQuery = normalizeQueryValuesForStringify(_.clone(hrefParts.query));
@@ -860,7 +856,7 @@ export const BrowseTissueVizWrapper = (props) => {
         if (toggleViewIndex === 1 && cohortModeIndex === 1) setFacetChartOpened(true);
     }, [toggleViewIndex, cohortModeIndex]);
 
-    const { loading: tissueCountsLoading, donorCountByInternalCode } = useTissueDonorCounts(fileFilters, session);
+    const { loading: tissueCountsLoading, donorCountByInternalCode } = useTissueDonorCounts(session);
     const tissuePanelProps = useMemo(
         () => {
             return {
