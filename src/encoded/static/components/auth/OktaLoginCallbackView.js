@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 import { Security, LoginCallback } from '@okta/okta-react';
 
 import {
+    JWT,
     ajax,
     isServerSide,
     logger,
@@ -140,12 +141,23 @@ export default class OktaLoginCallbackView extends React.PureComponent {
         super(props);
         this.restoreOriginalUri = this.restoreOriginalUri.bind(this);
         this.switchAccount = this.switchAccount.bind(this);
-        this.state = { oktaAuth: null, error: null, switchStatus: null };
+        this.state = {
+            oktaAuth: null,
+            hasLoginRedirect: false,
+            error: null,
+            switchStatus: null,
+        };
+        this.configRequest = null;
+        this.isUnmounted = false;
     }
 
     componentDidMount() {
         if (isServerSide()) return;
-        ajax.promise(OKTA_CONFIG_ENDPOINT)
+        this.isUnmounted = false;
+        // React's StrictMode mounts twice in development. A second request would
+        // check the URL after the SDK removed Okta's response from it, and leave.
+        if (this.configRequest) return;
+        this.configRequest = ajax.promise(OKTA_CONFIG_ENDPOINT)
             .then((rawConfig) => {
                 if (!isOktaConfigured(rawConfig)) {
                     throw new Error(
@@ -153,12 +165,56 @@ export default class OktaLoginCallbackView extends React.PureComponent {
                             ' callback cannot be completed.'
                     );
                 }
-                this.setState({ oktaAuth: getOktaAuthClient(rawConfig) });
+                return this.onClientReady(getOktaAuthClient(rawConfig));
             })
             .catch((error) => {
                 logger.error('Okta callback could not start: ' + error.message);
                 this.setState({ error });
             });
+    }
+
+    componentWillUnmount() {
+        this.isUnmounted = true;
+    }
+
+    /**
+     * Finish the login with `oktaAuth`, through the SDK when the URL carries
+     * Okta's response. The SDK removes that response from the URL once it uses
+     * it, so a reload of this page arrives with nothing for `LoginCallback` to
+     * finish, and it would show its spinner forever.
+     *
+     * @param {Object} oktaAuth
+     * @returns {Promise<void>}
+     */
+    onClientReady(oktaAuth) {
+        // A page that has left must not navigate the one that replaced it
+        if (this.isUnmounted) return Promise.resolve();
+        const hasLoginRedirect = oktaAuth.isLoginRedirect();
+        this.setState({ oktaAuth, hasLoginRedirect });
+        return hasLoginRedirect ? Promise.resolve() : this.resumeWithoutRedirect(oktaAuth);
+    }
+
+    /**
+     * Handle a visit with no Okta response in the URL, such as a reload of the
+     * error message. If Okta signed someone in and the portal has no session,
+     * retry the portal half: a refusal shows again, with its button for
+     * switching accounts, and an error that has since cleared completes the
+     * login. Otherwise there is nothing to finish here.
+     *
+     * @param {Object} oktaAuth
+     * @returns {Promise<void>}
+     */
+    resumeWithoutRedirect(oktaAuth) {
+        const { idToken: storedToken } = oktaAuth.tokenManager.getTokensSync();
+        const isUsable =
+            storedToken &&
+            !storedToken.pendingRemove &&
+            !oktaAuth.tokenManager.hasExpired(storedToken);
+        if (!isUsable || JWT.getUserInfo()) {
+            goTo('/');
+            return Promise.resolve();
+        }
+        return this.restoreOriginalUri(oktaAuth, '/');
     }
 
     /**
@@ -211,7 +267,7 @@ export default class OktaLoginCallbackView extends React.PureComponent {
     }
 
     render() {
-        const { oktaAuth, error, switchStatus } = this.state;
+        const { oktaAuth, hasLoginRedirect, error, switchStatus } = this.state;
         if (error) {
             // Other failures can be retried with the same account
             const canSwitchAccount = !!oktaAuth && isRefusedSignIn(error);
@@ -227,6 +283,10 @@ export default class OktaLoginCallbackView extends React.PureComponent {
             // Also the server-rendered output: the SDK is browser-only, so the
             // page ships as a spinner and completes after hydration.
             return <CallbackPending message="Preparing sign-in…" />;
+        }
+        if (!hasLoginRedirect) {
+            // resumeWithoutRedirect is retrying the portal session or leaving
+            return <CallbackPending />;
         }
         return (
             <OktaCallbackSecurity oktaAuth={oktaAuth} restoreOriginalUri={this.restoreOriginalUri}>

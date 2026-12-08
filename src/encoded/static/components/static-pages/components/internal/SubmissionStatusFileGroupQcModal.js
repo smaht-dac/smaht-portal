@@ -201,7 +201,8 @@ class FileGroupQCModalComponent extends React.PureComponent {
             </th>,
         ];
         let numTableColumns = 1;
-        files.forEach((file) => {
+        // Keyed by position in `files`: a fileset has an entry per file and quality metric, so its UUID repeats
+        files.forEach((file, fileIndex) => {
             if (!this.state.visibleFileSets.includes(file.fileset_uuid)) {
                 return;
             }
@@ -213,7 +214,7 @@ class FileGroupQCModalComponent extends React.PureComponent {
                 ? this.getFileSetTags(file.fileset_uuid)
                 : '';
             header.push(
-                <th key={file.fileset_uuid}>
+                <th key={`file-${fileIndex}`}>
                     <span className="text-wrap" title={file.display_title}>
                         {file.accession} {retracted}
                     </span>
@@ -242,7 +243,7 @@ class FileGroupQCModalComponent extends React.PureComponent {
                     {qc_key}
                 </td>,
             ];
-            files.forEach((file) => {
+            files.forEach((file, fileIndex) => {
                 if (!this.state.visibleFileSets.includes(file.fileset_uuid)) {
                     return;
                 }
@@ -252,7 +253,7 @@ class FileGroupQCModalComponent extends React.PureComponent {
                         qc_derived_from
                     )
                 ) {
-                    row.push(<td key={`file-${file.fileset_uuid}`}></td>);
+                    row.push(<td key={`file-${fileIndex}`}></td>);
                     return;
                 }
                 const qc_value = file.qc_values_dict[qc_derived_from];
@@ -264,7 +265,7 @@ class FileGroupQCModalComponent extends React.PureComponent {
                 }
 
                 row.push(
-                    <td key={`file-${file.fileset_uuid}`}>
+                    <td key={`file-${fileIndex}`}>
                         <span className="px-1">
                             {formatQcValue(qc_value.value)}
                         </span>

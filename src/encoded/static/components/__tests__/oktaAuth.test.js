@@ -80,6 +80,7 @@ const { OktaLoginController } = require('../auth/OktaLoginController');
 const {
     default: OktaLoginCallbackView,
     CallbackError,
+    OktaCallbackSecurity,
 } = require('../auth/OktaLoginCallbackView');
 const { OktaSignOutReturnOverlay } = require('../auth/OktaSignInCard');
 
@@ -1350,4 +1351,127 @@ describe('OktaLoginCallbackView - switching accounts after a refused login', () 
             expect(markup).toContain('try logging in again');
             expect(markup).not.toContain('</button>');
         }));
+});
+
+describe('OktaLoginCallbackView - a visit with no Okta response in the URL', () => {
+    function fakeClient({ isLoginRedirect = false, idToken = null, expired = false } = {}) {
+        return {
+            isLoginRedirect: () => isLoginRedirect,
+            getIdToken: () => (idToken ? idToken.idToken : undefined),
+            tokenManager: {
+                getTokensSync: () => (idToken ? { idToken } : {}),
+                hasExpired: () => expired,
+            },
+        };
+    }
+
+    /** Run `run` with a browser location whose replace() it can inspect */
+    async function withLocation(run) {
+        const priorWindow = global.window;
+        const replace = jest.fn();
+        global.window = { location: { replace } };
+        try {
+            await run(replace);
+        } finally {
+            global.window = priorWindow;
+        }
+    }
+
+    it('leaves a fresh redirect to the SDK', async () => {
+        const view = makeView(null);
+        const calls = await withPortal({}, () =>
+            view.onClientReady(fakeClient({ isLoginRedirect: true }))
+        );
+        expect(calls).toEqual([]);
+        expect(view.render().type).toBe(OktaCallbackSecurity);
+    });
+
+    it('shows a refusal again on reload, with its button, instead of a spinner', async () => {
+        const view = makeView(null);
+        const idToken = { idToken: REFUSED_ID_TOKEN };
+        const calls = await withPortal({ '/login': { code: 403, title: refusedTitle } }, () =>
+            view.onClientReady(fakeClient({ idToken }))
+        );
+        expect(calls).toEqual(['/login']);
+        const markup = renderToStaticMarkup(view.render());
+        expect(markup).toContain(refusedTitle);
+        expect(markup).toContain('>Log in with a different account</button>');
+    });
+
+    it('completes the login on reload once the portal accepts it', async () => {
+        const view = makeView(null);
+        const idToken = { idToken: fakeJwt({ email: 'someone@example.org' }) };
+        await withLocation(async (replace) => {
+            await withPortal(
+                {
+                    '/login': { saved_cookie: true },
+                    '/session-properties': { details: { email: 'someone@example.org' } },
+                },
+                () => view.onClientReady(fakeClient({ idToken }))
+            );
+            expect(replace).toHaveBeenCalledWith('/');
+        });
+        expect(view.state.error).toBe(null);
+    });
+
+    it.each([
+        ['no Okta token', {}, null],
+        ['an expired Okta token', { idToken: { idToken: 'synthetic' }, expired: true }, null],
+        ['a portal session already', { idToken: { idToken: 'synthetic' } }, { details: {} }],
+    ])('goes to the homepage when the browser holds %s', async (label, client, userInfo) => {
+        const priorGetUserInfo = portalUtil.JWT.getUserInfo;
+        portalUtil.JWT.getUserInfo = () => userInfo;
+        try {
+            await withLocation(async (replace) => {
+                const view = makeView(null);
+                const calls = await withPortal({}, () => view.onClientReady(fakeClient(client)));
+                expect(calls).toEqual([]);
+                expect(replace).toHaveBeenCalledWith('/');
+            });
+        } finally {
+            portalUtil.JWT.getUserInfo = priorGetUserInfo;
+        }
+    });
+
+    it('completes a fresh login when React mounts the page twice', async () => {
+        // React's StrictMode mounts twice in development, and the SDK removes
+        // Okta's response from the URL as soon as it starts using it
+        let redirectChecks = 0;
+        const client = { ...fakeClient(), isLoginRedirect: () => redirectChecks++ === 0 };
+        const getClient = jest
+            .spyOn(require('../auth/oktaClient'), 'getOktaAuthClient')
+            .mockReturnValue(client);
+        const priorIsServerSide = portalUtil.isServerSide;
+        const priorPromise = portalUtil.ajax.promise;
+        portalUtil.isServerSide = () => false;
+        portalUtil.ajax.promise = () => Promise.resolve(VALID_RAW_CONFIG);
+        try {
+            await withLocation(async (replace) => {
+                const view = makeView(null);
+                view.componentDidMount();
+                view.componentWillUnmount();
+                view.componentDidMount();
+                // Let every configuration request and its handler settle
+                await flushPromises();
+                await flushPromises();
+                expect(view.render().type).toBe(OktaCallbackSecurity);
+                expect(replace).not.toHaveBeenCalled();
+            });
+        } finally {
+            getClient.mockRestore();
+            portalUtil.isServerSide = priorIsServerSide;
+            portalUtil.ajax.promise = priorPromise;
+        }
+    });
+
+    it('does nothing once the page has unmounted', async () => {
+        await withLocation(async (replace) => {
+            const view = makeView(null);
+            view.componentWillUnmount();
+            const calls = await withPortal({}, () => view.onClientReady(fakeClient()));
+            expect(calls).toEqual([]);
+            expect(replace).not.toHaveBeenCalled();
+            expect(view.state.oktaAuth).toBe(null);
+        });
+    });
 });

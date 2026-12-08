@@ -431,6 +431,23 @@ export const Alluvial = () => {
                 }
             };
 
+            // The function for moving the nodes. Defined before the drag
+            // handler below uses it, since a const cannot be used earlier.
+            const dragmove = function (event, d) {
+                if (event.y > 0 && event.y < height) {
+                    // eslint-disable-next-line no-invalid-this -- d3-drag binds this to the dragged node.
+                    const delta = d.oldy - d3.pointer(event, this)[1];
+
+                    // eslint-disable-next-line no-invalid-this -- d3-drag binds this to the dragged node.
+                    d3.select(this).attr(
+                        'transform',
+                        'translate(' + d.x + ',' + (d.y -= delta) + ')'
+                    );
+                    sankey.relayout();
+                    link.attr('d', sankey.link());
+                }
+            };
+
             // add in the nodes
             const node = svg
                 .append('g')
@@ -532,22 +549,6 @@ export const Alluvial = () => {
                     // Show either the display_name or the name
                     return d.display_name ?? d.name;
                 });
-
-            // the function for moving the nodes
-            const dragmove = function (event, d) {
-                if (event.y > 0 && event.y < height) {
-                    // eslint-disable-next-line no-invalid-this -- d3-drag binds this to the dragged node.
-                    const delta = d.oldy - d3.pointer(event, this)[1];
-
-                    // eslint-disable-next-line no-invalid-this -- d3-drag binds this to the dragged node.
-                    d3.select(this).attr(
-                        'transform',
-                        'translate(' + d.x + ',' + (d.y -= delta) + ')'
-                    );
-                    sankey.relayout();
-                    link.attr('d', sankey.link());
-                }
-            };
         }
 
         return () => {
