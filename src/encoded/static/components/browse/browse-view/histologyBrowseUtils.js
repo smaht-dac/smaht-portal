@@ -222,7 +222,7 @@ export function formatReportTissues(tissues = [], prefix = 'target_tissue') {
 
 /**
  * One row per pathologic finding type of a non-brain report: its description
- * (or the type itself) when present, otherwise "None"
+ * (or the type itself) when present, otherwise "Absent"
  * @param {Object[]} findings report `pathologic_findings`
  * @returns {{ type: string, value: string, present: boolean }[]}
  */
@@ -235,7 +235,7 @@ export function formatPathologicFindings(findings = []) {
         ].filter(Boolean);
         return {
             type: finding.finding_type,
-            value: present ? details.join(', ') || 'Present' : 'None',
+            value: present ? details.join(', ') || 'Present' : 'Absent',
             present,
         };
     });

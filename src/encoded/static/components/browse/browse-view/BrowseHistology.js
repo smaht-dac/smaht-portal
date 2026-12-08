@@ -303,18 +303,23 @@ const HISTOLOGY_BREADCRUMBS = [
  * Breadcrumbs and title, with the same markup as the File, Donor and
  * Publication pages' headers (e.g. PublicDonorViewTitle) so they share styles.
  */
-const HistologyViewTitle = ({ title, breadcrumbs = HISTOLOGY_BREADCRUMBS }) => (
-    <div className="view-title container-wide">
+const HistologyViewTitle = ({
+    title,
+    breadcrumbs = HISTOLOGY_BREADCRUMBS,
+    className = '',
+}) => (
+    <div className={'view-title container-wide' + (className ? ' ' + className : '')}>
         <nav className="view-title-navigation">
             <ul className="breadcrumb-list">
-                {breadcrumbs.map(({ display_title, href }, i, arr) => (
+                {breadcrumbs.map(({ display_title, href, onClick }, i, arr) => (
                     <li className="breadcrumb-list-item" key={display_title}>
                         <a
                             className={
                                 'breadcrumb-list-item-link link-underline-hover' +
                                 (href ? '' : ' no-link')
                             }
-                            href={href}>
+                            href={href}
+                            onClick={onClick}>
                             {display_title}
                         </a>
                         {i < arr.length - 1 ? (
@@ -415,6 +420,15 @@ export const BrowseHistologyPage = (props) => {
 
     const activeSlide = openSlides.find((slide) => slide.uuid === activeTab);
 
+    // Plain clicks switch back to the browse tab, keeping open slides and filters, while modified clicks follow the link
+    const onBrowseCrumbClick = (e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+            return;
+        }
+        e.preventDefault();
+        setActiveTab(BROWSE_TAB);
+    };
+
     return (
         <div className="histology-browse">
             <HistologyTabsBar
@@ -423,8 +437,14 @@ export const BrowseHistologyPage = (props) => {
             {activeSlide ? (
                 <HistologyViewTitle
                     title="Tissue Overview"
+                    className="slide-view-title"
                     breadcrumbs={[
-                        ...HISTOLOGY_BREADCRUMBS,
+                        ...HISTOLOGY_BREADCRUMBS.slice(0, -1),
+                        {
+                            ...HISTOLOGY_BREADCRUMBS[HISTOLOGY_BREADCRUMBS.length - 1],
+                            href,
+                            onClick: onBrowseCrumbClick,
+                        },
                         { display_title: getSlideDetails(activeSlide).sampleId },
                     ]}
                 />
@@ -449,17 +469,19 @@ export const BrowseHistologyPage = (props) => {
                     </div>
                 </SlidingSidebarLayout>
             </div>
-            {activeSlide && (
+            {/* Open slides stay mounted while hidden so their viewers keep loaded tiles and position */}
+            {openSlides.map((slide) => (
                 <div
-                    key={activeSlide.uuid}
+                    key={slide.uuid}
                     className="histology-browse-panel slide-panel"
-                    role="tabpanel">
+                    role="tabpanel"
+                    hidden={activeTab !== slide.uuid}>
                     <HistologySlideTab
-                        slide={activeSlide}
+                        slide={slide}
                         onAddImage={() => setActiveTab(BROWSE_TAB)}
                     />
                 </div>
-            )}
+            ))}
         </div>
     );
 };

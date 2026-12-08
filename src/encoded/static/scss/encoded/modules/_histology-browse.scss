@@ -12,8 +12,43 @@
         font-family: 'Inter';
     }
 
+    // Header of an opened slide tab
+    .view-title.slide-view-title {
+        background: linear-gradient(to bottom right, #ddffe2 0%, #ffffff 100%);
+    }
+
     // Slide tabs hold a label button and a close button, styled as one tab
+    // Same heights as the File, Donor and Publication tab bars: a 39px bar with tabs 37px tall
+    // between its top and bottom lines, and the active tab 39px to cover them. Those pages let the
+    // active tab overflow the bar's borders (overflow: visible), but here the bar must keep
+    // scrolling sideways when many slides are open, so its lines are inset shadows inside the 39px.
+    @include media-breakpoint-up(lg) {
+        .tabs-bar-outer div.tabs-bar {
+            height: 39px;
+            overflow-y: hidden;
+            border-top: none;
+            border-bottom: none;
+            box-shadow: inset 0 1px 0 $porcelain, inset 0 -1px 0 #bbc5d8;
+
+            > .tab-item {
+                height: 37px;
+
+                &.active {
+                    height: 39px;
+                }
+            }
+        }
+    }
+
     .tabs-bar-outer div.tabs-bar > .tab-item {
+        max-width: 300px;
+
+        // No shadow on any tab, active or not
+        &,
+        &.active {
+            box-shadow: none;
+        }
+
         > button {
             display: flex;
             align-items: center;
@@ -28,9 +63,12 @@
 
         &.slide-tab {
             gap: 12px;
+            padding-left: 24px;
+            padding-right: 24px;
+            color: #343741;
 
             .slide-tab-label .icon {
-                color: #c2185b;
+                color: #ab3f8c;
             }
 
             .slide-tab-close {
@@ -39,6 +77,13 @@
                 &:hover {
                     color: #343741;
                 }
+            }
+
+            &.active {
+                border-top: 4px solid #ab3f8c;
+                border-left: 1px solid #bbc5d8;
+                border-right: 1px solid #bbc5d8;
+                color: #343741;
             }
         }
     }
@@ -61,14 +106,14 @@
 
     .histology-outcome-badge {
         display: inline-block;
-        padding: 0.1rem 0.55rem;
+        padding: 2px 8px;
         border-radius: 999px;
         font-size: 0.85em;
         font-weight: 500;
 
         &[data-outcome='acceptable'] {
             background: #e3f5e9;
-            color: #1b6e3a;
+            color: #2e8b58;
         }
 
         &[data-outcome='unacceptable'] {
@@ -250,8 +295,39 @@
             font-weight: 500;
         }
 
-        .download-button i {
-            margin-right: 0;
+        .download-button {
+            --bs-btn-border-color: #0b62ba;
+
+            i {
+                margin-right: 0;
+            }
+        }
+
+        .add-image-button {
+            color: #657b95;
+            --bs-btn-bg: #fff;
+            --bs-btn-border-color: #b7c9dc;
+            --bs-btn-hover-color: #657b95;
+            --bs-btn-hover-bg: #e9f2fb;
+            --bs-btn-hover-border-color: #b7c9dc;
+            --bs-btn-active-color: #657b95;
+            --bs-btn-active-bg: #e9f2fb;
+            --bs-btn-active-border-color: #b7c9dc;
+
+            .icon {
+                color: #b7c9dc;
+            }
+        }
+    }
+
+    // Donor Notes row
+    .view-content .data-row .datum.description {
+        .datum-title {
+            color: #5d5e63;
+        }
+
+        .vertical-divider {
+            color: #dedede;
         }
     }
 
@@ -261,35 +337,62 @@
     }
 }
 
+// Glass values from the design: refraction 80, depth 20, frost 4. CSS can't
+// bend the slide behind the panel (that needs an SVG displacement backdrop
+// filter, which only Chromium supports), so depth and refraction become an
+// inner bevel.
+$panel-glass-depth: 20px;
+$panel-glass-frost: 4px;
+
 // Pathology report panel over the left of the slide
 .pathology-report-panel {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    max-height: 100%;
     padding: 8px;
+    border: 1px solid #e5e5e5;
     border-radius: 10px;
-    background-color: rgba(245, 247, 250, 0.75);
+    background-color: rgba(255, 255, 255, 0.14);
+    -webkit-backdrop-filter: blur($panel-glass-frost) saturate(140%);
+    backdrop-filter: blur($panel-glass-frost) saturate(140%);
+    box-shadow:
+        // Depth and refraction: a bevel reaching 20px in, bright on the lit edge and shaded opposite it
+        inset ($panel-glass-depth * 0.5) ($panel-glass-depth * 0.5)
+            $panel-glass-depth (-$panel-glass-depth * 0.5)
+            rgba(255, 255, 255, 0.45),
+        inset (-$panel-glass-depth * 0.5) (-$panel-glass-depth * 0.5)
+            $panel-glass-depth (-$panel-glass-depth * 0.5)
+            rgba(15, 23, 42, 0.14);
     font-family: 'Inter';
     color: #343741;
 
+    // The glass stays in place and only its contents scroll when taller than the slide
+    .panel-scroll {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
     .panel-card {
         padding: 14px 16px;
-        border: 1px solid #e3e8ef;
+        border: 1px solid #e5e5e5;
         border-radius: 6px;
         background-color: rgba(255, 255, 255, 0.95);
 
         h5 {
             margin: 0 0 12px;
             text-align: center;
-            color: #7b2546;
-            font-size: 1.05rem;
+            color: #691833;
+            font-size: 0.9375rem;
             font-weight: 600;
         }
 
         h6 {
             margin: 14px 0 8px;
             text-align: center;
-            color: #9c2f58;
+            color: #a44b68;
             font-size: 0.875rem;
             font-weight: 500;
         }
@@ -304,69 +407,63 @@
         font: inherit;
         color: inherit;
 
+        // Same donor figure as the Consortium Hub
         .panel-donor {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            font-size: 0.7rem;
-            color: #5b698b;
-
-            img {
-                width: 40px;
-                height: 40px;
-            }
-
-            .panel-donor-age {
-                margin-top: -14px;
-                font-weight: 600;
-                color: #0e3669;
-            }
+            @include donor-thumbnail;
+            flex-shrink: 0;
+            width: 80px;
         }
 
         .panel-title {
             flex-grow: 1;
-            color: #7b2546;
-            font-size: 1.15rem;
+            color: #691833;
+            font-size: 1rem;
             font-weight: 600;
             line-height: 1.2;
         }
 
         .icon {
-            color: #9aa5b8;
-            font-size: 1.25rem;
+            color: #d9d9d9;
+            font-size: 2rem;
         }
     }
 
+    // Label and value pairs laid out like the `.datum` rows of the file and donor views, with the underline on the value
     .panel-row {
         display: flex;
-        gap: 12px;
-        padding: 6px 0;
-        border-bottom: 1px solid #eef1f5;
+        padding: 5px 0;
         font-size: 0.85rem;
-
-        &:last-child {
-            border-bottom: none;
-        }
 
         .panel-row-label {
             flex: 0 0 120px;
-            color: #343741;
+            color: #5d5e63;
             font-weight: 500;
+            word-break: break-word;
         }
 
         .panel-row-value {
-            flex: 1 1 auto;
+            flex: 1;
             min-width: 0;
+            margin-left: 20px;
+            padding-bottom: 5px;
+            padding-right: 5px;
+            border-bottom: 1px solid #e5e5e5;
+            text-align: left;
             word-break: break-word;
+            color: #28323c;
 
             &.muted {
-                color: #9aa5b8;
+                color: #979ca1;
             }
+        }
+
+        &:last-child .panel-row-value {
+            border-bottom: none;
         }
     }
 
     .muted {
-        color: #9aa5b8;
+        color: #979ca1;
     }
 
     .panel-text {

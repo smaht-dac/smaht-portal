@@ -906,6 +906,16 @@ body[data-pathname='/search/']:not([data-current-action='add']) {
 body[data-pathname^='/browse']:not([data-current-action='add']):not(
         [data-current-action='edit']
     ):not([data-at-type*='Error']) {
+    // Tissue Histology Browse: green facet and table headers instead of the default light blue
+    &[data-at-type='HistologyImageSearchResults'] {
+        .search-view-controls-and-results {
+            .facets-column .facets-header[data-excluding='false'],
+            .results-column .search-headers-row {
+                background-color: #ecfbef;
+            }
+        }
+    }
+
     // Donor Browse specific styles
     &[data-at-type='DonorSearchResults'],
     &[data-at-type='ProtectedDonorSearchResults'] {

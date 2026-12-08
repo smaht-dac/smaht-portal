@@ -192,7 +192,7 @@ describe('formatReportTissues', () => {
 });
 
 describe('formatPathologicFindings', () => {
-    it('shows the description of present findings and None otherwise', () => {
+    it('shows the description of present findings and Absent otherwise', () => {
         expect(
             formatPathologicFindings([
                 { finding_type: 'Inflammation', finding_present: 'No' },
@@ -201,7 +201,7 @@ describe('formatPathologicFindings', () => {
                 { finding_type: 'Metaplasia', finding_present: 'Yes' },
             ])
         ).toEqual([
-            { type: 'Inflammation', value: 'None', present: false },
+            { type: 'Inflammation', value: 'Absent', present: false },
             { type: 'Other', value: 'Edema', present: true },
             { type: 'Necrosis', value: '0-10%', present: true },
             { type: 'Metaplasia', value: 'Present', present: true },
