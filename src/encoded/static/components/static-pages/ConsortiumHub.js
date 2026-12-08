@@ -3,6 +3,7 @@ import { OverlayTrigger, Tooltip } from 'react-bootstrap';
 import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { RightArrowIcon } from '../util/icon';
 import { useUserDownloadAccess, useResourceFileSearch } from '../util/hooks';
+import { DonorThumbnail } from '../shared/DonorThumbnail';
 
 // Quick links to the data portal
 const quickLinks = [
@@ -147,53 +148,6 @@ const useP25Donors = ({ hasProtectedAccess = false, ready = false }) => {
     }, [hasProtectedAccess, ready]);
 
     return { donors, loading, error };
-};
-
-/**
- * DonorThumbnail component renders a donor thumbnail with age and sex
- * information that can be clicked to navigate to the donor's profile
- * @param {string} donorId - The donor ID
- * @param {number} age - The donor age
- * @param {string} sex - The donor sex
- * @param {string} donorHref - The href for the donor
- * @returns {JSX.Element} The rendered DonorThumbnail component
- */
-const DonorThumbnail = ({
-    donorId = null,
-    age = null,
-    sex = 'M',
-    donorHref = '',
-}) => {
-    const [imgLoaded, setImgLoaded] = useState(false);
-    const thumbnailSrc =
-        sex === 'F'
-            ? '/static/img/anatomy-icons/donor-thumbnail-f.png'
-            : '/static/img/anatomy-icons/donor-thumbnail-m.png';
-    const sexLabel = sex === 'F' ? 'Female' : 'Male';
-    return (
-        <a
-            className={`donor-thumbnail-container ${
-                sex === 'F' ? 'female' : 'male'
-            }`}
-            href={donorHref}
-            aria-label={`Donor ${donorId}, age ${age}, ${sexLabel}`}>
-            <div className="donor-id fw-medium" aria-hidden="true">
-                {donorId}
-            </div>
-            <div className="donor-thumbnail-image">
-                <img
-                    src={thumbnailSrc}
-                    alt=""
-                    className={imgLoaded ? 'loaded' : ''}
-                    onLoad={() => setImgLoaded(true)}
-                />
-                <div className="details" aria-hidden="true">
-                    <span className="age fw-medium">{age}</span>
-                    <span className="sex fw-medium">{sex}</span>
-                </div>
-            </div>
-        </a>
-    );
 };
 
 /**

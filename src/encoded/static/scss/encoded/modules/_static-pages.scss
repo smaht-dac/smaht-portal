@@ -4612,59 +4612,7 @@ FAQ page styles
     }
 
     .donor-thumbnail-container {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        padding: 2px;
-        min-height: 90px;
-
-        .donor-id {
-            color: #416485;
-            font-size: 0.8rem;
-            line-height: 1rem;
-            margin-bottom: -5px;
-        }
-
-        .donor-thumbnail-image {
-            position: relative;
-            display: flex;
-            justify-content: center;
-            width: min-content;
-
-            img {
-                max-width: none;
-                width: 76px;
-                aspect-ratio: 372 / 364;
-                opacity: 0.25;
-                transition: opacity 100ms ease-out;
-
-                &.loaded {
-                    opacity: 1;
-                }
-            }
-
-            .details {
-                position: absolute;
-                bottom: 0px;
-                left: 50%;
-                transform: translateX(-50%);
-                white-space: nowrap;
-
-                .age {
-                    font-size: 0.8rem;
-                }
-                .sex {
-                    font-size: 0.6rem;
-                }
-            }
-        }
-
-        &.male .details {
-            color: #7d96b6;
-        }
-        &.female .details {
-            color: #b57db6;
-        }
+        @include donor-thumbnail;
 
         &:hover {
             background-color: #edf5fb;
