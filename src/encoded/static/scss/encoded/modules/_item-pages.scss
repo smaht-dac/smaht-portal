@@ -4462,29 +4462,27 @@ $pathology-reports-muted: #B0B0B0;
                 }
             }
 
-            // Target / non-target lines (TissuePercentLines): percentage, a
-            // divider, then the subtype; percentages share one column.
-            .tissue-percent-lines {
-                display: inline-grid;
-                grid-template-columns: auto auto;
-                row-gap: 2px;
+            // Target / non-target lines (TissuePercentLines): one row per
+            // tissue, with a divider running the cell's full width between
+            // rows (design feedback). The cell hands its padding to each row
+            // so the dividers reach its edges.
+            td.tissue-lines-cell:has(> .tissue-percent-lines) {
+                padding: 0;
+            }
+
+            // Each row takes the padding its table's other cells have (donor
+            // rows 8px 12px, the aliquot table 6px 8px), so the text lines up.
+            .tissue-percent-line {
+                padding: 8px 12px;
                 text-align: left;
 
-                .tissue-percent {
-                    padding-right: 8px;
-                    border-right: 1px solid #cfd6dd;
-                    white-space: nowrap;
-                    // Room for the widest band ("50-100%", measured 4.34em in
-                    // Inter): a per-subtype aliquot sub-row is its own grid, so
-                    // without a shared minimum each row's divider sat wherever
-                    // its own band ended.
-                    box-sizing: content-box;
-                    min-width: 4.4em;
+                & + .tissue-percent-line {
+                    border-top: 1px solid $pathology-reports-divider;
                 }
+            }
 
-                .tissue-percent-subtype {
-                    padding-left: 8px;
-                }
+            .pathology-aliquot-table .tissue-percent-line {
+                padding: 6px 8px;
             }
 
             // Clinical Info: one icon per history the donor has.

@@ -139,19 +139,18 @@ const getSubtypeAutolysisScores = (report) => {
     return entries.length > 1 || differs ? scores : [];
 };
 
-// Target / non-target tissue lines: the percentage first, then the subtype,
-// with a divider between them -- the same layout in the donor rows and the
-// aliquot table (design feedback). The percentages share one column width
-// so the subtypes line up.
+// Target / non-target tissue lines: one row per tissue, "<percentage>
+// <subtype>" as a single line of text, with a horizontal divider between
+// rows -- the same layout in the donor rows and the aliquot table (design
+// feedback).
 export const TissuePercentLines = ({ lines, emptyText = 'None' }) =>
     lines.length > 0 ? (
         <div className="tissue-percent-lines">
             {lines.map(({ percentage, subtype }, i) => (
                 // eslint-disable-next-line react/no-array-index-key
-                <React.Fragment key={i}>
-                    <span className="tissue-percent">{percentage || '-'}</span>
-                    <span className="tissue-percent-subtype">{subtype}</span>
-                </React.Fragment>
+                <div className="tissue-percent-line" key={i}>
+                    {percentage || '-'} {subtype}
+                </div>
             ))}
         </div>
     ) : (
