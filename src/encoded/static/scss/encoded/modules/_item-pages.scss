@@ -3321,7 +3321,8 @@ $tissue-autolysis-score-3-bg: #6E3544;
 
 // The non-brain Pathology Reports table's own palette, sampled from its mockup.
 $pathology-reports-accent: #6657D9;
-$pathology-reports-header-bg: #EFEDFF;
+// Same as Browse by Donor's table header (_search.scss).
+$pathology-reports-header-bg: #F4F3FD;
 $pathology-reports-header-border: #9BA5B7;
 $pathology-reports-text: #343741;
 $pathology-reports-body-text: #28323C;
@@ -3483,22 +3484,30 @@ $pathology-reports-muted: #B0B0B0;
                 flex-wrap: wrap;
                 gap: 10px;
 
+                // Same look as Publication Collections' "Browse all
+                // Publications" button (_static-pages.scss's
+                // .publication-collections-search-btn).
                 .btn {
                     display: inline-flex;
                     align-items: center;
-                    gap: 8px;
-                    font-weight: 500;
-                    color: #31465d;
-                    border-color: #c9d4df;
                     background-color: #ffffff;
+                    color: #4e6781;
+                    font-weight: 600;
+                    font-size: 0.875rem;
+                    padding: 3px 22px;
+                    border-radius: 6px;
+                    border: 1px solid #b7c9dc;
+                    white-space: nowrap;
+                    transition: background-color 150ms ease;
+                    line-height: 1.65rem;
 
                     i {
-                        color: #4e6884;
+                        margin-right: 8px;
                     }
 
                     &:hover {
-                        background-color: #f3f7fa;
-                        border-color: #9fb1c3;
+                        background-color: #e9f2fb;
+                        text-decoration: none;
                     }
                 }
             }
@@ -3527,8 +3536,8 @@ $pathology-reports-muted: #B0B0B0;
                     }
 
                     .tissue-hex-value {
-                        font-weight: 500;
-                        color: #212529;
+                        font-weight: 400;
+                        color: #5d5e63;
                     }
                 }
             }
@@ -3550,7 +3559,8 @@ $pathology-reports-muted: #B0B0B0;
                 }
 
                 .notes-value {
-                    color: #5b7595;
+                    font-weight: 400;
+                    color: #5d5e63;
                 }
             }
         }
@@ -3572,7 +3582,8 @@ $pathology-reports-muted: #B0B0B0;
             .tissue-aliquot-card {
                 background-color: #ffffff;
                 border: 1px solid #e7f0f3;
-                border-radius: 8px;
+                // Square corners, same as the Donor View tables.
+                border-radius: 0;
                 overflow: hidden;
                 display: flex;
                 flex-direction: column;
@@ -3582,9 +3593,9 @@ $pathology-reports-muted: #B0B0B0;
                 // title, its table now styled to match the plain
                 // `/browse/` search-results table instead).
                 > .header {
-                    background-color: #eaf6ed;
+                    background-color: #ecfbef;
                     padding: 12px 20px;
-                    border-bottom: 1px solid #cdebd8;
+                    border-bottom: 1px solid #9ba5b7;
 
                     .header-text {
                         font-size: 1.0625rem;
@@ -3596,6 +3607,7 @@ $pathology-reports-muted: #B0B0B0;
             .tissue-summary-card {
                 flex: 2 1 420px;
                 max-width: 680px;
+                background-color: #fdfdfd;
 
                 .body {
                     flex: 1;
@@ -3613,7 +3625,7 @@ $pathology-reports-muted: #B0B0B0;
                 }
 
                 .tissue-summary-fields {
-                    border: 1px solid #e7f0f3;
+                    border: 1px solid #e5e5e5;
                     border-radius: 6px;
                     padding: 4px 16px;
                     margin-bottom: 24px;
@@ -3695,16 +3707,25 @@ $pathology-reports-muted: #B0B0B0;
                     margin-bottom: 0;
                     padding: 4px 16px;
 
+                    // The row divider sits under the value column only --
+                    // it starts at the second column, not under the title.
                     .datum {
                         display: grid;
                         grid-template-columns: minmax(110px, 40%) 1fr;
                         column-gap: 12px;
-                        padding: 10px 0;
-                        border-bottom: 1px solid #eef1f4;
                         font-size: 0.8125rem;
                         color: #212529;
 
-                        &:last-child {
+                        > .datum-title,
+                        > .datum-value {
+                            padding: 10px 0;
+                        }
+
+                        > .datum-value {
+                            border-bottom: 1px solid #e5e5e5;
+                        }
+
+                        &:last-child > .datum-value {
                             border-bottom: none;
                         }
 
@@ -3727,17 +3748,17 @@ $pathology-reports-muted: #B0B0B0;
                     .tissue-data-card {
                         flex: 1 1 260px;
                         min-width: 0;
-                        background-color: #ffffff;
+                        background-color: #fdfdfd;
                         border: 1px solid #e7f0f3;
-                        border-radius: 8px;
+                        border-radius: 0;
                         overflow: hidden;
                         display: flex;
                         flex-direction: column;
 
                         > .header {
-                            background-color: #eaf6ed;
+                            background-color: #ecfbef;
                             padding: 12px 20px;
-                            border-bottom: 1px solid #cdebd8;
+                            border-bottom: 1px solid #9ba5b7;
 
                             .header-text {
                                 font-size: 1.0625rem;
@@ -3761,14 +3782,14 @@ $pathology-reports-muted: #B0B0B0;
                     .tissue-data-card.sequencing {
                         --tissue-data-accent: #9cc65a;
                         --tissue-data-border: #cfe89b;
-                        --tissue-data-tint: #f7fbee;
+                        --tissue-data-tint: #faffee;
                         --tissue-data-label: #5b7a2a;
                     }
 
                     .tissue-data-card.histology {
                         --tissue-data-accent: #e6a47c;
                         --tissue-data-border: #f2c4a8;
-                        --tissue-data-tint: #fdf4ee;
+                        --tissue-data-tint: #fff5ef;
                         --tissue-data-label: #9d5f3a;
                     }
 
@@ -3809,7 +3830,7 @@ $pathology-reports-muted: #B0B0B0;
                             min-width: 0;
                             font-size: 1.125rem;
                             font-weight: 600;
-                            color: #212529;
+                            color: #343741;
                         }
 
                         &-badge {
@@ -3882,11 +3903,14 @@ $pathology-reports-muted: #B0B0B0;
                 flex: 3 1 520px;
                 max-width: 900px;
 
+                // Bottom padding set so the key's last line ends level with
+                // the Sequencing/Histology tissue panels' bottom edge (design
+                // feedback; measured in the browser).
                 .body {
                     flex: 1;
                     display: flex;
                     flex-direction: column;
-                    padding: 20px 24px 24px;
+                    padding: 20px 24px 10px;
                 }
 
                 .tissue-aliquot-header {
@@ -4015,8 +4039,26 @@ $pathology-reports-muted: #B0B0B0;
                 // barely-visible and inert, just enough to hint at what the
                 // panel will show, not a real per-donor layout to interact
                 // with.
+                // Fills the body's height: the diagram centers in the space
+                // above, the key sits at the bottom (see .body above).
                 .tissue-aliquot-diagram {
                     width: 100%;
+                    align-self: stretch;
+                    display: flex;
+                    flex-direction: column;
+
+                    > .aliquot-visualization {
+                        flex: 1;
+                        display: flex;
+                        flex-direction: column;
+
+                        > .aliquot-canvas-wrap {
+                            flex: 1;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                        }
+                    }
 
                     &.is-placeholder {
                         opacity: 0.2;
@@ -4298,6 +4340,10 @@ $pathology-reports-muted: #B0B0B0;
         // striping goes by <tbody> rather than by row. Colors are the
         // mockup's own (lavender header, purple tab accent).
         .tissue-donor-table-card.pathology-reports-card {
+            // No grey frame line across the top -- the tab is the section's
+            // top edge (design feedback).
+            border-top: none;
+
             &.tissue-heatmap-card .tissue-heatmap-tabs.dot-tab-nav .dot-tab-nav-list button.active {
                 border-top-color: $pathology-reports-accent;
                 color: $pathology-reports-text;
@@ -4362,7 +4408,9 @@ $pathology-reports-muted: #B0B0B0;
                 text-align: center;
             }
 
+            // Twice the row's earlier height (design feedback).
             > thead > tr > th {
+                height: 76px;
                 font-weight: 600;
                 background-color: $pathology-reports-header-bg;
                 color: $pathology-reports-text;
@@ -4386,6 +4434,64 @@ $pathology-reports-muted: #B0B0B0;
             > thead > tr > th:first-child,
             > tbody > tr.pathology-donor-row > td:first-child {
                 text-align: left;
+            }
+
+            // Drag handle on each header's right edge (useResizableColumns),
+            // drawn as the same short divider Browse by Donor's own header
+            // shows between columns.
+            .column-resize-handle {
+                position: absolute;
+                top: 0;
+                right: -4px;
+                bottom: 0;
+                width: 9px;
+                z-index: 1;
+                cursor: col-resize;
+
+                &::after {
+                    content: '';
+                    position: absolute;
+                    top: 30%;
+                    bottom: 30%;
+                    left: 4px;
+                    border-left: 1px solid $search-header-icon-color;
+                }
+
+                &:hover::after {
+                    border-left-color: $pathology-reports-header-border;
+                }
+            }
+
+            // Target / non-target lines (TissuePercentLines): percentage, a
+            // divider, then the subtype; percentages share one column.
+            .tissue-percent-lines {
+                display: inline-grid;
+                grid-template-columns: auto auto;
+                row-gap: 2px;
+                text-align: left;
+
+                .tissue-percent {
+                    padding-right: 8px;
+                    border-right: 1px solid #cfd6dd;
+                    white-space: nowrap;
+                    // Room for the widest band ("50-100%", measured 4.34em in
+                    // Inter): a per-subtype aliquot sub-row is its own grid, so
+                    // without a shared minimum each row's divider sat wherever
+                    // its own band ended.
+                    box-sizing: content-box;
+                    min-width: 4.4em;
+                }
+
+                .tissue-percent-subtype {
+                    padding-left: 8px;
+                }
+            }
+
+            // Clinical Info: one icon per history the donor has.
+            .clinical-info-icons {
+                display: inline-flex;
+                gap: 10px;
+                color: #5d5e63;
             }
 
             > tbody > tr > td {
@@ -4499,8 +4605,8 @@ $pathology-reports-muted: #B0B0B0;
                 color: $pathology-reports-text;
 
                 .tissue-icon-mask {
-                    width: 24px;
-                    height: 24px;
+                    width: 30px;
+                    height: 30px;
                     background-color: $pathology-reports-header-border;
                     -webkit-mask-repeat: no-repeat;
                     mask-repeat: no-repeat;
@@ -4575,11 +4681,27 @@ $pathology-reports-muted: #B0B0B0;
                 }
             }
 
+            // Non-brain aliquot table: the fixed columns (150 + 104 + 100 +
+            // 240 + 190 + 76) plus 5 findings at >= 116px each (fits a 1600px
+            // window without a scrollbar). Narrower than
+            // that, the table scrolls sideways rather than squeezing findings.
+            .pathology-aliquot-table-scroll {
+                overflow-x: auto;
+
+                > .pathology-aliquot-table {
+                    min-width: 1440px;
+                }
+            }
+
             .pathology-aliquot-table {
                 width: 100%;
                 table-layout: fixed;
                 border: 1px solid #cedbdf;
                 font-size: 0.875rem;
+
+                .pathology-header-info-icon {
+                    color: #bbcae2;
+                }
 
                 th,
                 td {
@@ -5004,12 +5126,13 @@ $pathology-reports-muted: #B0B0B0;
             padding: 0;
         }
 
-        // Capped low (= MINI_CANVAS_HEIGHT_PX in AliquotVisualization.js) -- it
-        // only has to show where the slice sits, and the
-        // popover's left column is already the taller one.
+        // Full column width, same as the Donor/Tissue/Aliquot card (design
+        // feedback) -- no height cap, so a short (squarer) block still spans
+        // the whole column instead of shrinking to fit a fixed height.
+        // MINI_CANVAS_WIDTH_PX in AliquotVisualization.js is this width.
         .aliquot-canvas {
-            width: auto;
-            max-height: 84px;
+            width: 100%;
+            height: auto;
         }
 
         .aliquot-slice {
@@ -5083,7 +5206,7 @@ $pathology-reports-muted: #B0B0B0;
         // 14px to the first line, with the items' own 6px top margin.
         margin-top: 8px;
         color: #4e6379;
-        font-size: 0.9rem;
+        font-size: 0.8rem;
     }
 
     .aliquot-legend-item {
@@ -5285,13 +5408,6 @@ $pathology-reports-muted: #B0B0B0;
         // .aliquot-detail-layout) -- the right column keeps its width.
         --aliquot-detail-width: min(872px, calc(100vw - 32px));
 
-        // A Fixed slice's table is just Pathology Report / Outcome, so it
-        // doesn't need the width Frozen's 3-column core table does -- at the
-        // full width it left most of the right half empty.
-        &.aliquot-popover--compact {
-            --aliquot-detail-width: min(692px, calc(100vw - 32px));
-        }
-
         width: var(--aliquot-detail-width);
         max-width: var(--aliquot-detail-width);
 
@@ -5318,6 +5434,9 @@ $pathology-reports-muted: #B0B0B0;
     }
 
     .popover-header {
+        // A global heading margin otherwise leaves a white strip above the
+        // green/coral header.
+        margin-top: 0;
         font-weight: 600;
         background-color: #f4f9ff;
         // Popover width otherwise auto-sizes to whichever body row is
@@ -5716,7 +5835,10 @@ $pathology-reports-muted: #B0B0B0;
         // Set from either direction (hovering the plate dot or this row) --
         // has to stand out from the zebra striping above, so a tint plus a
         // left accent bar rather than another near-white shade.
-        tbody tr.is-hovered {
+        // Fixed table: hovering a row gets the same tint + bar (no plate
+        // dot to sync with there, so plain :hover).
+        tbody tr.is-hovered,
+        &.is-fixed tbody tr.is-clickable:hover {
             background-color: #d7e8f8;
             box-shadow: inset 3px 0 0 #2f6fb0;
         }
@@ -5727,6 +5849,34 @@ $pathology-reports-muted: #B0B0B0;
         // in a way only a small part of it actually honors.
         tbody tr.is-clickable {
             cursor: pointer;
+        }
+
+        // Last column of a clickable table: an arrow, in the hover bar's
+        // blue, shows on the hovered row that it leads to its data.
+        .aliquot-detail-arrow-cell {
+            width: 28px;
+            padding-left: 0;
+            padding-right: 0.5rem;
+            text-align: right;
+            color: #2f6fb0;
+
+            i {
+                visibility: hidden;
+            }
+        }
+
+        tbody tr.is-clickable.is-hovered .aliquot-detail-arrow-cell i,
+        tbody tr.is-clickable:hover .aliquot-detail-arrow-cell i {
+            visibility: visible;
+        }
+
+        // The opened aliquot's own row in the Fixed popover's table --
+        // stays marked, not just on hover -- the same tint + bar as a hovered
+        // row (a peach tint matched the header and read as one block; a bar
+        // alone didn't read as highlighted).
+        tbody tr.is-selected {
+            background-color: #d7e8f8;
+            box-shadow: inset 3px 0 0 #2f6fb0;
         }
 
         a {
@@ -5752,6 +5902,12 @@ $pathology-reports-muted: #B0B0B0;
     }
 
     .aliquot-detail-size-cell {
+        white-space: nowrap;
+    }
+
+    // A fixed sample code ("SMHT001-3AR-001") is one identifier -- breaking
+    // it at its hyphen in a narrow popover reads as two values.
+    .aliquot-detail-sample-cell {
         white-space: nowrap;
     }
 
@@ -6078,5 +6234,26 @@ Popover Styles for Item Pages
     .finding-type {
         font-weight: 600;
         white-space: nowrap;
+    }
+}
+
+// While a column-resize handle is dragged (useResizableColumns in
+// PathologyReportsTable.js): keep the resize cursor and don't select text.
+body.is-resizing-columns {
+    cursor: col-resize;
+    user-select: none;
+}
+
+// Clinical Info's header popover: one icon + label per history.
+.clinical-info-legend-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+
+    i {
+        width: 16px;
+        text-align: center;
+        color: #5d5e63;
     }
 }

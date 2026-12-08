@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { OverlayTrigger, Popover, PopoverBody, PopoverHeader } from 'react-bootstrap';
+import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import {
     SortableHeaderLabel,
     compareSortValues,
@@ -76,29 +77,38 @@ const getPresentTargetTissues = (report) =>
             entry?.target_tissue_present === 'Yes' && (entry.target_tissue_subtype || entry.target_tissue_percentage)
     );
 
-// e.g. "50-100% Lung", one per present target tissue subtype.
+// One { percentage, subtype } line per present target tissue subtype, e.g.
+// "50-100%" | "Lung" (see TissuePercentLines).
 const getTargetTissueLines = (report) =>
-    getPresentTargetTissues(report).map((entry) =>
-        [formatPercentageBand(entry.target_tissue_percentage), entry.target_tissue_subtype].filter(Boolean).join(' ')
-    );
+    getPresentTargetTissues(report).map((entry) => {
+        return {
+            percentage: formatPercentageBand(entry.target_tissue_percentage),
+            subtype: entry.target_tissue_subtype,
+        };
+    });
 
-const formatNonTargetLine = (subtype, band, description = null) => {
-    const label = subtype === 'Other' && description ? `Other (${description})` : subtype;
-    const percentage = formatPercentageBand(band);
-    return percentage ? `${label}: ${percentage}` : label;
-};
+const formatNonTargetSubtype = (subtype, description = null) =>
+    subtype === 'Other' && description ? `Other (${description})` : subtype;
 
-// e.g. "Fibroadipose: 50-100%", one per present non-target tissue subtype.
+// Same shape, one per present non-target tissue subtype.
 const getNonTargetTissueLines = (report) =>
     (report?.non_target_tissues || [])
         .filter((entry) => entry?.non_target_tissue_present === 'Yes' && entry.non_target_tissue_subtype)
-        .map((entry) =>
-            formatNonTargetLine(
-                entry.non_target_tissue_subtype,
-                entry.non_target_tissue_percentage,
-                entry.non_target_tissue_description
-            )
-        );
+        .map((entry) => {
+            return {
+                percentage: formatPercentageBand(entry.non_target_tissue_percentage),
+                subtype: formatNonTargetSubtype(entry.non_target_tissue_subtype, entry.non_target_tissue_description),
+            };
+        });
+
+// A Tissue's pathology_summary.target_tissues / non_target_tissues entries
+// ({ subtype, percentage }) -- the donor row's rolled-up lines.
+const getSummaryTissueLines = (entries) =>
+    (entries || [])
+        .filter((entry) => entry?.subtype)
+        .map((entry) => {
+            return { percentage: formatPercentageBand(entry.percentage), subtype: entry.subtype };
+        });
 
 // Each present finding as its finding_type plus display text -- the
 // description when given (e.g. "Edema"), else just "Present".
@@ -128,6 +138,25 @@ const getSubtypeAutolysisScores = (report) => {
     const differs = scores.some((score) => score !== null && score !== report?.tissue_autolysis_score);
     return entries.length > 1 || differs ? scores : [];
 };
+
+// Target / non-target tissue lines: the percentage first, then the subtype,
+// with a divider between them -- the same layout in the donor rows and the
+// aliquot table (design feedback). The percentages share one column width
+// so the subtypes line up.
+export const TissuePercentLines = ({ lines, emptyText = 'None' }) =>
+    lines.length > 0 ? (
+        <div className="tissue-percent-lines">
+            {lines.map(({ percentage, subtype }, i) => (
+                // eslint-disable-next-line react/no-array-index-key
+                <React.Fragment key={i}>
+                    <span className="tissue-percent">{percentage || '-'}</span>
+                    <span className="tissue-percent-subtype">{subtype}</span>
+                </React.Fragment>
+            ))}
+        </div>
+    ) : (
+        <span className="text-muted-placeholder">{emptyText}</span>
+    );
 
 // Lines stacked one per row, or a muted placeholder when there are none.
 export const StackedLines = ({ lines, emptyText = 'None' }) =>
@@ -190,11 +219,14 @@ const NonTargetHeaderInfo = ({ forDonorRow = true }) => (
     </HeaderInfo>
 );
 
-const TargetTissueHeaderInfo = () => (
+const TargetTissueHeaderInfo = ({ forDonorRow = false }) => (
     <HeaderInfo id="target-tissue-info-popover" title="Target Tissue %">
         <p className="mb-0">
             The tissue the sample was meant to contain, with the percentage range of the sample it makes up. A sample
             is unacceptable if target tissues make up less than 10% of the tissue on the slide.
+            {forDonorRow
+                ? " The donor row shows the highest range reported for each target tissue across that donor's reports."
+                : ''}
         </p>
     </HeaderInfo>
 );
@@ -216,42 +248,19 @@ export const FindingsHeaderInfo = ({ isBrain = false }) => (
             {isBrain
                 ? 'Whether the pathologist reported a neuropathologic finding (developmental, infectious, inflammatory, neoplastic, TBI, vascular, neurodegenerative, metabolic or other). Artifacts are a specimen quality issue and are not counted. '
                 : 'Whether the pathologist reported an unexpected or pathologic finding in the sample (inflammation, metaplasia, neoplasia/tumor/carcinoma, necrosis or other). '}
-            The count covers all of the donor&apos;s reports; click it to see each finding. A significant finding makes
-            a sample unacceptable.
+            The count covers all of the donor&apos;s reports; click it to open them. A significant finding makes a
+            sample unacceptable.
         </p>
     </HeaderInfo>
 );
 
-// "N Findings" chip -- opens a list of every present finding (per aliquot,
-// when `aliquotId` is given).
-export const FindingsChip = ({ donorId, findings }) => (
-    <OverlayTrigger
-        trigger="click"
-        rootClose
-        placement="bottom"
-        overlay={
-            <Popover id={`pathology-findings-${donorId}`} className="pathology-findings-popover">
-                <PopoverBody>
-                    <table>
-                        <tbody>
-                            {findings.map(({ aliquotId, type, text }, i) => (
-                                <tr key={i}>
-                                    {aliquotId ? <td className="finding-aliquot">{aliquotId}</td> : null}
-                                    <td className="finding-type">{type}</td>
-                                    <td>{text}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </PopoverBody>
-            </Popover>
-        }>
-        <button type="button" className="pathology-findings-chip">
-            <i className="icon icon-flag fas" />
-            {findings.length} {findings.length === 1 ? 'Finding' : 'Findings'}
-            <i className="icon icon-caret-down fas" />
-        </button>
-    </OverlayTrigger>
+// "N Findings" chip -- clicking it opens the donor's full pathology
+// report(s) in the table (its row expands), where each finding is listed.
+export const FindingsChip = ({ count, onClick }) => (
+    <button type="button" className="pathology-findings-chip" onClick={onClick}>
+        <i className="icon icon-flag fas" />
+        {count} {count === 1 ? 'Finding' : 'Findings'}
+    </button>
 );
 
 // Image link: the image itself when there's just one, else the matching
@@ -266,6 +275,131 @@ export const HistologyImagesLink = ({ imageIds, searchHref, showCount }) => {
         </a>
     );
 };
+
+// Clinical Info column: one icon per history the donor has ("Yes" only).
+// These live on MedicalHistory, which only ProtectedDonor links to, so they
+// are protected (dbGaP) data -- fetched, and the column shown, only for
+// users with protected access; the server filters the search by ACL either
+// way. Icons are Font Awesome stand-ins until design ones arrive.
+const CLINICAL_INFO_ITEMS = [
+    { field: 'tobacco_use', title: 'Tobacco use', icon: 'smoking' },
+    { field: 'alcohol_use', title: 'Alcohol use', icon: 'wine-glass' },
+    { field: 'cancer_history', title: 'Cancer history', icon: 'ribbon' },
+];
+
+const CLINICAL_INFO_SEARCH_HREF =
+    '/search/?type=ProtectedDonor&limit=all&field=uuid&' +
+    CLINICAL_INFO_ITEMS.map(({ field }) => `field=${encodeURIComponent(`medical_history.${field}`)}`).join('&');
+
+/**
+ * Medical history per ProtectedDonor uuid -- `{ tobacco_use, ... }` -- or
+ * null when the user has no protected access (column hidden) or while it
+ * loads.
+ */
+export function useDonorClinicalInfo(hasProtectedAccess) {
+    const [infoByProtectedDonorUuid, setInfo] = useState(null);
+    useEffect(() => {
+        if (!hasProtectedAccess) {
+            setInfo(null);
+            return;
+        }
+        const onResponse = (resp) => {
+            const byUuid = {};
+            (resp?.['@graph'] || []).forEach((item) => {
+                if (item?.uuid) byUuid[item.uuid] = item.medical_history?.[0] || {};
+            });
+            setInfo(byUuid);
+        };
+        // A search with no results comes back as an error response.
+        ajax.load(CLINICAL_INFO_SEARCH_HREF, onResponse, 'GET', onResponse);
+    }, [hasProtectedAccess]);
+    return infoByProtectedDonorUuid;
+}
+
+export const ClinicalInfoHeaderInfo = () => (
+    <HeaderInfo id="clinical-info-info-popover" title="Clinical Info">
+        <p>Shown when the donor has a history of:</p>
+        {CLINICAL_INFO_ITEMS.map(({ title, icon }) => (
+            <div className="clinical-info-legend-row" key={icon}>
+                <i className={`icon icon-${icon} fas`} />
+                {title}
+            </div>
+        ))}
+    </HeaderInfo>
+);
+
+export const ClinicalInfoIcons = ({ info }) => (
+    <span className="clinical-info-icons">
+        {CLINICAL_INFO_ITEMS.filter(({ field }) => info?.[field] === 'Yes').map(({ title, icon }) => (
+            <i key={icon} className={`icon icon-${icon} fas`} title={title} aria-label={title} />
+        ))}
+    </span>
+);
+
+/**
+ * Drag-to-resize columns for a fixed-layout table, as on the portal's
+ * search tables: `initialWidths` are percentages (one per column, summing
+ * to 100); dragging the handle on a header's right edge moves width between
+ * that column and the next one. Widths reset when the column set changes.
+ */
+export function useResizableColumns(initialWidths) {
+    // initialWidths' contents, so a new (equal) array each render doesn't
+    // reset a drag.
+    const initialKey = initialWidths.join(',');
+    const [widths, setWidths] = useState(initialWidths);
+    useEffect(() => {
+        setWidths(initialWidths);
+    }, [initialKey]);
+
+    const startResize = (index, event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const table = event.currentTarget.closest('table');
+        const tableWidth = table ? table.getBoundingClientRect().width : 0;
+        if (!tableWidth) return;
+        const startX = event.clientX;
+        const start = widths.slice();
+        const minWidth = 4;
+        const onMove = (moveEvent) => {
+            const delta = ((moveEvent.clientX - startX) / tableWidth) * 100;
+            const clamped = Math.max(minWidth - start[index], Math.min(delta, start[index + 1] - minWidth));
+            const next = start.slice();
+            next[index] += clamped;
+            next[index + 1] -= clamped;
+            setWidths(next);
+        };
+        const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            document.body.classList.remove('is-resizing-columns');
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+        document.body.classList.add('is-resizing-columns');
+    };
+
+    const colgroup = (
+        <colgroup>
+            {widths.map((width, i) => (
+                // eslint-disable-next-line react/no-array-index-key
+                <col key={i} style={{ width: `${width}%` }} />
+            ))}
+        </colgroup>
+    );
+    // Every header but the last gets one.
+    const renderResizeHandle = (index) =>
+        index < widths.length - 1 ? (
+            <span
+                className="column-resize-handle"
+                aria-hidden="true"
+                // eslint-disable-next-line react/jsx-no-bind
+                onMouseDown={(event) => startResize(index, event)}
+                // eslint-disable-next-line react/jsx-no-bind
+                onClick={(event) => event.stopPropagation()}
+            />
+        ) : null;
+    return { colgroup, renderResizeHandle };
+}
 
 // Every donor's reports, keyed by donor uuid -- null while `reports` loads.
 export const groupReportsByDonorUuid = (reports) => {
@@ -315,21 +449,56 @@ export function useSortableRows(rows, sortValueGetters) {
     return { sortedRows, renderSortableHeader };
 }
 
+// A donor row's findings state: true/false once it has reports, null
+// without any (n/a) -- what the Findings filter matches on.
+const getRowHasFindings = ({ donorReports, findings }) =>
+    donorReports && donorReports.length > 0 ? findings.length > 0 : null;
+
+// All | Yes | No button group, same look as the Donor Group one.
+const FilterButtonGroup = ({ label, ariaLabel, options, value, onChange }) => (
+    <div className="d-flex align-items-center gap-2">
+        <span className="text-muted small">{label}</span>
+        <div className="btn-group btn-group-sm" role="group" aria-label={ariaLabel}>
+            {options.map(({ value: optionValue, title }) => (
+                <button
+                    key={title}
+                    type="button"
+                    className={`btn ${value === optionValue ? 'btn-secondary' : 'btn-outline-secondary'}`}
+                    // eslint-disable-next-line react/jsx-no-bind
+                    onClick={() => onChange(optionValue)}>
+                    {title}
+                </button>
+            ))}
+        </div>
+    </div>
+);
+
+const FINDINGS_FILTER_OPTIONS = [
+    { value: null, title: 'All' },
+    { value: true, title: 'Yes' },
+    { value: false, title: 'No' },
+];
+
 /**
  * Client-side filters for a donor table -- every row is already loaded, so
- * nothing goes back to the server: a Donor ID text match, and one of the
+ * nothing goes back to the server: a Donor ID text match, one of the
  * donors' own `donor_groups` (same All | ... button group as the Cohort
- * chart's Tissue Type filter). Opening a report from outside (the aliquot
- * diagram) clears them so its donor row can't be hidden.
+ * chart's Tissue Type filter), and whether the donor's reports have any
+ * finding. Opening a report from outside (the aliquot diagram) clears them
+ * so its donor row can't be hidden. Also carries the Open/Close All
+ * Reports button (`expandedDonorUuids` + `onSetExpandedDonors(uuids)`),
+ * which acts on the rows the filters leave.
  */
-export function useDonorTableFilters(rows, highlightedReportId) {
+export function useDonorTableFilters(rows, highlightedReportId, { expandedDonorUuids, onSetExpandedDonors } = {}) {
     const [query, setQuery] = useState('');
     const [donorGroup, setDonorGroup] = useState(null);
+    const [hasFindings, setHasFindings] = useState(null);
 
     useEffect(() => {
         if (!highlightedReportId) return;
         setQuery('');
         setDonorGroup(null);
+        setHasFindings(null);
     }, [highlightedReportId]);
 
     const groups = useMemo(
@@ -342,10 +511,17 @@ export function useDonorTableFilters(rows, highlightedReportId) {
         return rows.filter(({ donor: d }) => {
             if (text && !getDisplayText(d).toLowerCase().includes(text)) return false;
             return !donorGroup || (d?.donor_groups || []).includes(donorGroup);
-        });
-    }, [rows, query, donorGroup]);
+        }).filter((row) => hasFindings === null || getRowHasFindings(row) === hasFindings);
+    }, [rows, query, donorGroup, hasFindings]);
 
-    const isFiltered = !!query.trim() || !!donorGroup;
+    const isFiltered = !!query.trim() || !!donorGroup || hasFindings !== null;
+
+    // Rows with reports to open; "Close" once every one of them is open.
+    const openableUuids = filteredRows
+        .filter(({ donorReports }) => donorReports && donorReports.length > 0)
+        .map(({ donor: d }) => d.uuid);
+    const allOpen =
+        openableUuids.length > 0 && openableUuids.every((uuid) => expandedDonorUuids?.has(uuid));
 
     const filterBar = (
         <div className="pathology-table-filters">
@@ -359,25 +535,36 @@ export function useDonorTableFilters(rows, highlightedReportId) {
                 onChange={(e) => setQuery(e.target.value)}
             />
             {groups.length > 0 ? (
-                <div className="d-flex align-items-center gap-2">
-                    <span className="text-muted small">Donor Group</span>
-                    <div className="btn-group btn-group-sm" role="group" aria-label="Filter donors by donor group">
-                        {[null, ...groups].map((group) => (
-                            <button
-                                key={group || 'all'}
-                                type="button"
-                                className={`btn ${donorGroup === group ? 'btn-secondary' : 'btn-outline-secondary'}`}
-                                // eslint-disable-next-line react/jsx-no-bind
-                                onClick={() => setDonorGroup(group)}>
-                                {group || 'All'}
-                            </button>
-                        ))}
-                    </div>
-                </div>
+                <FilterButtonGroup
+                    label="Donor Group"
+                    ariaLabel="Filter donors by donor group"
+                    options={[null, ...groups].map((group) => {
+                        return { value: group, title: group || 'All' };
+                    })}
+                    value={donorGroup}
+                    onChange={setDonorGroup}
+                />
             ) : null}
+            <FilterButtonGroup
+                label="Findings"
+                ariaLabel="Filter donors by whether their reports have findings"
+                options={FINDINGS_FILTER_OPTIONS}
+                value={hasFindings}
+                onChange={setHasFindings}
+            />
             <span className="pathology-table-filter-count text-muted small">
                 {isFiltered ? `${filteredRows.length} of ${rows.length} donors` : `${rows.length} donors`}
             </span>
+            {onSetExpandedDonors ? (
+                <button
+                    type="button"
+                    className="btn btn-sm btn-outline-secondary"
+                    disabled={openableUuids.length === 0}
+                    // eslint-disable-next-line react/jsx-no-bind
+                    onClick={() => onSetExpandedDonors(allOpen ? [] : openableUuids)}>
+                    {allOpen ? 'Close All Reports' : 'Open All Reports'}
+                </button>
+            ) : null}
         </div>
     );
 
@@ -407,144 +594,150 @@ export function useScrollToHighlightedReport(highlightedReportId, expandedDonorU
     }, [highlightedReportId, expandedDonorUuids]);
 }
 
+// Every column but the finding types has a set width, so on a wider screen
+// the extra room goes to the findings, which hold the longest text (design
+// feedback).
 const AliquotReportsTable = ({ reports, highlightedReportId, enableConditionalColor }) => (
-    <table className="pathology-aliquot-table has-report-subrows">
-        <colgroup>
-            <col style={{ width: '11%' }} />
-            <col style={{ width: '7%' }} />
-            <col style={{ width: '6%' }} />
-            <col style={{ width: '16%' }} />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '8%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '7%' }} />
-            <col style={{ width: '9%' }} />
-            <col style={{ width: '5%' }} />
-        </colgroup>
-        <thead>
-            <tr>
-                <th>Aliquot ID</th>
-                <th>
-                    Outcome
-                    <OutcomeHeaderInfo />
-                </th>
-                <th>
-                    Autolysis
-                    <AutolysisHeaderInfo forDonorRow={false} />
-                </th>
-                <th>
-                    Target Tissue %
-                    <TargetTissueHeaderInfo />
-                </th>
-                <th>
-                    Non-Target Tissue %
-                    <NonTargetHeaderInfo forDonorRow={false} />
-                </th>
+    // Scrolls sideways on a narrow screen instead of squeezing the finding
+    // columns until their words break mid-letter (min-width in _item-pages.scss).
+    <div className="pathology-aliquot-table-scroll">
+        <table className="pathology-aliquot-table has-report-subrows">
+            <colgroup>
+                <col style={{ width: '150px' }} />
+                <col style={{ width: '104px' }} />
+                <col style={{ width: '100px' }} />
+                {/* Fits "50-100% | Seminiferous Tubules", the longest target subtype (measured 238px). */}
+                <col style={{ width: '240px' }} />
+                <col style={{ width: '190px' }} />
                 {FINDING_TYPES.map((type) => (
-                    // A line-break opportunity after each "/" -- "Neoplasia/Tumor/Carcinoma"
-                    // is otherwise one unbreakable word in its narrow column.
-                    <th key={type}>
-                        {type.split('/').map((part, i, parts) => (
-                            <React.Fragment key={i}>
-                                {part}
-                                {i < parts.length - 1 ? (
-                                    <>
-                                        /<wbr />
-                                    </>
-                                ) : null}
-                            </React.Fragment>
-                        ))}
-                    </th>
+                    <col key={type} />
                 ))}
-                <th>Histology</th>
-            </tr>
-        </thead>
-        <tbody>
-            {reports.map((report, reportIndex) => {
-                const reportId = report['@id'];
-                const findings = getPresentFindings(report);
-                const imageIds = (report.histology_images || []).map(getLinkId).filter(Boolean);
-                const reportUuid = getUuidFromAtId(reportId);
-                const targetLines = getTargetTissueLines(report);
-                const subtypeScores = getSubtypeAutolysisScores(report);
-                // One sub-row per (autolysis score, target tissue) pair when the
-                // subtypes are scored separately; the other cells span them all.
-                let pairs = [{ score: report.tissue_autolysis_score, targetLines }];
-                if (subtypeScores.length > 0) {
-                    pairs = subtypeScores.map((score, i) => {
-                        return { score, targetLines: [targetLines[i]] };
-                    });
-                }
-                const rowSpan = pairs.length;
-                const rowClassName =
-                    [
-                        reportIndex % 2 === 1 ? 'is-zebra' : null,
-                        reportId === highlightedReportId ? 'is-highlighted' : null,
-                    ]
-                        .filter(Boolean)
-                        .join(' ') || undefined;
-                const renderPairCells = ({ score, targetLines: lines }) => (
-                    <>
-                        <td className={enableConditionalColor ? getAutolysisScoreCellClass(score) : ''}>
-                            {getDisplayText(score)}
-                        </td>
-                        <td className="tissue-lines-cell">
-                            <StackedLines lines={lines} />
-                        </td>
-                    </>
-                );
-                return (
-                    <React.Fragment key={reportId}>
-                        <tr id={reportUuid ? `pathology-report-${reportUuid}` : undefined} className={rowClassName}>
-                            <td rowSpan={rowSpan}>
-                                <a href={reportId} target="_blank" rel="noopener noreferrer">
-                                    <StackedLines lines={getAliquotIds(report)} emptyText={report.accession} />
-                                </a>
+                <col style={{ width: '76px' }} />
+            </colgroup>
+            <thead>
+                <tr>
+                    <th>Aliquot ID</th>
+                    <th>
+                        Outcome
+                        <OutcomeHeaderInfo />
+                    </th>
+                    <th>
+                        Autolysis
+                        <AutolysisHeaderInfo forDonorRow={false} />
+                    </th>
+                    <th>
+                        Target Tissue %
+                        <TargetTissueHeaderInfo />
+                    </th>
+                    <th>
+                        Non-Target Tissue %
+                        <NonTargetHeaderInfo forDonorRow={false} />
+                    </th>
+                    {FINDING_TYPES.map((type) => (
+                        // A line-break opportunity after each "/" -- "Neoplasia/Tumor/Carcinoma"
+                        // is otherwise one unbreakable word in its narrow column.
+                        <th key={type}>
+                            {type.split('/').map((part, i, parts) => (
+                                <React.Fragment key={i}>
+                                    {part}
+                                    {i < parts.length - 1 ? (
+                                        <>
+                                            /<wbr />
+                                        </>
+                                    ) : null}
+                                </React.Fragment>
+                            ))}
+                        </th>
+                    ))}
+                    <th>Histology</th>
+                </tr>
+            </thead>
+            <tbody>
+                {reports.map((report, reportIndex) => {
+                    const reportId = report['@id'];
+                    const findings = getPresentFindings(report);
+                    const imageIds = (report.histology_images || []).map(getLinkId).filter(Boolean);
+                    const reportUuid = getUuidFromAtId(reportId);
+                    const targetLines = getTargetTissueLines(report);
+                    const subtypeScores = getSubtypeAutolysisScores(report);
+                    // One sub-row per (autolysis score, target tissue) pair when the
+                    // subtypes are scored separately; the other cells span them all.
+                    let pairs = [{ score: report.tissue_autolysis_score, targetLines }];
+                    if (subtypeScores.length > 0) {
+                        pairs = subtypeScores.map((score, i) => {
+                            return { score, targetLines: [targetLines[i]] };
+                        });
+                    }
+                    const rowSpan = pairs.length;
+                    const rowClassName =
+                        [
+                            reportIndex % 2 === 1 ? 'is-zebra' : null,
+                            reportId === highlightedReportId ? 'is-highlighted' : null,
+                        ]
+                            .filter(Boolean)
+                            .join(' ') || undefined;
+                    const renderPairCells = ({ score, targetLines: lines }) => (
+                        <>
+                            <td className={enableConditionalColor ? getAutolysisScoreCellClass(score) : ''}>
+                                {getDisplayText(score)}
                             </td>
-                            <td rowSpan={rowSpan}>
-                                <PathologyOutcomeBadge
-                                    outcome={report.outcome}
-                                    unacceptableDescription={report.unacceptable_description}
-                                />
+                            <td className="tissue-lines-cell">
+                                <TissuePercentLines lines={lines} />
                             </td>
-                            {renderPairCells(pairs[0])}
-                            <td rowSpan={rowSpan} className="tissue-lines-cell">
-                                <StackedLines lines={getNonTargetTissueLines(report)} />
-                            </td>
-                            {FINDING_TYPES.map((type) => {
-                                const lines = findings.filter((f) => f.type === type).map((f) => f.text);
-                                return (
-                                    <td
-                                        key={type}
-                                        rowSpan={rowSpan}
-                                        className={lines.length > 0 ? 'is-finding-present is-finding-text' : undefined}>
-                                        <StackedLines lines={lines} />
-                                    </td>
-                                );
-                            })}
-                            <td rowSpan={rowSpan}>
-                                {imageIds.length > 0 ? (
-                                    <HistologyImagesLink
-                                        imageIds={imageIds}
-                                        searchHref={`/search/?type=HistologyImage&pathology_reports.uuid=${reportUuid}`}
-                                        showCount={imageIds.length > 1}
+                        </>
+                    );
+                    return (
+                        <React.Fragment key={reportId}>
+                            <tr id={reportUuid ? `pathology-report-${reportUuid}` : undefined} className={rowClassName}>
+                                <td rowSpan={rowSpan}>
+                                    <a href={reportId} target="_blank" rel="noopener noreferrer">
+                                        <StackedLines lines={getAliquotIds(report)} emptyText={report.accession} />
+                                    </a>
+                                </td>
+                                <td rowSpan={rowSpan}>
+                                    <PathologyOutcomeBadge
+                                        outcome={report.outcome}
+                                        unacceptableDescription={report.unacceptable_description}
                                     />
-                                ) : (
-                                    <span className="text-muted-placeholder">-</span>
-                                )}
-                            </td>
-                        </tr>
-                        {pairs.slice(1).map((pair, i) => (
-                            <tr key={i} className={reportIndex % 2 === 1 ? 'is-subrow is-zebra' : 'is-subrow'}>
-                                {renderPairCells(pair)}
+                                </td>
+                                {renderPairCells(pairs[0])}
+                                <td rowSpan={rowSpan} className="tissue-lines-cell">
+                                    <TissuePercentLines lines={getNonTargetTissueLines(report)} />
+                                </td>
+                                {FINDING_TYPES.map((type) => {
+                                    const lines = findings.filter((f) => f.type === type).map((f) => f.text);
+                                    return (
+                                        <td
+                                            key={type}
+                                            rowSpan={rowSpan}
+                                            className={lines.length > 0 ? 'is-finding-present is-finding-text' : undefined}>
+                                            <StackedLines lines={lines} />
+                                        </td>
+                                    );
+                                })}
+                                <td rowSpan={rowSpan}>
+                                    {imageIds.length > 0 ? (
+                                        <HistologyImagesLink
+                                            imageIds={imageIds}
+                                            searchHref={`/search/?type=HistologyImage&pathology_reports.uuid=${reportUuid}`}
+                                            showCount={imageIds.length > 1}
+                                        />
+                                    ) : (
+                                        <span className="text-muted-placeholder">-</span>
+                                    )}
+                                </td>
                             </tr>
-                        ))}
-                    </React.Fragment>
-                );
-            })}
-        </tbody>
-    </table>
+                            {pairs.slice(1).map((pair, i) => (
+                                <tr key={i} className={reportIndex % 2 === 1 ? 'is-subrow is-zebra' : 'is-subrow'}>
+                                    {renderPairCells(pair)}
+                                </tr>
+                            ))}
+                        </React.Fragment>
+                    );
+                })}
+            </tbody>
+        </table>
+    </div>
 );
 
 /**
@@ -565,8 +758,12 @@ export default function PathologyReportsTable({
     enableConditionalColor = true,
     expandedDonorUuids,
     onToggleDonor,
+    // (donorUuids) -> sets exactly these rows open -- Open/Close All Reports.
+    onSetExpandedDonors = null,
     highlightedReportId = null,
 }) {
+    const clinicalInfo = useDonorClinicalInfo(!!userDownloadAccess?.protected);
+    const showClinicalInfo = !!clinicalInfo;
     const reportsByDonorUuid = useMemo(() => {
         const byDonor = groupReportsByDonorUuid(reports);
         Object.values(byDonor).forEach((list) =>
@@ -595,12 +792,16 @@ export default function PathologyReportsTable({
                     )
                 );
                 const nonTargetTissues = t?.pathology_summary?.non_target_tissues || [];
-                return { donor: d, tissue: t, donorReports, findings, imageIds, nonTargetTissues };
+                const targetTissues = t?.pathology_summary?.target_tissues || [];
+                return { donor: d, tissue: t, donorReports, findings, imageIds, nonTargetTissues, targetTissues };
             }),
         [donors, reports, reportsByDonorUuid]
     );
 
-    const { filteredRows, filterBar } = useDonorTableFilters(rows, highlightedReportId);
+    const { filteredRows, filterBar } = useDonorTableFilters(rows, highlightedReportId, {
+        expandedDonorUuids,
+        onSetExpandedDonors,
+    });
 
     // Histology Images isn't sortable -- it's a link/count.
     const { sortedRows, renderSortableHeader } = useSortableRows(filteredRows, {
@@ -608,6 +809,10 @@ export default function PathologyReportsTable({
         age: ({ donor: d }) => (typeof d?.age === 'number' ? d.age : null),
         sex: ({ donor: d }) => d?.sex ?? null,
         autolysisScore: ({ tissue: t }) => t?.pathology_summary?.autolysis_score ?? null,
+        target: ({ targetTissues }) =>
+            targetTissues.length > 0
+                ? Math.max(...targetTissues.map((entry) => NON_TARGET_PERCENTAGE_ORDER.indexOf(entry.percentage)))
+                : null,
         nonTarget: ({ nonTargetTissues }) =>
             nonTargetTissues.length > 0
                 ? Math.max(...nonTargetTissues.map((entry) => NON_TARGET_PERCENTAGE_ORDER.indexOf(entry.percentage)))
@@ -617,42 +822,61 @@ export default function PathologyReportsTable({
 
     useScrollToHighlightedReport(highlightedReportId, expandedDonorUuids);
 
+    // Donor ID, Age, Sex, [Clinical Info], Autolysis, Target %, Non-Target %,
+    // Findings, Histology Images.
+    const { colgroup, renderResizeHandle } = useResizableColumns(
+        showClinicalInfo ? [12, 5, 6, 9, 9, 14, 16, 19, 10] : [13, 6, 7, 9, 17, 19, 18, 11]
+    );
+    const columnCount = showClinicalInfo ? 9 : 8;
+
     if (donors.length === 0) {
         return <div className="pathology-reports-empty">No donor data available for this tissue type.</div>;
     }
 
+    const headers = [
+        renderSortableHeader('donorId', 'Donor ID'),
+        renderSortableHeader('age', 'Age'),
+        renderSortableHeader('sex', 'Sex'),
+        showClinicalInfo ? (
+            <>
+                Clinical Info
+                <ClinicalInfoHeaderInfo />
+            </>
+        ) : null,
+        <>
+            {renderSortableHeader('autolysisScore', 'Autolysis')}
+            <AutolysisHeaderInfo />
+        </>,
+        <>
+            {renderSortableHeader('target', 'Target Tissue %')}
+            <TargetTissueHeaderInfo forDonorRow />
+        </>,
+        <>
+            {renderSortableHeader('nonTarget', 'Non-Target Tissue %')}
+            <NonTargetHeaderInfo />
+        </>,
+        <>
+            {renderSortableHeader('findings', 'Unexpected/Pathologic Finding')}
+            <FindingsHeaderInfo />
+        </>,
+        'Histology Images',
+    ].filter((header) => header !== null);
+
     const table = (
         <table className="tissue-donor-table pathology-reports-table table">
-            <colgroup>
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '7%' }} />
-                <col style={{ width: '8%' }} />
-                <col style={{ width: '10%' }} />
-                <col style={{ width: '22%' }} />
-                <col style={{ width: '27%' }} />
-                <col style={{ width: '12%' }} />
-            </colgroup>
+            {colgroup}
             <thead>
                 <tr>
-                    <th>{renderSortableHeader('donorId', 'Donor ID')}</th>
-                    <th>{renderSortableHeader('age', 'Age')}</th>
-                    <th>{renderSortableHeader('sex', 'Sex')}</th>
-                    <th>
-                        {renderSortableHeader('autolysisScore', 'Autolysis')}
-                        <AutolysisHeaderInfo />
-                    </th>
-                    <th>
-                        {renderSortableHeader('nonTarget', 'Non-Target Tissue %')}
-                        <NonTargetHeaderInfo />
-                    </th>
-                    <th>
-                        {renderSortableHeader('findings', 'Unexpected/Pathologic Finding')}
-                        <FindingsHeaderInfo />
-                    </th>
-                    <th>Histology Images</th>
+                    {headers.map((header, i) => (
+                        // eslint-disable-next-line react/no-array-index-key
+                        <th key={i}>
+                            {header}
+                            {renderResizeHandle(i)}
+                        </th>
+                    ))}
                 </tr>
             </thead>
-            {sortedRows.map(({ donor: d, tissue: t, donorReports, findings, imageIds, nonTargetTissues }) => {
+            {sortedRows.map(({ donor: d, tissue: t, donorReports, findings, imageIds, nonTargetTissues, targetTissues }) => {
                 const donorHref = getDonorHref(d, userDownloadAccess);
                 const pathologySummary = t?.pathology_summary || null;
                 const isExpanded = expandedDonorUuids.has(d.uuid);
@@ -677,6 +901,11 @@ export default function PathologyReportsTable({
                             </td>
                             <td>{getDisplayText(formatDonorAge(d.age))}</td>
                             <td>{getDisplayText(d.sex)}</td>
+                            {showClinicalInfo ? (
+                                <td>
+                                    <ClinicalInfoIcons info={clinicalInfo[d.protected_donor?.uuid]} />
+                                </td>
+                            ) : null}
                             <td
                                 className={
                                     enableConditionalColor
@@ -685,13 +914,16 @@ export default function PathologyReportsTable({
                                 }>
                                 {getDisplayText(pathologySummary?.autolysis_score)}
                             </td>
-                            <td>
+                            <td className="tissue-lines-cell">
                                 {pathologySummary ? (
-                                    <StackedLines
-                                        lines={nonTargetTissues.map((entry) =>
-                                            formatNonTargetLine(entry.subtype, entry.percentage)
-                                        )}
-                                    />
+                                    <TissuePercentLines lines={getSummaryTissueLines(targetTissues)} />
+                                ) : (
+                                    <span className="text-muted-placeholder">n/a</span>
+                                )}
+                            </td>
+                            <td className="tissue-lines-cell">
+                                {pathologySummary ? (
+                                    <TissuePercentLines lines={getSummaryTissueLines(nonTargetTissues)} />
                                 ) : (
                                     <span className="text-muted-placeholder">n/a</span>
                                 )}
@@ -704,7 +936,13 @@ export default function PathologyReportsTable({
                                 ) : findings.length > 0 ? (
                                     <span className="pathology-findings-cell">
                                         Yes :
-                                        <FindingsChip donorId={d.uuid} findings={findings} />
+                                        <FindingsChip
+                                            count={findings.length}
+                                            // eslint-disable-next-line react/jsx-no-bind
+                                            onClick={() => {
+                                                if (!isExpanded) onToggleDonor(d.uuid);
+                                            }}
+                                        />
                                     </span>
                                 ) : (
                                     <span className="text-muted-placeholder">No</span>
@@ -724,7 +962,7 @@ export default function PathologyReportsTable({
                         </tr>
                         {isExpanded ? (
                             <tr className="pathology-aliquot-row">
-                                <td colSpan={7}>
+                                <td colSpan={columnCount}>
                                     <div className="pathology-aliquot-heading">
                                         {tissueIconSrc ? (
                                             <i
@@ -756,7 +994,7 @@ export default function PathologyReportsTable({
                     </tbody>
                 );
             })}
-            {sortedRows.length === 0 ? <NoMatchingDonorsRow colSpan={7} /> : null}
+            {sortedRows.length === 0 ? <NoMatchingDonorsRow colSpan={columnCount} /> : null}
         </table>
     );
 

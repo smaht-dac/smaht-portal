@@ -41,12 +41,13 @@ export default function AliquotCoreTable({
                         {showSize ? <th>Size</th> : null}
                         <th>Data</th>
                         <th>Data Gen.</th>
+                        <th className="aliquot-detail-arrow-cell" aria-hidden="true" />
                     </tr>
                 </thead>
                 <tbody>
                     {emptyMessage ? (
                         <tr>
-                            <td className="aliquot-detail-table-empty" colSpan={showSize ? 4 : 3}>
+                            <td className="aliquot-detail-table-empty" colSpan={showSize ? 5 : 4}>
                                 {emptyMessage}
                             </td>
                         </tr>
@@ -121,6 +122,10 @@ export default function AliquotCoreTable({
                                     ) : (
                                         row.centerLabel
                                     )}
+                                </td>
+                                {/* Shown on hover: the row leads to its data. */}
+                                <td className="aliquot-detail-arrow-cell" aria-hidden="true">
+                                    {row.coreHref ? <i className="icon icon-arrow-right fas" /> : null}
                                 </td>
                             </tr>
                         );

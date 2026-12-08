@@ -5,13 +5,8 @@ import { OverlayTrigger, Popover, PopoverBody } from 'react-bootstrap';
 import {
     ajax,
     memoizedUrlParse,
-    JWT,
 } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { BROWSE_STATUS_FILTERS } from './BrowseView';
-import {
-    HeatmapColorPicker,
-    buildSequentialPaletteFromHex,
-} from './browse-view/BrowseTissueHeatmapTable';
 import AliquotVisualization from '../item-pages/components/tissue-overview/AliquotVisualization';
 import NonSolidAliquotVisualization from '../item-pages/components/tissue-overview/NonSolidAliquotVisualization';
 import PathologyReportsTable, {
@@ -234,31 +229,6 @@ export default function TissueTypeView({
     const allTissuesForType = context?.['@graph'] || [];
     const donors = useMemo(() => dedupeTissuesByDonor(allTissuesForType), [allTissuesForType]);
 
-    // Experimental Colors picker for the Donor Details table's Autolysis
-    // Score column -- same admin-only, in-memory-only pattern as
-    // BrowseTissueHeatmapTable.js's HeatmapColorPicker (imported directly
-    // rather than reimplemented), just wired to this table's own,
-    // independent `--tissue-donor-score-N-*` custom properties (see
-    // _item-pages.scss) instead of the heatmap's `--heatmap-score-N-*`.
-    const isAdminUser = useMemo(
-        () => (JWT.getUserGroups() || []).includes('admin'),
-        [session]
-    );
-    const [paletteBaseHex, setPaletteBaseHex] = useState(null);
-    const donorTablePalette = useMemo(
-        () => (paletteBaseHex ? buildSequentialPaletteFromHex(paletteBaseHex) : null),
-        [paletteBaseHex]
-    );
-    const handlePickPaletteColor = (hex) => setPaletteBaseHex(hex);
-    const handleResetPaletteColor = () => setPaletteBaseHex(null);
-    const donorTablePaletteStyle = donorTablePalette
-        ? donorTablePalette.reduce((style, { bg, text }, i) => {
-            style[`--tissue-donor-score-${i}-bg`] = bg;
-            style[`--tissue-donor-score-${i}-text`] = text;
-            return style;
-        }, {})
-        : undefined;
-
     // Representative Tissue for header/summary fields (uberon_id, category,
     // study, display_title) -- prefer an entry with a populated
     // pathology_summary, same preference dedupeTissuesByDonor uses.
@@ -270,6 +240,13 @@ export default function TissueTypeView({
     const { display_title, uberon_id, tissue_type, category } = representativeTissue || {};
 
     const uberonHref = uberon_id && uberon_id['@id'] ? uberon_id['@id'] : null;
+    // Ontology ID links out to the term's own OBO PURL (e.g. UBERON:0002048
+    // -> .../obo/UBERON_0002048, which resolves to the UBERON term page;
+    // a CL term the same way); Target Tissue below still links to the
+    // portal's OntologyTerm page.
+    const uberonExternalHref = /^[A-Z]+:\d+$/.test(uberon_id?.identifier || '')
+        ? `http://purl.obolibrary.org/obo/${uberon_id.identifier.replace(':', '_')}`
+        : null;
     // `tissue_type` (not uberon_id.display_title) so the displayed name
     // always uses the "<code> - <description>" convention (e.g. "3AN -
     // Brain, Hippocampus, L") -- uberon_id's own display_title formatting
@@ -1099,6 +1076,8 @@ export default function TissueTypeView({
             return next;
         });
     };
+    // Open/Close All Reports: exactly these donor rows open.
+    const handleSetExpandedDonors = (donorUuids) => setExpandedDonorUuids(new Set(donorUuids));
     // Returns false (so the link opens the report page as before) when the
     // report isn't in this page's table, e.g. a brain tissue or still loading.
     const handlePathologyReportClick = (reportId) => {
@@ -1184,13 +1163,13 @@ export default function TissueTypeView({
                             </h1>
                             <div className="tissue-summary-header-actions">
                                 {filesBrowseHref ? (
-                                    <a className="btn btn-sm btn-outline-secondary" href={filesBrowseHref}>
+                                    <a className="btn" href={filesBrowseHref}>
                                         <i className="icon icon-file fas" />
                                         Browse Sequencing Files
                                     </a>
                                 ) : null}
                                 {histologyImagesBrowseHref ? (
-                                    <a className="btn btn-sm btn-outline-secondary" href={histologyImagesBrowseHref}>
+                                    <a className="btn" href={histologyImagesBrowseHref}>
                                         <i className="icon icon-image fas" />
                                         Browse Histology Images
                                     </a>
@@ -1209,7 +1188,7 @@ export default function TissueTypeView({
                             {tissueColorHex ? (
                                 <div className="tissue-summary-header-notes tissue-hex-code">
                                     <span className="notes-label">
-                                        SMaHT Hex Code{' '}
+                                        SMaHT Tissue Color Hex{' '}
                                         <a
                                             href="/static/data/color-schemes/smaht_tissue_colors.json"
                                             target="_blank"
@@ -1269,8 +1248,13 @@ export default function TissueTypeView({
                                         <div className="tissue-summary-fields tissue-summary-list">
                                             <SummaryDatum title="Ontology ID">
                                                 {uberon_id?.identifier ? (
-                                                    uberonHref ? (
-                                                        <a href={uberonHref}>{uberon_id.identifier}</a>
+                                                    uberonExternalHref ? (
+                                                        <a
+                                                            href={uberonExternalHref}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer">
+                                                            {uberon_id.identifier}
+                                                        </a>
                                                     ) : (
                                                         uberon_id.identifier
                                                     )
@@ -1485,20 +1469,7 @@ export default function TissueTypeView({
                     </div>
                 </div>
 
-                <div
-                    className="tissue-donor-table-card tissue-heatmap-card pathology-reports-card"
-                    style={donorTablePaletteStyle}>
-                    {isAdminUser ? (
-                        <div className="tissue-heatmap-toolbar">
-                            <HeatmapColorPicker
-                                baseHex={paletteBaseHex}
-                                // eslint-disable-next-line react/jsx-no-bind
-                                onPick={handlePickPaletteColor}
-                                // eslint-disable-next-line react/jsx-no-bind
-                                onReset={handleResetPaletteColor}
-                            />
-                        </div>
-                    ) : null}
+                <div className="tissue-donor-table-card tissue-heatmap-card pathology-reports-card">
                     {/*
                         A plain static stand-in for DotRouter/DotRouterTab's
                         own rendered markup (nav.dot-tab-nav > .dot-tab-nav-list
@@ -1540,6 +1511,8 @@ export default function TissueTypeView({
                                         expandedDonorUuids={expandedDonorUuids}
                                         // eslint-disable-next-line react/jsx-no-bind
                                         onToggleDonor={handleToggleDonor}
+                                        // eslint-disable-next-line react/jsx-no-bind
+                                        onSetExpandedDonors={handleSetExpandedDonors}
                                         highlightedReportId={highlightedReportId}
                                     />
                                 ) : (
@@ -1554,6 +1527,8 @@ export default function TissueTypeView({
                                         expandedDonorUuids={expandedDonorUuids}
                                         // eslint-disable-next-line react/jsx-no-bind
                                         onToggleDonor={handleToggleDonor}
+                                        // eslint-disable-next-line react/jsx-no-bind
+                                        onSetExpandedDonors={handleSetExpandedDonors}
                                         highlightedReportId={highlightedReportId}
                                     />
                                 )}

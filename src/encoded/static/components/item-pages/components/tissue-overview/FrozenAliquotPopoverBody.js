@@ -222,6 +222,95 @@ function CorePlateGrid({
     );
 }
 
+// The "Fixed Tissue - Tissue Data" table: one row per linked Fixed sample
+// (or per report, for a sample with several), each row opening its report.
+// Shared by this popover and the Fixed one (FixedAliquotPopoverBody.js),
+// which lists the same Fixed samples and keeps its own open one marked via
+// `selectedExternalId`.
+export function FixedSamplesTable({
+    entries,
+    onPathologyReportClick = null,
+    histologyImageIdsByReportId = null,
+    selectedExternalId = null,
+}) {
+    const pathologyItems = getSortedPathologyReportItems(entries);
+    const showHistology = !!histologyImageIdsByReportId;
+    const columnCount = showHistology ? 5 : 4;
+    return (
+        <div className="aliquot-detail-table-scroll">
+            <table className="aliquot-detail-table is-fixed">
+                <thead>
+                    <tr>
+                        <th>Fixed Sample</th>
+                        <th>Outcome</th>
+                        <th>Path Report</th>
+                        {showHistology ? <th className="aliquot-detail-histology-cell">Histology</th> : null}
+                        <th className="aliquot-detail-arrow-cell" aria-hidden="true" />
+                    </tr>
+                </thead>
+                <tbody>
+                    {pathologyItems.length === 0 ? (
+                        <tr>
+                            <td className="aliquot-detail-table-empty" colSpan={columnCount}>
+                                No linked Fixed sample yet.
+                            </td>
+                        </tr>
+                    ) : (
+                        pathologyItems.map((item) => (
+                            <tr
+                                key={item.key}
+                                className={
+                                    [
+                                        item.href ? 'is-clickable' : null,
+                                        selectedExternalId && item.externalId === selectedExternalId
+                                            ? 'is-selected'
+                                            : null,
+                                    ].filter(Boolean).join(' ') || undefined
+                                }
+                                // eslint-disable-next-line react/jsx-no-bind
+                                onClick={item.href ? (event) => {
+                                    openPathologyReport(event, item.href, onPathologyReportClick);
+                                } : undefined}>
+                                <td className="aliquot-detail-sample-cell">{item.externalId}</td>
+                                <td>
+                                    <PathologyOutcomeBadge
+                                        outcome={item.outcome}
+                                        unacceptableDescription={item.unacceptableDescription}
+                                    />
+                                </td>
+                                <td>
+                                    {item.href ? (
+                                        <a
+                                            href={item.href}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            title={item.title || undefined}>
+                                            {item.accession || 'View report'}
+                                        </a>
+                                    ) : (
+                                        <span className="aliquot-detail-na">No report yet</span>
+                                    )}
+                                </td>
+                                {showHistology ? (
+                                    <td className="aliquot-detail-histology-cell">
+                                        <ReportHistologyLink
+                                            reportId={item.href}
+                                            imageIds={histologyImageIdsByReportId[item.href] || []}
+                                        />
+                                    </td>
+                                ) : null}
+                                <td className="aliquot-detail-arrow-cell" aria-hidden="true">
+                                    {item.href ? <i className="icon icon-arrow-right fas" /> : null}
+                                </td>
+                            </tr>
+                        ))
+                    )}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
 // Body of the (wide) popover a Frozen slice opens: the core plate + a small
 // donor/tissue/aliquot card on the left, and on the right a per-core
 // sequencing table and the linked Fixed samples' histology/pathology.
@@ -277,8 +366,6 @@ export default function FrozenAliquotPopoverBody({
             centerTitle: "View this GCC's files for this donor & tissue",
         };
     });
-    const pathologyItems = getSortedPathologyReportItems(slice?.associatedPathologyReports);
-    const showHistology = !!histologyImageIdsByReportId;
 
     return (
         <div className="aliquot-detail-layout">
@@ -318,66 +405,11 @@ export default function FrozenAliquotPopoverBody({
                 </section>
                 <section className="aliquot-detail-section">
                     <h4 className="aliquot-detail-section-title">Fixed Tissue - Tissue Data</h4>
-                    <div className="aliquot-detail-table-scroll">
-                        <table className="aliquot-detail-table is-fixed">
-                            <thead>
-                                <tr>
-                                    <th>Fixed Sample</th>
-                                    <th>Outcome</th>
-                                    <th>Path Report</th>
-                                    {showHistology ? <th className="aliquot-detail-histology-cell">Histology</th> : null}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {pathologyItems.length === 0 ? (
-                                    <tr>
-                                        <td className="aliquot-detail-table-empty" colSpan={showHistology ? 4 : 3}>
-                                            No linked Fixed sample yet.
-                                        </td>
-                                    </tr>
-                                ) : (
-                                    pathologyItems.map((item) => (
-                                        <tr
-                                            key={item.key}
-                                            className={item.href ? 'is-clickable' : undefined}
-                                            // eslint-disable-next-line react/jsx-no-bind
-                                            onClick={item.href ? (event) => {
-                                                openPathologyReport(event, item.href, onPathologyReportClick);
-                                            } : undefined}>
-                                            <td>{item.externalId}</td>
-                                            <td>
-                                                <PathologyOutcomeBadge
-                                                    outcome={item.outcome}
-                                                    unacceptableDescription={item.unacceptableDescription}
-                                                />
-                                            </td>
-                                            <td>
-                                                {item.href ? (
-                                                    <a
-                                                        href={item.href}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        title={item.title || undefined}>
-                                                        {item.accession || 'View report'}
-                                                    </a>
-                                                ) : (
-                                                    <span className="aliquot-detail-na">No report yet</span>
-                                                )}
-                                            </td>
-                                            {showHistology ? (
-                                                <td className="aliquot-detail-histology-cell">
-                                                    <ReportHistologyLink
-                                                        reportId={item.href}
-                                                        imageIds={histologyImageIdsByReportId[item.href] || []}
-                                                    />
-                                                </td>
-                                            ) : null}
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
-                    </div>
+                    <FixedSamplesTable
+                        entries={slice?.associatedPathologyReports}
+                        onPathologyReportClick={onPathologyReportClick}
+                        histologyImageIdsByReportId={histologyImageIdsByReportId}
+                    />
                 </section>
             </div>
         </div>

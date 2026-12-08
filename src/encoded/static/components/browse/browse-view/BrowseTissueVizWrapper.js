@@ -896,10 +896,10 @@ export const BrowseTissueVizWrapper = (props) => {
                             title: (
                                 <React.Fragment>
                                     <i className="icon fas icon-fas icon-users me-1" />{' '}
-                                    Cohort View
+                                    Sample Count
                                 </React.Fragment>
                             ),
-                            dataTip: 'Toggle cohort view',
+                            dataTip: 'Toggle sample count view',
                             btnCls: 'w-100 btn-sm',
                             onClick: () => setToggleViewIndex(1),
                         },

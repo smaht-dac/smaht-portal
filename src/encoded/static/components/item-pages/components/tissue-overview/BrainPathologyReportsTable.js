@@ -22,6 +22,10 @@ import {
     useDonorTableFilters,
     NoMatchingDonorsRow,
     useScrollToHighlightedReport,
+    useResizableColumns,
+    useDonorClinicalInfo,
+    ClinicalInfoHeaderInfo,
+    ClinicalInfoIcons,
 } from './PathologyReportsTable';
 
 // BrainPathologyReport's own present/description field pair per finding
@@ -285,8 +289,12 @@ export default function BrainPathologyReportsTable({
     enableConditionalColor = true,
     expandedDonorUuids,
     onToggleDonor,
+    // See PathologyReportsTable.
+    onSetExpandedDonors = null,
     highlightedReportId = null,
 }) {
+    const clinicalInfo = useDonorClinicalInfo(!!userDownloadAccess?.protected);
+    const showClinicalInfo = !!clinicalInfo;
     const [tissueCode] = String(tissueTypeValue || '').split(' - ');
     const reportsByDonorUuid = useMemo(() => groupReportsByDonorUuid(reports), [reports]);
 
@@ -314,7 +322,10 @@ export default function BrainPathologyReportsTable({
         [donors, reports, reportsByDonorUuid, tissueCode]
     );
 
-    const { filteredRows, filterBar } = useDonorTableFilters(rows, highlightedReportId);
+    const { filteredRows, filterBar } = useDonorTableFilters(rows, highlightedReportId, {
+        expandedDonorUuids,
+        onSetExpandedDonors,
+    });
 
     // Histology Images isn't sortable -- it's a link/count.
     const { sortedRows, renderSortableHeader } = useSortableRows(filteredRows, {
@@ -328,36 +339,51 @@ export default function BrainPathologyReportsTable({
 
     useScrollToHighlightedReport(highlightedReportId, expandedDonorUuids);
 
+    // Donor ID, Age, Sex, [Clinical Info], Autolysis, Findings, Staining,
+    // Histology Images.
+    const { colgroup, renderResizeHandle } = useResizableColumns(
+        showClinicalInfo ? [14, 6, 7, 10, 11, 20, 18, 14] : [15, 7, 8, 12, 22, 22, 14]
+    );
+    const columnCount = showClinicalInfo ? 8 : 7;
+
     if (donors.length === 0) {
         return <div className="pathology-reports-empty">No donor data available for this tissue type.</div>;
     }
 
+    const headers = [
+        renderSortableHeader('donorId', 'Donor ID'),
+        renderSortableHeader('age', 'Age'),
+        renderSortableHeader('sex', 'Sex'),
+        showClinicalInfo ? (
+            <>
+                Clinical Info
+                <ClinicalInfoHeaderInfo />
+            </>
+        ) : null,
+        <>
+            {renderSortableHeader('autolysisScore', 'Autolysis')}
+            <AutolysisHeaderInfo />
+        </>,
+        <>
+            {renderSortableHeader('findings', 'Unexpected/Pathologic Finding')}
+            <FindingsHeaderInfo isBrain />
+        </>,
+        renderSortableHeader('staining', 'Neuropathology Staining'),
+        'Histology Images',
+    ].filter((header) => header !== null);
+
     const table = (
         <table className="tissue-donor-table pathology-reports-table table">
-            <colgroup>
-                <col style={{ width: '15%' }} />
-                <col style={{ width: '7%' }} />
-                <col style={{ width: '8%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '22%' }} />
-                <col style={{ width: '22%' }} />
-                <col style={{ width: '14%' }} />
-            </colgroup>
+            {colgroup}
             <thead>
                 <tr>
-                    <th>{renderSortableHeader('donorId', 'Donor ID')}</th>
-                    <th>{renderSortableHeader('age', 'Age')}</th>
-                    <th>{renderSortableHeader('sex', 'Sex')}</th>
-                    <th>
-                        {renderSortableHeader('autolysisScore', 'Autolysis')}
-                        <AutolysisHeaderInfo />
-                    </th>
-                    <th>
-                        {renderSortableHeader('findings', 'Unexpected/Pathologic Finding')}
-                        <FindingsHeaderInfo isBrain />
-                    </th>
-                    <th>{renderSortableHeader('staining', 'Neuropathology Staining')}</th>
-                    <th>Histology Images</th>
+                    {headers.map((header, i) => (
+                        // eslint-disable-next-line react/no-array-index-key
+                        <th key={i}>
+                            {header}
+                            {renderResizeHandle(i)}
+                        </th>
+                    ))}
                 </tr>
             </thead>
             {sortedRows.map(({ donor: d, donorReports, autolysisScore, findings, staining, imageIds }) => {
@@ -382,6 +408,11 @@ export default function BrainPathologyReportsTable({
                             </td>
                             <td>{getDisplayText(formatDonorAge(d.age))}</td>
                             <td>{getDisplayText(d.sex)}</td>
+                            {showClinicalInfo ? (
+                                <td>
+                                    <ClinicalInfoIcons info={clinicalInfo[d.protected_donor?.uuid]} />
+                                </td>
+                            ) : null}
                             <td className={enableConditionalColor ? getAutolysisScoreCellClass(autolysisScore) : ''}>
                                 {getDisplayText(autolysisScore)}
                             </td>
@@ -393,7 +424,13 @@ export default function BrainPathologyReportsTable({
                                 ) : findings.length > 0 ? (
                                     <span className="pathology-findings-cell">
                                         Yes :
-                                        <FindingsChip donorId={d.uuid} findings={findings} />
+                                        <FindingsChip
+                                            count={findings.length}
+                                            // eslint-disable-next-line react/jsx-no-bind
+                                            onClick={() => {
+                                                if (!isExpanded) onToggleDonor(d.uuid);
+                                            }}
+                                        />
                                     </span>
                                 ) : (
                                     <span className="text-muted-placeholder">No</span>
@@ -416,7 +453,7 @@ export default function BrainPathologyReportsTable({
                         </tr>
                         {isExpanded ? (
                             <tr className="pathology-aliquot-row">
-                                <td colSpan={7}>
+                                <td colSpan={columnCount}>
                                     <div className="pathology-aliquot-heading brain-report-heading">
                                         {tissueIconSrc ? (
                                             <i
@@ -453,7 +490,7 @@ export default function BrainPathologyReportsTable({
                     </tbody>
                 );
             })}
-            {sortedRows.length === 0 ? <NoMatchingDonorsRow colSpan={7} /> : null}
+            {sortedRows.length === 0 ? <NoMatchingDonorsRow colSpan={columnCount} /> : null}
         </table>
     );
 

@@ -534,39 +534,29 @@ function getDrawnNodeCoords(node, containerPosition){
 }
 
 
-// Browse by Tissue's thin bars (ThinGroupedChartViewContainer/
-// ThinStackedChartViewContainer, below) -- one shared thin-mark style so the
-// Sample Type and every-other-Group-By charts read as one family.
-const THIN_GROUPED_BAR_WIDTH = 10;
-const THIN_STACKED_BAR_WIDTH = 12;
+// Browse by Tissue's bars (ThinGroupedChartViewContainer/
+// ThinStackedChartViewContainer, below) -- one shared mark style so the
+// Sample Type and every-other-Group-By charts read as one family. Square
+// corners and these widths match the portal's other bar charts (design
+// feedback, 2026-12).
+const THIN_GROUPED_BAR_WIDTH = 14;
+const THIN_STACKED_BAR_WIDTH = 16;
 // Surface gap between 2 adjacent grouped bars / 2 stacked segments.
 const THIN_BAR_GAP = 2;
-const THIN_BAR_TOP_RADIUS = 4;
-
-// A rect whose top 2 corners only are rounded (the bar's data end) -- the
-// baseline end stays square, anchored to the axis.
-function topRoundedRectPath(x, y, w, h, r) {
-    const radius = Math.max(0, Math.min(r, w / 2, h));
-    return [
-        'M', x, y + h,
-        'L', x, y + radius,
-        'Q', x, y, x + radius, y,
-        'L', x + w - radius, y,
-        'Q', x + w, y, x + w, y + radius,
-        'L', x + w, y + h,
-        'Z'
-    ].join(' ');
-}
+// A 0-count grouped bar is still drawn, as a thin line of its sample type's
+// color on the baseline (design feedback), so the empty slot reads as "0".
+const ZERO_BAR_HEIGHT = 2;
 
 /**
  * Thin grouped bars for Browse by Tissue's "Group By: Sample Type" chart --
  * per design feedback (an earlier line chart version was dropped). Each tissue gets
  * one thin bar per sample type, right next to each other (not stacked:
  * Fixed/Frozen/Fresh are counted independently, so they don't sum to a
- * meaningful whole). Plain rectangles with a rounded top -- an earlier
+ * meaningful whole). Plain square-cornered rectangles -- an earlier
  * lollipop version (thin stem + dot) was dropped per design feedback. A
- * tissue with none of a sample type leaves that bar's slot empty (still
- * hoverable, so its 0 can be read in the popover).
+ * tissue with none of a sample type gets a thin baseline line in that
+ * type's color (ZERO_BAR_HEIGHT), still hoverable so its 0 can be read in
+ * the popover.
  *
  * Reuses the `leftAxis`/`bottomAxis` markup and `styleOptions`/`width`/
  * `height` coordinate system Chart.js builds for the bar version, so the
@@ -651,13 +641,14 @@ class ThinGroupedChartViewContainer extends React.PureComponent {
                                             onMouseEnter={(evt) => onNodeMouseEnter(p.node, evt)}
                                             onMouseLeave={(evt) => onNodeMouseLeave(p.node, evt)}
                                             onClick={(evt) => onNodeClick(p.node, evt)}>
-                                            { barHeight > 0 ? (
-                                                <path
-                                                    d={topRoundedRectPath(p.xCenter - (p.barWidth / 2), p.y, p.barWidth, barHeight, THIN_BAR_TOP_RADIUS)}
-                                                    fill={swatch.stroke}
-                                                    stroke={isHighlighted ? darkenHex(swatch.stroke, HOVER_OUTLINE_DARKEN) : 'none'}
-                                                    strokeWidth={1.5} />
-                                            ) : null }
+                                            <rect
+                                                x={p.xCenter - (p.barWidth / 2)}
+                                                y={barHeight > 0 ? p.y : baselineY - ZERO_BAR_HEIGHT}
+                                                width={p.barWidth}
+                                                height={barHeight > 0 ? barHeight : ZERO_BAR_HEIGHT}
+                                                fill={swatch.stroke}
+                                                stroke={isHighlighted ? darkenHex(swatch.stroke, HOVER_OUTLINE_DARKEN) : 'none'}
+                                                strokeWidth={1.5} />
                                             {/* Invisible hit target -- the bar's whole
                                                 slot, a little taller than the bar
                                                 itself so even a 0 (no bar) or a very
@@ -702,8 +693,8 @@ export class PopoverThinGroupedChartViewContainer extends React.PureComponent {
  * (e.g. Sequencing Center's GCCs) -- per
  * design feedback, stacked like the portal's other bar charts, but in the
  * same thin-mark style as the Sample Type grouped bars above so the 2
- * read as one family. Each tissue is one 12px bar at its own center, split
- * into one segment per term (2px gap between segments, rounded top).
+ * read as one family. Each tissue is one THIN_STACKED_BAR_WIDTH bar at its
+ * own center, split into one segment per term (2px gap between segments).
  *
  * Like the portal's own stacked bars (BarSection), a bar's full height is
  * the tissue's own total, and its segments split that height in proportion
@@ -792,14 +783,15 @@ class ThinStackedChartViewContainer extends React.PureComponent {
                                             onMouseEnter={(evt) => onNodeMouseEnter(seg.node, evt)}
                                             onMouseLeave={(evt) => onNodeMouseLeave(seg.node, evt)}
                                             onClick={(evt) => onNodeClick(seg.node, evt)}>
-                                            <path
-                                                d={seg.isTop
-                                                    ? topRoundedRectPath(x, seg.yTop, THIN_STACKED_BAR_WIDTH, seg.drawnHeight, THIN_BAR_TOP_RADIUS)
-                                                    : topRoundedRectPath(x, seg.yTop + THIN_BAR_GAP, THIN_STACKED_BAR_WIDTH, seg.drawnHeight, 0)}
+                                            <rect
+                                                x={x}
+                                                y={seg.isTop ? seg.yTop : seg.yTop + THIN_BAR_GAP}
+                                                width={THIN_STACKED_BAR_WIDTH}
+                                                height={seg.drawnHeight}
                                                 fill={swatch.stroke}
                                                 stroke={isHighlighted ? darkenHex(swatch.stroke, HOVER_OUTLINE_DARKEN) : 'none'}
                                                 strokeWidth={1.5} />
-                                            {/* Invisible hit target, wider than the 12px bar itself. */}
+                                            {/* Invisible hit target, wider than the bar itself. */}
                                             <rect x={seg.xCenter - 14} y={seg.yTop} width={28}
                                                 height={Math.max(seg.fullSegmentHeight, 6)} fill="transparent" />
                                         </g>

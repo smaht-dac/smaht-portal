@@ -724,7 +724,17 @@ export function AliquotInfoCard({
             <dt>Tissue</dt>
             <dd>
                 {tissueCodeLabels && tissueCodeLabels.length > 0
-                    ? tissueCodeLabels.map((label) => <div key={label}>{label}</div>)
+                    ? tissueCodeLabels.map((label) => {
+                        // "3AL - Frozen Brain, ..." -> code in bold, same as
+                        // Tissue Summary's TPC Code lines.
+                        const [code, ...rest] = label.split(' - ');
+                        return (
+                            <div key={label}>
+                                <strong>{code}</strong>
+                                {rest.length > 0 ? ` - ${rest.join(' - ')}` : null}
+                            </div>
+                        );
+                    })
                     : specimenLabel
                         ? `${specimenLabel} ${tissueName}`
                         : tissueName}

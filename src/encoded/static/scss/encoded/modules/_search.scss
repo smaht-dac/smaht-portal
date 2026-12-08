@@ -2099,6 +2099,13 @@ div.browse-link-icon {
         }
     }
 
+    // "Tissue View | Sample Count" needs ~7px more than the shared 10px gap
+    // leaves in the 320px column (measured with Inter) -- a smaller gap here
+    // keeps "Sample Count" inside its frame.
+    &.tissue-viz-container .stats-column div.view-toggle {
+        gap: 3px;
+    }
+
     // Tissue View and Cohort View panels occupy very different natural
     // heights; without a floor, toggling between them reflows the heatmap
     // table below on every click. 420px matches DonorCohortViewChart's own
@@ -2800,7 +2807,7 @@ div.browse-link-icon {
 		padding: 6px 0;
 	}
 
-	// The metric name (e.g. "Ischemic Time (h)"), captioning the Fixed/Frozen
+	// The metric name (e.g. "Ischemic Time (hr)"), captioning the Fixed/Frozen
 	// breakdown row right below it -- shares that row's own light-blue
 	// backdrop (margin split between the two so they read as one continuous
 	// block) rather than repeating the name inside each of the row's own 2
@@ -2827,6 +2834,44 @@ div.browse-link-icon {
 		&:last-child {
 			margin-bottom: -4px;
 			padding-bottom: 10px;
+		}
+	}
+
+	// "<metric> by Aliquot": one row per aliquot, code | value.
+	.aliquot-values-row {
+		border-top: 1px solid #EEF2F5;
+		padding-top: 6px;
+	}
+
+	.aliquot-values-table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 0.8125rem;
+		color: #1E2D3D;
+
+		th {
+			color: #8296AF;
+			font-size: 0.6875rem;
+			font-weight: 500;
+			text-align: left;
+			padding: 0 0 4px;
+			// The global `table > thead > tr > th` gray header band doesn't
+			// fit inside the popover -- plain labels, like `.label` above.
+			background-color: transparent;
+		}
+
+		td {
+			padding: 4px 0;
+			border-top: 1px solid #EEF2F5;
+			// The popover body is centered; codes line up under "Aliquot".
+			text-align: left;
+		}
+
+		th + th,
+		td + td {
+			padding-left: 12px;
+			text-align: right;
+			white-space: nowrap;
 		}
 	}
 

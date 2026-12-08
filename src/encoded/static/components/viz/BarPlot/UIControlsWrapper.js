@@ -569,8 +569,12 @@ export class UIControlsWrapper extends React.PureComponent {
         const windowGridSize = layout.responsiveGridState(windowWidth);
         const contextualView = UIControlsWrapper.contextualView(href);
 
+        // Browse by Tissue has a single X Axis option (Tissue), so its X Axis
+        // dropdown isn't shown -- nothing to change (design feedback); Group By
+        // stays. Its row's height goes to the legend instead.
+        const showXAxisControl = !(mapping === 'tissue' && availableFields_XAxis.length <= 1);
         const legendContainerHeight = windowGridSize === 'xs' ? null
-            : chartHeight - (49 * (contextualView === 'home' ? 1 : 2)) - 49;
+            : chartHeight - (49 * (contextualView === 'home' ? 1 : 2)) - (showXAxisControl ? 49 : 0);
 
         // Same offsets the child chart lays its plot area out with (see Chart.defaultStyleOpts).
         const { styleOptions: childStyleOptions } = children?.props || {};
@@ -616,28 +620,30 @@ export class UIControlsWrapper extends React.PureComponent {
                 <div className="row">
                     <div className="col-12 col-md-9">{this.adjustedChildChart()}</div>
                     <div className="col-12 col-md-3 chart-aside" style={{ 'height': chartHeight }}>
-                        <div className="x-axis-label">
-                            <h6 className="dropdown-heading">X Axis</h6>
-                            <DropdownButton id="select-barplot-field-0" onSelect={this.handleFirstFieldSelect}
-                                disabled={isLoadingChartData} title={xAxisDropdownTitle} variant={btnVariant}
-                                onToggle={this.handleDropDownXAxisFieldToggle} size="xs">
-                                {
-                                    this.renderDropDownMenuItems(
-                                        _.map(availableFields_XAxis, function (field) {
-                                            //const isDisabled = barplot_data_fields[1] && barplot_data_fields[1] === field.field;
-                                            return [
-                                                field.field,
-                                                field.title || Schemas.Field.toName(field.field),
-                                                field.description || null,
-                                                //isDisabled,
-                                                //isDisabled ? 'Field is already selected for "Group By"' : null
-                                            ]; // key, title, subtitle
-                                        }),
-                                        barplot_data_fields[0]
-                                    )
-                                }
-                            </DropdownButton>
-                        </div>
+                        {showXAxisControl ? (
+                            <div className="x-axis-label">
+                                <h6 className="dropdown-heading">X Axis</h6>
+                                <DropdownButton id="select-barplot-field-0" onSelect={this.handleFirstFieldSelect}
+                                    disabled={isLoadingChartData} title={xAxisDropdownTitle} variant={btnVariant}
+                                    onToggle={this.handleDropDownXAxisFieldToggle} size="xs">
+                                    {
+                                        this.renderDropDownMenuItems(
+                                            _.map(availableFields_XAxis, function (field) {
+                                                //const isDisabled = barplot_data_fields[1] && barplot_data_fields[1] === field.field;
+                                                return [
+                                                    field.field,
+                                                    field.title || Schemas.Field.toName(field.field),
+                                                    field.description || null,
+                                                    //isDisabled,
+                                                    //isDisabled ? 'Field is already selected for "Group By"' : null
+                                                ]; // key, title, subtitle
+                                            }),
+                                            barplot_data_fields[0]
+                                        )
+                                    }
+                                </DropdownButton>
+                            </div>
+                        ) : null}
                         {/* {this.renderShowTypeDropdown()} */}
                         {this.renderGroupByFieldDropdown()}
                         <div className="legend-container" style={{ 'height': legendContainerHeight }}>

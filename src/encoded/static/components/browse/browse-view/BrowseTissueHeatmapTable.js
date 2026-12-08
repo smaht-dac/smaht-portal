@@ -1818,7 +1818,7 @@ function renderCellDetailPopover({
         : (entries && entries.length > 1 ? entries : null);
     // A real multi-record breakdown (Fixed vs. Frozen, typically) gets its
     // own secondary-row further down, each entry already labeled with this
-    // metric's own name (e.g. "Fixed Ischemic Time (h)") -- showing the bare
+    // metric's own name (e.g. "Fixed Ischemic Time (hr)") -- showing the bare
     // metric value a 2nd time up here as well said nothing the breakdown
     // didn't already, just with less context (no Fixed/Frozen distinction).
     // The common single-value case has no such breakdown at all, so this is
@@ -1854,8 +1854,8 @@ function renderCellDetailPopover({
                     <>
                         {/* The metric name once, as this whole row's own
                             caption -- repeating it inside every single
-                            column label below ("Fixed Ischemic Time (h)" /
-                            "Frozen Ischemic Time (h)") said it twice for no
+                            column label below ("Fixed Ischemic Time (hr)" /
+                            "Frozen Ischemic Time (hr)") said it twice for no
                             reason; a bare "Fixed"/"Frozen" reads fine once
                             it's clear what they're both values *of*. */}
                         <div className="secondary-row-heading">{metricLabel}</div>
@@ -1885,18 +1885,28 @@ function renderCellDetailPopover({
                     </>
                 )}
                 {aliquotEntries ? (
-                    <>
-                        <div className="secondary-row-heading">{metricLabel} by Aliquot</div>
-                        <div className="secondary-row">
-                            {aliquotEntries.map((entry, i) => (
-                                // eslint-disable-next-line react/no-array-index-key
-                                <div className="field" key={i}>
-                                    <div className="label">{entry.label}</div>
-                                    <div className="value">{formatValue(entry.value)}</div>
-                                </div>
-                            ))}
-                        </div>
-                    </>
+                    // One row per aliquot -- full aliquot code | value, laid
+                    // out like the pathology report's own aliquot table
+                    // (design feedback) rather than side by side.
+                    <div className="secondary-row aliquot-values-row">
+                        <table className="aliquot-values-table">
+                            <thead>
+                                <tr>
+                                    <th>Aliquot</th>
+                                    <th>{metricLabel}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {aliquotEntries.map((entry, i) => (
+                                    // eslint-disable-next-line react/no-array-index-key
+                                    <tr key={i}>
+                                        <td>{entry.label}</td>
+                                        <td className="value">{formatValue(entry.value)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 ) : null}
                 {tissueOverviewHref ? (
                     <div className="footer-row">
@@ -4311,7 +4321,7 @@ export const BrowseTissueHeatmapTable = (props) => {
                         <DotRouterTab
                             key="ischemic-time"
                             dotPath=".ischemic-time"
-                            tabTitle="Ischemic Time (h)"
+                            tabTitle="Ischemic Time (hr)"
                             arrowTabs={false}
                             cache={true}
                             contentsClassName="tissue-heatmap-ischemic-tab">
@@ -4322,7 +4332,7 @@ export const BrowseTissueHeatmapTable = (props) => {
                             ) : (
                                 <MetricHeatmapTable
                                     {...ischemicTime}
-                                    metricLabel="Ischemic Time (h)"
+                                    metricLabel="Ischemic Time (hr)"
                                     tooltip="Time interval between death, presumed death, or cross-clamp application and beginning of tissue collection (hours)"
                                     formatValue={formatIschemicTime}
                                     getScoreClass={ischemicTimeScoring.classify}
@@ -4466,7 +4476,7 @@ export const BrowseTissueHeatmapTable = (props) => {
                             <DotRouterTab
                                 key="brain-ischemic-time"
                                 dotPath=".brain-ischemic-time"
-                                tabTitle="Ischemic Time (h)"
+                                tabTitle="Ischemic Time (hr)"
                                 arrowTabs={false}
                                 cache={true}
                                 contentsClassName="tissue-heatmap-ischemic-tab">
@@ -4480,7 +4490,7 @@ export const BrowseTissueHeatmapTable = (props) => {
                                         {...BRAIN_ONLY_TABLE_OVERRIDES}
                                         donorDemographics={brainDonorDemographics}
                                         donorDiagnosis={brainDonorDiagnosis}
-                                        metricLabel="Brain Ischemic Time (h)"
+                                        metricLabel="Brain Ischemic Time (hr)"
                                         tooltip="Time interval between death, presumed death, or cross-clamp application and beginning of brain collection (hours)"
                                         formatValue={formatIschemicTime}
                                         getScoreClass={brainIschemicTimeScoring.classify}

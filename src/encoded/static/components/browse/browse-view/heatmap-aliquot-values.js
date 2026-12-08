@@ -20,12 +20,6 @@ export const NON_BRAIN_REPORT_ALIQUOT_SEARCH_HREF =
     '&tissue_samples.sample_sources.donor.tags=has_released_files&limit=all&' +
     NON_BRAIN_REPORT_ALIQUOT_FIELDS.map((field) => `field=${encodeURIComponent(field)}`).join('&');
 
-// "SMHT031-3R-006" -> "006" (the aliquot's own number), else the id itself.
-const getAliquotLabel = (sampleId) => {
-    const match = String(sampleId || '').match(/-([0-9]{3})$/);
-    return match ? match[1] : sampleId || null;
-};
-
 // `getColumnKey(tissueType, subtype)` -- the table's own makeSubtypeColumnKey.
 export function buildAliquotValuesIndex(reports = [], getColumnKey) {
     const index = {};
@@ -35,7 +29,8 @@ export function buildAliquotValuesIndex(reports = [], getColumnKey) {
         const donorId = source?.donor?.display_title;
         const tissueType = source?.tissue_type;
         if (!donorId || !tissueType) return;
-        const label = getAliquotLabel(sample?.display_title);
+        // The full aliquot code (e.g. "SMHT031-3R-006"), per design feedback.
+        const label = sample?.display_title || null;
         (report.target_tissues || []).forEach((entry) => {
             if (entry?.target_tissue_present !== 'Yes' || !entry.target_tissue_subtype) return;
             const key = `${donorId} ${getColumnKey(tissueType, entry.target_tissue_subtype)}`;

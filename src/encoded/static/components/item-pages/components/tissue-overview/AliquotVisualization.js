@@ -4,7 +4,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Popover, PopoverBody, PopoverHeader } from 'react-bootstrap';
 import { Overlay } from 'react-bootstrap';
-import { ALIQUOT_POPOVER_POPPER_CONFIG, isTpcSubmissionCenter } from './helpers';
+import { ALIQUOT_POPOVER_POPPER_CONFIG, dedupePathologyReportEntries, isTpcSubmissionCenter } from './helpers';
 import FixedAliquotPopoverBody from './FixedAliquotPopoverBody';
 import FrozenAliquotPopoverBody, { CORE_DOT_COLOR_PALETTE } from './FrozenAliquotPopoverBody';
 
@@ -84,12 +84,12 @@ const DIMMED_PLACEHOLDER_STYLES = {
     border: '#B9BFC5',
 };
 
-// The read-only mini copy's rendered height -- keep in sync with
-// .aliquot-visualization--mini .aliquot-canvas's max-height (_item-pages.scss).
+// The read-only mini copy's rendered width -- the popover's left column,
+// which .aliquot-visualization--mini .aliquot-canvas fills (_item-pages.scss).
 // Its slice numbers are sized against it, since the whole SVG is scaled down
 // to fit and a plain 12px label would shrink to an unreadable ~4px.
-const MINI_CANVAS_HEIGHT_PX = 84;
-const MINI_SLICE_LABEL_PX = 10;
+const MINI_CANVAS_WIDTH_PX = 332;
+const MINI_SLICE_LABEL_PX = 12;
 // A 3-digit label ("004") is ~1.6em wide in the mini's label font (weight
 // 500, see .aliquot-visualization--mini) -- the numbers shrink (all together)
 // until they fit the narrowest slice with a little room on each side.
@@ -581,7 +581,7 @@ export default function AliquotVisualization({
     // In SVG units (text and slices scale together): MINI_SLICE_LABEL_PX on
     // screen, or smaller if needed to fit the narrowest slice.
     const miniSliceLabelFontSize = Math.min(
-        (MINI_SLICE_LABEL_PX * viewBoxHeight) / MINI_CANVAS_HEIGHT_PX,
+        (MINI_SLICE_LABEL_PX * viewBoxWidth) / MINI_CANVAS_WIDTH_PX,
         ...geometry.map((slice) => slice.widthPx * MINI_SLICE_LABEL_MAX_EM_PER_WIDTH)
     );
     const {
@@ -597,6 +597,25 @@ export default function AliquotVisualization({
         ? `${selectedSlice.idPrefix || idPrefix || selectedStyles.idPrefix}-${selectedSlice.sequenceLabel}`
         : null;
     const isSelectedSliceFrozen = selectedSlice?.type === 'yellow';
+    // A Fixed slice's popover lists every Fixed sample the donor's Frozen
+    // (sequenced) aliquots are linked to -- the same rows their own popovers
+    // show -- plus the open slice itself if no Frozen aliquot links to it.
+    const fixedSampleEntries =
+        selectedSlice && !isSelectedSliceFrozen
+            ? dedupePathologyReportEntries(
+                normalizedSlices
+                    .filter((slice) => slice.type === 'yellow')
+                    .flatMap((slice) => slice.associatedPathologyReports || [])
+                    .concat(
+                        selectedSlice.description
+                            ? [{
+                                fixed_sample_external_id: selectedSlice.description,
+                                pathology_reports: selectedSlice.pathologyReports || [],
+                            }]
+                            : []
+                    )
+            )
+            : [];
     // The open slice's place in the whole block, inside its own popover.
     const positionViz =
         !readOnly && selectedSlice ? (
@@ -1048,7 +1067,7 @@ export default function AliquotVisualization({
                                     'aliquot-popover aliquot-popover--wide' +
                                 (isSelectedSliceFrozen
                                     ? ' aliquot-popover--frozen'
-                                    : ' aliquot-popover--fixed aliquot-popover--compact')
+                                    : ' aliquot-popover--fixed')
                                 }>
                                 <PopoverHeader as="h3">
                                     {selectedAliquotId} - {selectedStyles.label} Tissue
@@ -1075,12 +1094,14 @@ export default function AliquotVisualization({
                                         />
                                     ) : (
                                         <FixedAliquotPopoverBody
-                                            slice={selectedSlice}
                                             sequenceLabel={selectedSlice?.sequenceLabel}
                                             donorLabel={donorLabel}
                                             tissueLabel={tissueLabel}
+                                            fixedSampleEntries={fixedSampleEntries}
+                                            selectedExternalId={selectedSlice?.description || null}
                                             onPathologyReportClick={onPathologyReportClick}
                                             tissueCodeLabels={tissueCodeLabels}
+                                            histologyImageIdsByReportId={histologyImageIdsByReportId}
                                             positionViz={positionViz}
                                         />
                                     )}
