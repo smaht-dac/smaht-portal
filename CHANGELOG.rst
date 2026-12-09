@@ -16,6 +16,8 @@ Change Log
   so they no longer exceed Elasticsearch's bucket limit as donors are added
 * Data Matrix loads its properties panel separately, so the matrix no longer waits for all facets
 * The Data Matrix page computes only the facets its properties panel shows
+* Benchmarking Data / Production Data tabs use the same style as the matrix's Donor x Assay tabs,
+  so the selected one stands out
 
 
 3.0.0
