@@ -4485,11 +4485,18 @@ $pathology-reports-muted: #B0B0B0;
                 padding: 6px 8px;
             }
 
-            // Clinical Info: one icon per history the donor has.
+            // Clinical Info: one fixed slot per history, empty when the
+            // donor doesn't have it, so icons line up across rows.
             .clinical-info-icons {
                 display: inline-flex;
-                gap: 10px;
+                gap: 6px;
                 color: #5d5e63;
+            }
+
+            .clinical-info-slot {
+                display: inline-block;
+                width: 20px;
+                text-align: center;
             }
 
             > tbody > tr > td {
@@ -6240,6 +6247,29 @@ Popover Styles for Item Pages
 body.is-resizing-columns {
     cursor: col-resize;
     user-select: none;
+}
+
+// Clinical Info icon popover: label/value rows per exposure / cancer.
+.popover.clinical-info-popover {
+    max-width: 320px;
+
+    .clinical-info-detail-block + .clinical-info-detail-block {
+        margin-top: 8px;
+    }
+
+    .clinical-info-detail-substance {
+        font-weight: 600;
+    }
+
+    .clinical-info-detail-grid {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        column-gap: 12px;
+    }
+
+    .clinical-info-detail-label {
+        color: #6c757d;
+    }
 }
 
 // Clinical Info's header popover: one icon + label per history.

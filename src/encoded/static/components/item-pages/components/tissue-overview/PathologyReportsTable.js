@@ -275,20 +275,41 @@ export const HistologyImagesLink = ({ imageIds, searchHref, showCount }) => {
     );
 };
 
-// Clinical Info column: one icon per history the donor has ("Yes" only).
+// Clinical Info column: one icon per history the donor has ("Yes" only),
+// each in a fixed slot so the same icon lines up from row to row; hovering
+// one shows its details (exposure frequency/duration, cancer type...).
 // These live on MedicalHistory, which only ProtectedDonor links to, so they
 // are protected (dbGaP) data -- fetched, and the column shown, only for
 // users with protected access; the server filters the search by ACL either
 // way. Icons are Font Awesome stand-ins until design ones arrive.
 const CLINICAL_INFO_ITEMS = [
-    { field: 'tobacco_use', title: 'Tobacco use', icon: 'smoking' },
-    { field: 'alcohol_use', title: 'Alcohol use', icon: 'wine-glass' },
+    { field: 'tobacco_use', title: 'Tobacco use', icon: 'smoking', exposureCategory: 'Tobacco' },
+    { field: 'alcohol_use', title: 'Alcohol use', icon: 'wine-glass', exposureCategory: 'Alcohol' },
     { field: 'cancer_history', title: 'Cancer history', icon: 'ribbon' },
 ];
 
+const EXPOSURE_FIELDS = [
+    'category',
+    'substance',
+    'quantity',
+    'quantity_unit',
+    'frequency_category',
+    'duration',
+    'cessation',
+    'cessation_duration',
+    'comments',
+];
+const CANCER_FIELDS = ['cancer_type', 'cancer_current', 'cancer_chemotherapy', 'cancer_radiation_therapy'];
+
 const CLINICAL_INFO_SEARCH_HREF =
     '/search/?type=ProtectedDonor&limit=all&field=uuid&' +
-    CLINICAL_INFO_ITEMS.map(({ field }) => `field=${encodeURIComponent(`medical_history.${field}`)}`).join('&');
+    [
+        ...CLINICAL_INFO_ITEMS.map(({ field }) => `medical_history.${field}`),
+        ...CANCER_FIELDS.map((f) => `medical_history.${f}`),
+        ...EXPOSURE_FIELDS.map((f) => `medical_history.exposures.${f}`),
+    ]
+        .map((f) => `field=${encodeURIComponent(f)}`)
+        .join('&');
 
 /**
  * Medical history per ProtectedDonor uuid -- `{ tobacco_use, ... }` -- or
@@ -327,11 +348,107 @@ export const ClinicalInfoHeaderInfo = () => (
     </HeaderInfo>
 );
 
+const pluralYears = (n) => `${n} ${n === 1 ? 'year' : 'years'}`;
+
+// Label/value rows for one Exposure; empty fields are left out.
+function exposureDetailRows(exposure) {
+    const {
+        quantity,
+        quantity_unit,
+        frequency_category,
+        duration,
+        cessation,
+        cessation_duration,
+        comments,
+    } = exposure;
+    const rows = [];
+    if (quantity != null) rows.push(['Quantity', [quantity, quantity_unit].filter((v) => v != null).join(' ')]);
+    if (frequency_category) rows.push(['Frequency', frequency_category]);
+    if (duration != null) rows.push(['Duration', pluralYears(duration)]);
+    if (cessation) {
+        rows.push([
+            'Ceased',
+            cessation === 'Yes' && cessation_duration != null
+                ? `Yes, ${pluralYears(cessation_duration)} before death`
+                : cessation,
+        ]);
+    }
+    if (comments) rows.push(['Comments', comments]);
+    return rows;
+}
+
+function cancerDetailRows(info) {
+    const rows = [];
+    if (info.cancer_type?.length) rows.push(['Type', info.cancer_type.join(', ')]);
+    if (info.cancer_current) rows.push(['Current', info.cancer_current]);
+    if (info.cancer_chemotherapy) rows.push(['Chemotherapy', info.cancer_chemotherapy]);
+    if (info.cancer_radiation_therapy) rows.push(['Radiation therapy', info.cancer_radiation_therapy]);
+    return rows;
+}
+
+// One grid for all rows, so values line up under the longest label.
+const ClinicalInfoDetailRows = ({ rows }) => (
+    <div className="clinical-info-detail-grid">
+        {rows.map(([label, value]) => (
+            <React.Fragment key={label}>
+                <span className="clinical-info-detail-label">{label}</span>
+                <span>{value}</span>
+            </React.Fragment>
+        ))}
+    </div>
+);
+
+// Popover body for one icon: an exposure category may have several
+// Exposure items (e.g. cigarettes and cigars), each under its substance.
+const ClinicalInfoDetails = ({ item, info }) => {
+    if (!item.exposureCategory) {
+        const rows = cancerDetailRows(info);
+        return rows.length ? <ClinicalInfoDetailRows rows={rows} /> : <span>No further details</span>;
+    }
+    const exposures = (info.exposures || []).filter((e) => e?.category === item.exposureCategory);
+    const blocks = exposures
+        .map((e) => {
+            return { substance: e.substance, rows: exposureDetailRows(e) };
+        })
+        .filter(({ rows }) => rows.length);
+    if (!blocks.length) return <span>No further details</span>;
+    const showSubstance = blocks.length > 1;
+    return blocks.map(({ substance, rows }, i) => (
+        <div className="clinical-info-detail-block" key={i}>
+            {showSubstance && substance ? <div className="clinical-info-detail-substance">{substance}</div> : null}
+            <ClinicalInfoDetailRows rows={rows} />
+        </div>
+    ));
+};
+
+// Every item keeps its slot, empty when the donor doesn't have it, so the
+// same icon sits in the same place on every row.
 export const ClinicalInfoIcons = ({ info }) => (
     <span className="clinical-info-icons">
-        {CLINICAL_INFO_ITEMS.filter(({ field }) => info?.[field] === 'Yes').map(({ title, icon }) => (
-            <i key={icon} className={`icon icon-${icon} fas`} title={title} aria-label={title} />
-        ))}
+        {CLINICAL_INFO_ITEMS.map((item) =>
+            info?.[item.field] === 'Yes' ? (
+                <OverlayTrigger
+                    key={item.icon}
+                    trigger={['hover', 'focus']}
+                    placement="top"
+                    overlay={
+                        <Popover
+                            id={`clinical-info-${item.icon}-popover`}
+                            className="description-definitions-popover clinical-info-popover">
+                            <PopoverHeader>{item.title}</PopoverHeader>
+                            <PopoverBody className="p-3">
+                                <ClinicalInfoDetails item={item} info={info} />
+                            </PopoverBody>
+                        </Popover>
+                    }>
+                    <span className="clinical-info-slot" tabIndex={0} aria-label={item.title}>
+                        <i className={`icon icon-${item.icon} fas`} />
+                    </span>
+                </OverlayTrigger>
+            ) : (
+                <span key={item.icon} className="clinical-info-slot" />
+            )
+        )}
     </span>
 );
 
