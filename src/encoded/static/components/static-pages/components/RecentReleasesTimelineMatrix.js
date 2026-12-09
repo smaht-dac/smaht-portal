@@ -4,7 +4,7 @@ import _ from 'underscore';
 import { ajax, console } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { SelectedItemsController } from '@hms-dbmi-bgm/shared-portal-components/es/components/browse/EmbeddedSearchView';
 import { SelectionItemCheckbox } from '@hms-dbmi-bgm/shared-portal-components/es/components/browse/components/SelectedItemsController';
-import DataMatrix from '../../viz/Matrix/DataMatrix';
+
 import { EmbeddedItemSearchTable } from '../../item-pages/components/EmbeddedItemSearchTable';
 import { SelectAllAboveTableComponent, SelectAllFilesButton } from './SelectAllAboveTableComponent';
 import { createBrowseFileColumnExtensionMap } from '../../browse/BrowseView';
@@ -17,12 +17,10 @@ const OLDEST_NAVIGABLE_MONTH = '2025-09';
 const TIMELINE_MODES = {
     DAILY: 'daily',
     WEEKLY: 'weekly',
+    RANGE: 'range',
     MONTHLY: 'monthly'
 };
-const DETAIL_VIEW_MODES = {
-    MATRIX: 'matrix',
-    TABLE: 'table'
-};
+
 const TIMELINE_MONTH_WINDOW_SIZE = {
     [TIMELINE_MODES.DAILY]: 2,
     [TIMELINE_MODES.WEEKLY]: 3,
@@ -135,32 +133,6 @@ const buildBrowseQueryWithDateRange = (browseQuery = '', dateFilter = null) => {
     return `/browse/?${queryParams.toString()}`;
 };
 
-const buildMatrixQueryFromBrowseQuery = (browseQuery = '', dateFilter = null) => {
-    const [path, queryString = ''] = String(browseQuery).split('?');
-    if (!path || !queryString) {
-        return '/data_matrix_aggregations/?type=File&limit=all';
-    }
-    const queryParams = new URLSearchParams(queryString);
-    if (!queryParams.get('limit')) {
-        queryParams.set('limit', 'all');
-    }
-    // Hide empty assay/platform buckets to avoid "N/A" synthetic columns.
-    if (!queryParams.get('assays.display_title!')) {
-        queryParams.set('assays.display_title!', 'No value');
-    }
-    if (!queryParams.get('sequencers.platform!')) {
-        queryParams.set('sequencers.platform!', 'No value');
-    }
-
-    const normalizedDateFilter = normalizeDateFilter(dateFilter);
-    if (normalizedDateFilter) {
-        stripDateFiltersFromParams(queryParams);
-        queryParams.set(`${RELEASE_DATE_FIELD}.from`, normalizedDateFilter.from);
-        queryParams.set(`${RELEASE_DATE_FIELD}.to`, normalizedDateFilter.to);
-    }
-
-    return `/data_matrix_aggregations/?${queryParams.toString()}`;
-};
 
 const normalizeData = (items = []) => (
     (items || [])
@@ -178,7 +150,6 @@ const normalizeData = (items = []) => (
                         value: dayValue,
                         count: dayItem.count || 0,
                         browseQuery: dayItem.query || null,
-                        matrixQuery: buildMatrixQueryFromBrowseQuery(dayItem.query || '', { from: dayValue, to: dayValue }),
                         ...dayParts
                     };
                 })
@@ -213,7 +184,6 @@ const addMonthOffset = (monthKey = '', offset = 0) => {
 
 const isValidTimelineMode = (value = '') => Object.values(TIMELINE_MODES).includes(value);
 
-const isValidDetailViewMode = (value = '') => Object.values(DETAIL_VIEW_MODES).includes(value);
 
 const getMonthKeyFromDateString = (dateString = '') => {
     if (/^\d{4}-\d{2}$/.test(String(dateString))) {
@@ -224,6 +194,39 @@ const getMonthKeyFromDateString = (dateString = '') => {
     }
     return null;
 };
+
+// Selection URLs use explicit comma-separated lists.
+// File-search filters stay unchanged.
+const isMonth = (value) => /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+const isDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && !Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+    && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+
+// A complete date range takes precedence over display-mode parameters.
+const getDateRangeSelection = (from, to) => {
+    if (!isDay(from) || !isDay(to) || from > to) return null;
+    const dayAfterEnd = new Date(`${to}T00:00:00Z`);
+    dayAfterEnd.setUTCDate(dayAfterEnd.getUTCDate() + 1);
+    let months = null;
+    if (from.endsWith('-01') && dayAfterEnd.getUTCDate() === 1) {
+        const [fromYear, fromMonth] = from.split('-').map(Number);
+        const [toYear, toMonth] = to.split('-').map(Number);
+        months = [];
+        for (let index = fromYear * 12 + fromMonth - 1; index <= toYear * 12 + toMonth - 1; index++) {
+            months.push(`${String(Math.floor(index / 12)).padStart(4, '0')}-${String(index % 12 + 1).padStart(2, '0')}`);
+        }
+    }
+    return { from, to, months };
+};
+
+const parsePeriodSelection = (value = '', view = 'monthly') => {
+    const valid = view === 'monthly' ? isMonth : isDay;
+    return [...new Set(value.split(',').filter(valid))].sort();
+};
+
+const formatPeriodSelection = (values = []) => [...new Set(values)].sort().join(',');
+
+const readableSelectionURL = (url) => `${url.pathname}${url.search.replace(/((?:months|dates)=)([^&]*)/g, (match, key, value) => key + value.replace(/%2C/gi, ','))}${url.hash}`;
 
 const getDateStringFromLocation = () => {
     if (typeof window === 'undefined') return '';
@@ -238,11 +241,29 @@ const getRecentReleasesURLState = () => {
     const view = queryParams.get(RECENT_RELEASES_URL_PARAMS.VIEW);
     const date = queryParams.get(RECENT_RELEASES_URL_PARAMS.DATE);
     const month = queryParams.get(RECENT_RELEASES_URL_PARAMS.MONTH);
+    const dateRange = getDateRangeSelection(queryParams.get('from'), queryParams.get('to'));
+    if (dateRange) {
+        const selectedDate = dateRange.months?.[0] || null;
+        return {
+            timelineMode: dateRange.months ? TIMELINE_MODES.MONTHLY : TIMELINE_MODES.RANGE,
+            selectedMonths: dateRange.months,
+            selectedPeriods: null,
+            range: { from: dateRange.from, to: dateRange.to },
+            selectedDate,
+            selectedMonthKey: getMonthKeyFromDateString(selectedDate)
+        };
+    }
+    const selectedMonths = queryParams.has('months') ? parsePeriodSelection(queryParams.get('months'), TIMELINE_MODES.MONTHLY) : null;
+    const selectedPeriods = queryParams.has('dates') ? parsePeriodSelection(queryParams.get('dates'), view) : null;
+    const selectionDate = view === TIMELINE_MODES.MONTHLY ? selectedMonths?.[0] : selectedPeriods?.[0];
 
     return {
         timelineMode: isValidTimelineMode(view) ? view : TIMELINE_MODES.WEEKLY,
-        selectedDate: date || null,
-        selectedMonthKey: getMonthKeyFromDateString(month)
+        selectedMonths,
+        selectedPeriods,
+        range: null,
+        selectedDate: selectionDate || date || null,
+        selectedMonthKey: getMonthKeyFromDateString(selectionDate || month)
     };
 };
 
@@ -261,10 +282,10 @@ const buildRecentReleasesTargetFromDate = (months = [], timelineMode = TIMELINE_
     }
 
     if (timelineMode === TIMELINE_MODES.WEEKLY) {
-        const allWeeks = _.chain(months).map((month) => buildWeekBucketsForMonth(month)).flatten().value();
+        const allWeeks = _.chain(months).map((month) => buildWeekBucketsForMonth(month, months)).flatten().value();
         const week = _.find(allWeeks, (item) => item?.from <= selectedDate && item?.to >= selectedDate) || null;
         return week ? {
-            monthKey: selectedMonthKey || getMonthKeyFromDateString(selectedDate),
+            monthKey: week.ownerMonthKey || selectedMonthKey || getMonthKeyFromDateString(selectedDate),
             selectedDay: null,
             selectedTimelineTarget: week
         } : null;
@@ -278,8 +299,7 @@ const buildRecentReleasesTargetFromDate = (months = [], timelineMode = TIMELINE_
         selectedTimelineTarget: {
             key: `month-${month.value}`,
             fullLabel: month.label,
-            browseQuery: month.browseQuery,
-            matrixQuery: buildMatrixQueryFromBrowseQuery(month.browseQuery || '')
+            browseQuery: month.browseQuery
         }
     } : null;
 };
@@ -307,25 +327,25 @@ const getURLDateForSelectedTarget = (timelineMode = TIMELINE_MODES.WEEKLY, selec
     return selectedTimelineTarget?.key?.replace(/^month-/, '') || selectedTimelineTarget?.browseQuery?.match(/\d{4}-\d{2}/)?.[0] || null;
 };
 
-const syncRecentReleasesURLState = ({ timelineMode, selectedDate, selectedMonthKey }) => {
+const syncRecentReleasesURLState = ({ timelineMode, selectedDate, selectedMonthKey, selectedMonths = null, selectedPeriods = null, customRange = null }) => {
     if (typeof window === 'undefined') return;
-    // Keep the URL in sync with the current calendar selection so reloading,
-    // sharing, or opening in a new tab lands on the same Recent Releases state.
     const url = new URL(window.location.href);
-    if (timelineMode) {
-        url.searchParams.set(RECENT_RELEASES_URL_PARAMS.VIEW, timelineMode);
-    }
-    if (selectedDate) {
-        url.searchParams.set(RECENT_RELEASES_URL_PARAMS.DATE, selectedDate);
+    ['date', 'month', 'months', 'dates', 'from', 'to'].forEach((key) => url.searchParams.delete(key));
+    url.searchParams.set('view', timelineMode);
+    if (timelineMode === TIMELINE_MODES.RANGE) {
+        if (customRange) {
+            url.searchParams.set('from', customRange.from);
+            url.searchParams.set('to', customRange.to);
+        }
+    } else if (timelineMode === TIMELINE_MODES.MONTHLY && selectedMonths !== null) {
+        url.searchParams.set('months', formatPeriodSelection(selectedMonths));
+    } else if ([TIMELINE_MODES.DAILY, TIMELINE_MODES.WEEKLY].includes(timelineMode) && selectedPeriods !== null) {
+        url.searchParams.set('dates', formatPeriodSelection(selectedPeriods));
     } else {
-        url.searchParams.delete(RECENT_RELEASES_URL_PARAMS.DATE);
+        if (selectedDate) url.searchParams.set('date', selectedDate);
+        if (selectedMonthKey && timelineMode !== TIMELINE_MODES.MONTHLY) url.searchParams.set('month', selectedMonthKey);
     }
-    if (selectedMonthKey) {
-        url.searchParams.set(RECENT_RELEASES_URL_PARAMS.MONTH, selectedMonthKey);
-    } else {
-        url.searchParams.delete(RECENT_RELEASES_URL_PARAMS.MONTH);
-    }
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    window.history.replaceState(window.history.state, '', readableSelectionURL(url));
 };
 
 const compareMonthKeys = (leftMonthKey = '', rightMonthKey = '') => (
@@ -416,16 +436,6 @@ const buildCalendarCells = (monthValue = '', monthDays = []) => {
     return cells;
 };
 
-const matrixQueryTemplate = {
-    columnAggFields: ['assays.display_title', 'sequencers.platform'],
-    rowAggFields: [
-        "donors.display_title",
-        "sample_summary.tissues",
-        "data_type",
-        "analysis_details",
-        "sample_summary.category"
-    ]
-};
 
 // Rendered as `colTitle` for the `@type` column. Must be a function component (not
 // wrapped in a plain DOM element) so HeadersRow detects it and clones in its own
@@ -560,11 +570,13 @@ const formatWeekLabel = (fromDateKey = '', toDateKey = '') => {
     if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
         return `${fromDateKey} - ${toDateKey}`;
     }
+    if (fromDateKey === toDateKey) return fromDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     return `${fromDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${toDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 };
 
-const buildWeekBucketsForMonth = (month = {}) => {
-    const dayItems = Array.isArray(month.days) ? month.days : [];
+const buildWeekBucketsForMonth = (month = {}, allMonths = [month]) => {
+    const monthKeys = new Set(allMonths.map((item) => item.value));
+    const dayItems = _.uniq(allMonths.flatMap((item) => item.days || []), false, (day) => day.value);
     const weekMap = {};
     dayItems.forEach((day) => {
         const parsed = new Date(`${day.value}T00:00:00`);
@@ -582,6 +594,8 @@ const buildWeekBucketsForMonth = (month = {}) => {
                 key: `week-${key}`,
                 from,
                 to,
+                // List a week once, under the month it ends in, so the newest month is never left empty.
+                ownerMonthKey: monthKeys.has(to.slice(0, 7)) ? to.slice(0, 7) : day.value.slice(0, 7),
                 count: 0
             };
         }
@@ -589,6 +603,7 @@ const buildWeekBucketsForMonth = (month = {}) => {
     });
     return _.chain(weekMap)
         .values()
+        .filter((week) => week.ownerMonthKey === month.value)
         .map((week) => {
             const browseQuery = buildBrowseQueryWithDateRange(month.browseQuery || '/browse/?type=File', {
                 from: week.from,
@@ -598,8 +613,7 @@ const buildWeekBucketsForMonth = (month = {}) => {
                 ...week,
                 label: formatWeekLabel(week.from, week.to),
                 fullLabel: `Week of ${formatWeekLabel(week.from, week.to)}`,
-                browseQuery,
-                matrixQuery: buildMatrixQueryFromBrowseQuery(browseQuery)
+                browseQuery
             };
         })
         .sortBy((week) => week.from)
@@ -625,7 +639,7 @@ const buildTimelineSelectionForMonth = (months = [], timelineMode = TIMELINE_MOD
     }
 
     if (timelineMode === TIMELINE_MODES.WEEKLY) {
-        const firstWeek = _.find(buildWeekBucketsForMonth(month), (week) => (week?.count || 0) > 0) || null;
+        const firstWeek = _.find(buildWeekBucketsForMonth(month, months), (week) => (week?.count || 0) > 0) || null;
         return {
             selectedDay: null,
             selectedTimelineTarget: firstWeek,
@@ -638,12 +652,75 @@ const buildTimelineSelectionForMonth = (months = [], timelineMode = TIMELINE_MOD
         selectedTimelineTarget: {
             key: `month-${month.value}`,
             fullLabel: month.label,
-            browseQuery: month.browseQuery,
-            matrixQuery: buildMatrixQueryFromBrowseQuery(month.browseQuery || '')
+            browseQuery: month.browseQuery
         },
         selectedMonthKey: month.value
     };
 };
+
+// Search supports OR terms on the existing date.raw keyword field.
+// Expand disjoint periods into dates rather than relying on new indexed fields.
+const appendReleaseDays = (params, from, to = from) => {
+    const date = new Date(`${from}T00:00:00`);
+    const last = new Date(`${to}T00:00:00`);
+    while (date <= last) {
+        const value = toDateKey(date);
+        if (!params.getAll(RELEASE_DATE_FIELD).includes(value)) params.append(RELEASE_DATE_FIELD, value);
+        date.setDate(date.getDate() + 1);
+    }
+};
+
+// Custom starts as a draft of the current selection; its table changes on Apply.
+const getSelectionDateRange = (browseQuery = '') => {
+    const params = new URLSearchParams(browseQuery.split('?')[1] || '');
+    const fields = RELEASE_DATE_FACET_FIELDS;
+    const dates = fields.flatMap((field) => [
+        ...params.getAll(field), ...params.getAll(`${field}.from`), ...params.getAll(`${field}.to`)
+    ]).map((value) => value.slice(0, 10)).sort();
+    return dates.length ? { from: dates[0], to: dates[dates.length - 1] } : { from: '', to: '' };
+};
+
+// Collapse consecutive months without implying that gaps are included.
+const formatSelectedMonths = (values = []) => {
+    const sorted = [...new Set(values)].sort();
+    const groups = [];
+    sorted.forEach((value) => {
+        const last = groups[groups.length - 1];
+        if (last && addMonthOffset(last[last.length - 1], 1) === value) last.push(value);
+        else groups.push([value]);
+    });
+    if (groups.length > 2) return `${sorted.length} months selected`;
+    return groups.map((group) => {
+        const [first] = group;
+        const last = group[group.length - 1];
+        if (first === last) return formatMonthLabel(first);
+        const startLabel = first.slice(0, 4) === last.slice(0, 4)
+            ? new Date(`${first}-01T00:00:00`).toLocaleDateString('en-US', { month: 'long' })
+            : formatMonthLabel(first);
+        return `${startLabel}–${formatMonthLabel(last)}`;
+    }).join(', ');
+};
+
+const toggleValue = (values, value) => (
+    values.includes(value) ? values.filter((item) => item !== value) : [...values, value]
+);
+
+// The checkbox adds/removes the period; the rest of the row selects only that period.
+const ReleaseBucket = ({ label, count, isSelected, isChecking, onSelect, onToggle }) => (
+    <div className={`release-bucket-row ${isSelected ? 'selected' : ''}`}>
+        <label className="release-bucket-check">
+            <input type="checkbox" aria-label={`Include ${label}`} checked={isChecking && isSelected} onChange={onToggle} />
+        </label>
+        <button
+            type="button"
+            className={`release-bucket-btn ${isSelected ? 'selected' : ''}`}
+            aria-pressed={isSelected}
+            onClick={onSelect}>
+            <span className="bucket-label">{label}</span>
+            <span className="bucket-count">{count}</span>
+        </button>
+    </div>
+);
 
 export const RecentReleasesTimelineMatrix = ({ session }) => {
     const initialURLState = useMemo(() => getRecentReleasesURLState(), []);
@@ -651,11 +728,18 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
     const [isLoadingOlderMonths, setIsLoadingOlderMonths] = useState(false);
     const [months, setMonths] = useState([]);
     const [selectedDay, setSelectedDay] = useState(null);
-    const [selectedTimelineTarget, setSelectedTimelineTarget] = useState(null);
+    const [baseTimelineTarget, setSelectedTimelineTarget] = useState(null);
+    const [selectedPeriods, setSelectedPeriods] = useState(initialURLState.selectedPeriods);
+    const [selectedMonths, setSelectedMonths] = useState(initialURLState.selectedMonths);
+    const [customRange, setCustomRange] = useState(initialURLState.range);
+    const [customPreviewTarget, setCustomPreviewTarget] = useState(null);
+    const [draftRange, setDraftRange] = useState(initialURLState.range || { from: '', to: '' });
+    const [rangeError, setRangeError] = useState('');
     const [selectedMonthKey, setSelectedMonthKey] = useState(initialURLState.selectedMonthKey || null);
     const [monthWindowStartIndex, setMonthWindowStartIndex] = useState(0);
     const [timelineMode, setTimelineMode] = useState(initialURLState.timelineMode);
-    const [detailViewMode, setDetailViewMode] = useState(DETAIL_VIEW_MODES.TABLE);
+    const [isMultiSelect, setIsMultiSelect] = useState(false);
+
     const pendingURLTargetRef = useRef(initialURLState.selectedDate);
     const isApplyingURLStateRef = useRef(!!initialURLState.selectedDate);
     const pendingTimelineSelectionRef = useRef(null);
@@ -702,6 +786,111 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
         };
     }, []);
 
+    const activeMonths = timelineMode === TIMELINE_MODES.MONTHLY
+        ? (selectedMonths === null
+            ? [baseTimelineTarget?.key?.replace(/^month-/, '')].filter(Boolean)
+            : selectedMonths)
+        : [];
+    const activePeriods = selectedPeriods === null
+        ? [timelineMode === TIMELINE_MODES.DAILY ? selectedDay?.key : baseTimelineTarget?.from].filter(Boolean)
+        : selectedPeriods;
+    // The first checkbox starts a new selection; the ones after it add to or remove from it.
+    const selectedCount = timelineMode === TIMELINE_MODES.MONTHLY ? activeMonths.length : activePeriods.length;
+    const isChecking = isMultiSelect || selectedCount > 1;
+    const selectPeriod = (period, monthKey, isToggle = false) => {
+        const value = timelineMode === TIMELINE_MODES.DAILY ? period.key : period.from;
+        setSelectedPeriods(isToggle && isChecking ? toggleValue(activePeriods, value) : [value]);
+        setIsMultiSelect(isToggle);
+        setSelectedDay(timelineMode === TIMELINE_MODES.DAILY ? period : null);
+        setSelectedMonthKey(monthKey);
+        setSelectedTimelineTarget(period);
+    };
+    const selectMonth = (monthKey, isToggle = false) => {
+        setSelectedMonths(isToggle && isChecking ? toggleValue(activeMonths, monthKey) : [monthKey]);
+        setIsMultiSelect(isToggle);
+        setSelectedMonthKey(monthKey);
+    };
+    // The only selected period stays in view; its checkbox just shows or hides the other checkboxes.
+    const handleCheck = (isSelected, toggle) => {
+        if (isSelected && selectedCount === 1) setIsMultiSelect(!isMultiSelect);
+        else toggle();
+    };
+    // Back to the state the view opens with: newest months, latest period with files.
+    const resetSelection = () => {
+        const latest = months
+            .filter((month) => timelineMode !== TIMELINE_MODES.MONTHLY || month.count > 0)
+            .map((month) => buildTimelineSelectionForMonth(months, timelineMode, month.value))
+            .find((selection) => selection?.selectedTimelineTarget);
+        setSelectedMonths(null);
+        setSelectedPeriods(null);
+        setIsMultiSelect(false);
+        setSelectedDay(latest?.selectedDay || null);
+        setSelectedTimelineTarget(latest?.selectedTimelineTarget || null);
+        setSelectedMonthKey(latest?.selectedMonthKey || null);
+        setMonthWindowStartIndex(0);
+    };
+    const selectedTimelineTarget = useMemo(() => {
+        const isRange = timelineMode === TIMELINE_MODES.RANGE;
+        if (isRange && customPreviewTarget) return customPreviewTarget;
+        if (!isRange && timelineMode !== TIMELINE_MODES.MONTHLY) {
+            if (selectedPeriods === null) return baseTimelineTarget;
+            if (!activePeriods.length) return null;
+            const sorted = [...activePeriods].sort();
+            const isWeekly = timelineMode === TIMELINE_MODES.WEEKLY;
+            const lastDay = new Date(`${sorted[sorted.length - 1]}T00:00:00`);
+            if (isWeekly) lastDay.setDate(lastDay.getDate() + 6);
+            const continuous = sorted.every((value, index) => {
+                if (!index) return true;
+                const next = new Date(`${sorted[index - 1]}T00:00:00`);
+                next.setDate(next.getDate() + (isWeekly ? 7 : 1));
+                return toDateKey(next) === value;
+            });
+            const baseQuery = months.find((month) => month.browseQuery)?.browseQuery || '/browse/?type=File';
+            const params = new URLSearchParams(baseQuery.split('?')[1]);
+            stripDateFiltersFromParams(params);
+            if (!continuous) sorted.forEach((value) => {
+                const end = new Date(`${value}T00:00:00`);
+                if (isWeekly) end.setDate(end.getDate() + 6);
+                appendReleaseDays(params, value, toDateKey(end));
+            });
+            const browseQuery = continuous
+                ? buildBrowseQueryWithDateRange(baseQuery, { from: sorted[0], to: toDateKey(lastDay) })
+                : `/browse/?${params.toString()}`;
+            const fullLabel = continuous ? formatWeekLabel(sorted[0], toDateKey(lastDay))
+                : `${sorted.length} ${isWeekly ? 'weeks' : 'days'} selected`;
+            return { key: browseQuery, fullLabel, browseQuery };
+        }
+        if (isRange && (!customRange || !getDateRangeSelection(customRange.from, customRange.to))) return null;
+        if (!isRange && !activeMonths.length) return null;
+        const baseQuery = months.find((month) => month.browseQuery)?.browseQuery || '/browse/?type=File';
+        let browseQuery;
+        let fullLabel;
+        if (isRange) {
+            browseQuery = buildBrowseQueryWithDateRange(baseQuery, customRange);
+            fullLabel = [...new Set([customRange.from, customRange.to])].map((date) => new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })).join(' – ');
+        } else {
+            const params = new URLSearchParams(baseQuery.split('?')[1]);
+            stripDateFiltersFromParams(params);
+            const sorted = [...activeMonths].sort();
+            const isContinuous = sorted.every((value, index) => index === 0 || addMonthOffset(sorted[index - 1], 1) === value);
+            if (isContinuous) {
+                // Keep continuous selections compact using the existing range filters.
+                const [year, month] = sorted[sorted.length - 1].split('-').map(Number);
+                browseQuery = buildBrowseQueryWithDateRange(baseQuery, {
+                    from: `${sorted[0]}-01`, to: toDateKey(new Date(year, month, 0))
+                });
+            } else {
+                sorted.forEach((value) => {
+                    const [year, month] = value.split('-').map(Number);
+                    appendReleaseDays(params, `${value}-01`, toDateKey(new Date(year, month, 0)));
+                });
+                browseQuery = `/browse/?${params.toString()}`;
+            }
+            fullLabel = formatSelectedMonths(activeMonths);
+        }
+        return { key: browseQuery, fullLabel, browseQuery };
+    }, [timelineMode, baseTimelineTarget, selectedDay, selectedPeriods, selectedMonths, customRange, customPreviewTarget, months]);
+
     const selectedDayLabel = useMemo(() => selectedTimelineTarget?.fullLabel || null, [selectedTimelineTarget]);
     const selectedBrowseHref = useMemo(() => selectedTimelineTarget?.browseQuery || null, [selectedTimelineTarget]);
     const selectedSearchContext = useMemo(() => (
@@ -716,8 +905,8 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
         [months, monthWindowStartIndex, monthWindowSize]
     );
     const visibleMonthsWithWeeks = useMemo(
-        () => visibleMonths.map((month) => {return { ...month, weeks: buildWeekBucketsForMonth(month) };}),
-        [visibleMonths]
+        () => visibleMonths.map((month) => {return { ...month, weeks: buildWeekBucketsForMonth(month, months) };}),
+        [visibleMonths, months]
     );
     const canGoToNewerMonths = monthWindowStartIndex > 0;
     const hasLocalOlderMonths = monthWindowStartIndex + monthWindowSize < months.length;
@@ -728,17 +917,27 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
     const canGoToOlderMonths = hasLocalOlderMonths || canFetchOlderMonths;
     const isOlderButtonDisabled = isLoadingOlderMonths || !canGoToOlderMonths;
 
-    const handleTimelineModeChange = (nextTimelineMode) => {
+    const handleTimelineModeChange = (nextTimelineMode, requestedMonthKey = null) => {
         if (nextTimelineMode === timelineMode) return;
+        if (nextTimelineMode === TIMELINE_MODES.RANGE) {
+            setDraftRange(getSelectionDateRange(selectedTimelineTarget?.browseQuery));
+            setCustomPreviewTarget(selectedTimelineTarget);
+            setRangeError('');
+        } else {
+            setCustomPreviewTarget(null);
+        }
+        setSelectedMonths(null);
+        setSelectedPeriods(null);
+        setIsMultiSelect(false);
         // Carry the currently focused month across view-mode changes instead of
         // resetting to the newest month / first available bucket in the dataset.
-        const targetMonthKey = selectedMonthKey
+        const targetMonthKey = requestedMonthKey || selectedMonthKey
             || getMonthKeyFromDateString(selectedDay?.key)
             || getMonthKeyFromDateString(selectedTimelineTarget?.key?.replace(/^month-/, ''))
             || getMonthKeyFromDateString(selectedTimelineTarget?.from)
             || months[0]?.value
             || null;
-        const nextSelection = buildTimelineSelectionForMonth(months, nextTimelineMode, targetMonthKey);
+        const nextSelection = nextTimelineMode === TIMELINE_MODES.RANGE ? null : buildTimelineSelectionForMonth(months, nextTimelineMode, targetMonthKey);
         if (targetMonthKey) {
             setMonthWindowStartIndex(getMonthWindowStartIndexForTarget(months, TIMELINE_MONTH_WINDOW_SIZE[nextTimelineMode] || 1, targetMonthKey));
         }
@@ -796,7 +995,7 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
     };
 
     useEffect(() => {
-        if (!months?.length) return;
+        if (!months?.length || timelineMode === TIMELINE_MODES.RANGE) return;
         if (isApplyingURLStateRef.current && pendingURLTargetRef.current) {
             const requestedMonthKey = getMonthKeyFromDateString(pendingURLTargetRef.current);
             const requestedTarget = buildRecentReleasesTargetFromDate(
@@ -858,11 +1057,11 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
         }
         if (timelineMode === TIMELINE_MODES.WEEKLY) {
             const firstWeek = _.chain(months)
-                .map((month) => buildWeekBucketsForMonth(month))
+                .map((month) => buildWeekBucketsForMonth(month, months))
                 .flatten()
                 .find((week) => (week?.count || 0) > 0)
                 .value() || null;
-            const firstWeekMonth = _.find(months, (month) => _.find(month.weeks || buildWeekBucketsForMonth(month), (week) => week?.key === firstWeek?.key)) || null;
+            const firstWeekMonth = _.find(months, (month) => _.find(month.weeks || buildWeekBucketsForMonth(month, months), (week) => week?.key === firstWeek?.key)) || null;
             setSelectedDay(null);
             setSelectedTimelineTarget(firstWeek);
             setSelectedMonthKey(firstWeekMonth?.value || getMonthKeyFromDateString(firstWeek?.from));
@@ -874,19 +1073,21 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
         setSelectedTimelineTarget(firstMonth ? {
             key: `month-${firstMonth.value}`,
             fullLabel: firstMonth.label,
-            browseQuery: firstMonth.browseQuery,
-            matrixQuery: buildMatrixQueryFromBrowseQuery(firstMonth.browseQuery || '')
+            browseQuery: firstMonth.browseQuery
         } : null);
     }, [timelineMode, months, monthWindowSize, oldestLoadedMonth, isLoadingOlderMonths]);
 
     useEffect(() => {
-        if (isLoading || isApplyingURLStateRef.current) return;
+        if (isLoading || isApplyingURLStateRef.current || (timelineMode === TIMELINE_MODES.RANGE && customPreviewTarget)) return;
         syncRecentReleasesURLState({
             timelineMode,
-            selectedDate: getURLDateForSelectedTarget(timelineMode, selectedDay, selectedTimelineTarget),
-            selectedMonthKey
+            selectedDate: getURLDateForSelectedTarget(timelineMode, selectedDay, baseTimelineTarget),
+            selectedMonthKey,
+            selectedMonths,
+            selectedPeriods,
+            customRange
         });
-    }, [isLoading, timelineMode, selectedDay, selectedTimelineTarget, selectedMonthKey]);
+    }, [isLoading, timelineMode, selectedDay, baseTimelineTarget, selectedMonthKey, selectedPeriods, selectedMonths, customRange, customPreviewTarget]);
 
     if (isLoading) {
         return (
@@ -931,7 +1132,7 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                                 <h3 className="recent-releases-title mb-0">
                                     {timelineMode === TIMELINE_MODES.DAILY ? 'Release Day Details' : null}
                                     {timelineMode === TIMELINE_MODES.WEEKLY ? 'Release Week Details' : null}
-                                    {timelineMode === TIMELINE_MODES.MONTHLY ? 'Release Month Details' : null}
+                                    {timelineMode === TIMELINE_MODES.MONTHLY || timelineMode === TIMELINE_MODES.RANGE ? 'Release Details' : null}
                                 </h3>
                                 <p className="recent-releases-subtitle mb-0">Loading recent release data...</p>
                             </div>
@@ -955,6 +1156,11 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
             </div>
         );
     }
+
+    const detailsHeading =
+        timelineMode === TIMELINE_MODES.DAILY ? 'Release Day Details'
+            : timelineMode === TIMELINE_MODES.WEEKLY ? 'Release Week Details'
+                : 'Release Details';
 
     return (
         <div className="recent-releases-page">
@@ -984,8 +1190,42 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                             onClick={() => handleTimelineModeChange(TIMELINE_MODES.MONTHLY)}>
                             Monthly
                         </button>
+                        <button
+                            type="button"
+                            className={`btn btn-sm ${timelineMode === TIMELINE_MODES.RANGE ? 'btn-primary active' : 'btn-outline-primary'}`}
+                            aria-pressed={timelineMode === TIMELINE_MODES.RANGE}
+                            onClick={() => handleTimelineModeChange(TIMELINE_MODES.RANGE)}>
+                            Custom
+                        </button>
                     </div>
-                    {(canGoToOlderMonths || canGoToNewerMonths || isLoadingOlderMonths) ? (
+                    {timelineMode === TIMELINE_MODES.RANGE ? (
+                        <form className="release-custom-range" onSubmit={(event) => {
+                            event.preventDefault();
+                            const range = getDateRangeSelection(draftRange.from, draftRange.to);
+                            if (!range) {
+                                setRangeError('Enter a valid start and end date.');
+                                return;
+                            }
+                            setRangeError('');
+                            setCustomPreviewTarget(null);
+                            setCustomRange({ from: range.from, to: range.to });
+                            if (range.months) {
+                                setSelectedMonths(range.months);
+                                setSelectedPeriods(null);
+                                setSelectedMonthKey(range.months[0]);
+                                [pendingURLTargetRef.current] = range.months;
+                                isApplyingURLStateRef.current = true;
+                                setTimelineMode(TIMELINE_MODES.MONTHLY);
+                            }
+                        }}>
+                            <div className="release-range-inputs"><label>From<input required type="date" className="form-control" value={draftRange.from} onChange={(event) => setDraftRange({ ...draftRange, from: event.target.value })} /></label>
+                                <label>To<input required type="date" className="form-control" min={draftRange.from} value={draftRange.to} onChange={(event) => setDraftRange({ ...draftRange, to: event.target.value })} /></label>
+                                <button type="submit" className="btn btn-primary btn-xs">Apply Custom Date Range</button>
+                            </div>
+                            {rangeError ? <p role="alert">{rangeError}</p> : null}
+                        </form>
+                    ) : null}
+                    {timelineMode !== TIMELINE_MODES.RANGE ? (
                         <div className="release-month-nav">
                             <button
                                 type="button"
@@ -1015,8 +1255,13 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                             </button>
                         </div>
                     ) : null}
-                    <div className="recent-releases-months">
-                        {visibleMonthsWithWeeks.map((month) => (
+                    {timelineMode === TIMELINE_MODES.WEEKLY || timelineMode === TIMELINE_MODES.MONTHLY ? (
+                        <p className="release-selection-prompt">
+                            {isChecking ? `Select multiple ${timelineMode === TIMELINE_MODES.WEEKLY ? 'weeks' : 'months'} to view a wider date range` : null}
+                        </p>
+                    ) : null}
+                    <div className={`recent-releases-months ${isChecking ? 'is-checking' : ''}`}>
+                        {(timelineMode === TIMELINE_MODES.RANGE ? [] : visibleMonthsWithWeeks).map((month) => (
                             <section key={month.key} className="release-month-section">
                                 {timelineMode !== TIMELINE_MODES.MONTHLY ? (
                                     <header className="release-month-header">
@@ -1025,27 +1270,7 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                                             <button
                                                 type="button"
                                                 className="count-badge count-badge-link"
-                                                onClick={() => {
-                                                    const nextMonthlyTarget = {
-                                                        key: `month-${month.value}`,
-                                                        fullLabel: month.label,
-                                                        browseQuery: month.browseQuery,
-                                                        matrixQuery: buildMatrixQueryFromBrowseQuery(month.browseQuery || '')
-                                                    };
-                                                    if (timelineMode !== TIMELINE_MODES.MONTHLY) {
-                                                        pendingTimelineSelectionRef.current = {
-                                                            timelineMode: TIMELINE_MODES.MONTHLY,
-                                                            selectedDay: null,
-                                                            selectedMonthKey: month.value,
-                                                            selectedTimelineTarget: nextMonthlyTarget
-                                                        };
-                                                        setTimelineMode(TIMELINE_MODES.MONTHLY);
-                                                    } else {
-                                                        setSelectedDay(null);
-                                                        setSelectedMonthKey(month.value);
-                                                        setSelectedTimelineTarget(nextMonthlyTarget);
-                                                    }
-                                                }}
+                                                onClick={() => handleTimelineModeChange(TIMELINE_MODES.MONTHLY, month.value)}
                                                 title={`Browse files released in ${month.label}`}>
                                                 {month.count} {month.count === 1 ? 'File' : 'Files'}
                                             </button>
@@ -1070,7 +1295,7 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                                                 if (cell.kind === 'padding') {
                                                     return <span key={cell.key} className="release-day-pad" aria-hidden="true"></span>;
                                                 }
-                                                const isSelected = selectedDay?.key === cell.key;
+                                                const isSelected = activePeriods.includes(cell.key);
                                                 const dayClasses = [
                                                     'release-day-btn',
                                                     cell.hasData ? 'has-data' : 'no-data',
@@ -1081,16 +1306,7 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                                                         key={cell.key}
                                                         type="button"
                                                         className={dayClasses}
-                                                        onClick={cell.hasData ? () => {
-                                                            setSelectedDay(cell.data);
-                                                            setSelectedMonthKey(month.value);
-                                                            setSelectedTimelineTarget(cell.data);
-                                                        } : undefined}
-                                                        onFocus={cell.hasData ? () => {
-                                                            setSelectedDay(cell.data);
-                                                            setSelectedMonthKey(month.value);
-                                                            setSelectedTimelineTarget(cell.data);
-                                                        } : undefined}
+                                                        onClick={cell.hasData ? () => selectPeriod(cell.data, month.value) : undefined}
                                                         aria-pressed={isSelected}
                                                         disabled={!cell.hasData}
                                                         title={cell.fullLabel}>
@@ -1106,105 +1322,57 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                                 ) : null}
                                 {timelineMode === TIMELINE_MODES.WEEKLY ? (
                                     <div className="release-bucket-list">
-                                        {(month.weeks || []).map((week) => {
-                                            const isSelected = selectedTimelineTarget?.key === week.key;
-                                            return (
-                                                <button
-                                                    key={week.key}
-                                                    type="button"
-                                                    className={`release-bucket-btn ${isSelected ? 'selected' : ''}`}
-                                                    onClick={() => {
-                                                        setSelectedDay(null);
-                                                        setSelectedMonthKey(month.value);
-                                                        setSelectedTimelineTarget(week);
-                                                    }}>
-                                                    <span className="bucket-label">{week.label}</span>
-                                                    <span className="bucket-count">{formatCalendarDayCount(week.count)}</span>
-                                                </button>
-                                            );
-                                        })}
+                                        {(month.weeks || []).map((week) => (
+                                            <ReleaseBucket
+                                                key={week.key}
+                                                label={week.label}
+                                                count={formatCalendarDayCount(week.count)}
+                                                isSelected={activePeriods.includes(week.from)}
+                                                onSelect={() => selectPeriod(week, month.value)}
+                                                isChecking={isChecking}
+                                                onToggle={() => handleCheck(activePeriods.includes(week.from), () => selectPeriod(week, month.value, true))}
+                                            />
+                                        ))}
                                     </div>
                                 ) : null}
                                 {timelineMode === TIMELINE_MODES.MONTHLY ? (
                                     <div className="release-bucket-list">
-                                        <button
-                                            type="button"
-                                            className={`release-bucket-btn ${selectedTimelineTarget?.key === `month-${month.value}` ? 'selected' : ''}`}
-                                            onClick={() => {
-                                                setSelectedDay(null);
-                                                setSelectedMonthKey(month.value);
-                                                setSelectedTimelineTarget({
-                                                    key: `month-${month.value}`,
-                                                    fullLabel: month.label,
-                                                    browseQuery: month.browseQuery,
-                                                    matrixQuery: buildMatrixQueryFromBrowseQuery(month.browseQuery || '')
-                                                });
-                                            }}>
-                                            <span className="bucket-label">{month.label}</span>
-                                            <span className="bucket-count">{month.count}</span>
-                                        </button>
+                                        <ReleaseBucket
+                                            label={month.label}
+                                            count={month.count}
+                                            isSelected={activeMonths.includes(month.value)}
+                                            onSelect={() => selectMonth(month.value)}
+                                            isChecking={isChecking}
+                                            onToggle={() => handleCheck(activeMonths.includes(month.value), () => selectMonth(month.value, true))}
+                                        />
                                     </div>
                                 ) : null}
                             </section>
                         ))}
                     </div>
+                    {timelineMode !== TIMELINE_MODES.RANGE && selectedCount > 1 ? (
+                        <div className="release-selection-reset">
+                            <button type="button" aria-label="Reset selection" onClick={resetSelection}>Reset</button>
+                        </div>
+                    ) : null}
                 </div>
             </div>
             <div className="recent-releases-matrix-column card">
                 <div className="card-body">
                     <div className="recent-releases-matrix-header">
                         <div>
+                            {/* Put the selected period in the heading so the date stands out; fall back to the generic heading */}
                             <h3 className="recent-releases-title mb-0">
-                                {timelineMode === TIMELINE_MODES.DAILY ? 'Release Day Details' : null}
-                                {timelineMode === TIMELINE_MODES.WEEKLY ? 'Release Week Details' : null}
-                                {timelineMode === TIMELINE_MODES.MONTHLY ? 'Release Month Details' : null}
+                                {selectedDayLabel ? `Released Files: ${selectedDayLabel}` : detailsHeading}
                             </h3>
                             {selectedDayLabel ? (
-                                <p className="recent-releases-subtitle mb-0">{selectedDayLabel}</p>
+                                <p className="recent-releases-subtitle mb-0">{detailsHeading}</p>
                             ) : null}
-                        </div>
-                        <div className="recent-releases-results-mode-toggle d-none">
-                            <button
-                                type="button"
-                                className={`btn btn-sm ${detailViewMode === DETAIL_VIEW_MODES.MATRIX ? 'btn-primary' : 'btn-outline-primary'}`}
-                                onClick={() => setDetailViewMode(DETAIL_VIEW_MODES.MATRIX)}>
-                                Data Matrix
-                            </button>
-                            <button
-                                type="button"
-                                className={`btn btn-sm ${detailViewMode === DETAIL_VIEW_MODES.TABLE ? 'btn-primary' : 'btn-outline-primary'}`}
-                                onClick={() => setDetailViewMode(DETAIL_VIEW_MODES.TABLE)}>
-                                File Table
-                            </button>
                         </div>
                     </div>
                     <div className="recent-releases-divider" />
-                    {detailViewMode === DETAIL_VIEW_MODES.MATRIX && selectedTimelineTarget?.matrixQuery ? (
-                        <div className="recent-releases-matrix-scroll">
-                            <DataMatrix
-                                key={`recent-releases-${selectedTimelineTarget.key}`}
-                                session={session}
-                                query={{
-                                    ...matrixQueryTemplate,
-                                    url: selectedTimelineTarget.matrixQuery
-                                }}
-                                headerFor={null}
-                                idLabel="recent-releases"
-                                showCountFor={true}
-                                showMatrixModeTabs={false}
-                                showColumnSummary={true}
-                                showFacetTermsPanel={true}
-                                showAxisLabels={false}
-                                disableConfigurator={true}
-                                showUniqueDonorsAssayBand={true}
-                                resultTransformedPostProcessFuncKey="analysisDerivedColumns"
-                                browseFilteringTransformFuncKey="analysisDerivedColumns"
-                                excludePrimaryColumnNoValue={true}
-                                defaultExpandedRowIndices={[0]}
-                            />
-                        </div>
-                    ) : null}
-                    {detailViewMode === DETAIL_VIEW_MODES.TABLE && selectedBrowseHref ? (
+                    {!selectedTimelineTarget ? <p role="status">{timelineMode === TIMELINE_MODES.RANGE ? 'Choose a start and end date, then apply.' : 'Select one or more periods to view released files.'}</p> : null}
+                    {selectedBrowseHref ? (
                         <div className="recent-releases-table-scroll">
                             <SelectedItemsController
                                 key={`recent-releases-selection-${selectedTimelineTarget?.key || selectedBrowseHref}`}
