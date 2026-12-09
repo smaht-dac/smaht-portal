@@ -1,0 +1,62 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const load = async name => import(`data:text/javascript;base64,${Buffer.from(fs.readFileSync(`src/encoded/static/components/static-pages/schema-explorer/${name}.js`)).toString('base64')}`);
+(async()=>{
+ const {groupRelationships,sharedRelationships,panelRelationships}=await load('relationship-view');
+ const {concepts}=await load('research-map');
+ const {hierarchicalLayout,domainFor}=await load('domains');
+ const {routeEdges,segmentClear}=await load('routing');
+ const model=JSON.parse(fs.readFileSync(process.argv[2] || '/tmp/schema-explorer-hierarchy.json')).model;
+ const nodes=model.models.filter(m=>domainFor(m.name)==='files').map(m=>({name:m.name}));
+ const visible=new Set(nodes.map(n=>n.name));
+ const edges=model.edges.filter(e=>e.kind==='linkTo' && visible.has(e.from) && visible.has(e.to));
+ const original=JSON.stringify(edges);
+ const groups=groupRelationships(edges);
+ const summary=sharedRelationships(model,groups,visible);
+ assert.equal(groups.length,64);
+ assert.equal(summary.groups.length,21);
+ assert.equal(summary.groups.reduce((n,g)=>n+g.edges.length,0),edges.length,'All exact field references survive aggregation');
+ assert.equal(JSON.stringify(edges),original,'Original schema endpoints are never rewritten');
+ const quality=summary.groups.find(g=>g.from==='File' && g.to==='QualityMetric');
+ assert.equal(quality.shared,true);
+ assert.equal(new Set(quality.edges.map(e=>e.from)).size,11);
+ assert.ok(summary.inherited.AlignedReads.owners.has('File'));
+ assert.ok(summary.inherited.AlignedReads.owners.has('SubmittedFile'));
+ assert.ok(summary.groups.some(g=>g.from==='OutputFile' && g.to==='ReferenceGenome'),'Separately declared mixins are not falsely attached to an ancestor');
+ const shown=summary.groups.filter(g=>g.from!==g.to);
+ assert.equal(shown.length,17,'Group overview omits self-references until selection or explicit expansion');
+ const layout=hierarchicalLayout(nodes,236,66,model.edges);
+ const headings=[...layout.layers,...layout.frames.map(f=>({left:f.left+18,top:f.top+12,width:Math.min(f.width-36,f.label.length*15+12),height:38}))];
+ const obstacles=nodes.map(n=>({left:layout.positions[n.name].x-118,right:layout.positions[n.name].x+118,top:layout.positions[n.name].y-33,bottom:layout.positions[n.name].y+33}));
+ for(const input of [shown,groups,groups.filter(g=>g.from==='UnalignedReads' || g.to==='UnalignedReads')]){
+  const routes=routeEdges(layout.positions,input,236,66,headings,{spreadPorts:true});
+  assert.equal(Object.keys(routes).length,input.length);
+  for(const route of Object.values(routes))for(let i=1;i<route.points.length;i++)assert.ok(segmentClear(route.points[i-1],route.points[i],obstacles));
+  const genome=input.filter(g=>g.to==='ReferenceGenome');
+  if(genome.length>2)assert.ok(new Set(genome.map(g=>JSON.stringify(routes[g.key].end))).size>=3,'Incoming arrows use separate attachment points');
+ }
+ const field={name:'target',schema:{linkTo:'Target'},sources:[{file:'schema/base.json',pointer:'/properties/target',line:10}]};
+ const base={id:'Base',name:'Base',bases:[],fields:[field]};
+ const child={id:'Child',name:'Child',bases:[{id:'Base',name:'Base'}],fields:[JSON.parse(JSON.stringify(field))]};
+ const refs=[{from:'Base',to:'Target',field:'target',kind:'linkTo'},{from:'Child',to:'Target',field:'target',kind:'linkTo'}];
+ const fixture={models:[base,child],edges:refs};
+ assert.equal(sharedRelationships(fixture,groupRelationships(refs),new Set(['Base','Child','Target'])).groups.length,1);
+ const override={...child,fields:[{...field,sources:[{file:'schema/child.json',pointer:'/properties/target',line:10}]}]};
+ assert.equal(sharedRelationships({models:[base,override]},groupRelationships(refs),new Set(['Base','Child','Target'])).groups.length,2,'Overrides are preserved even when field shape and target match');
+ assert.equal(sharedRelationships(fixture,groupRelationships(refs.slice(1)),new Set(['Child','Target'])).groups[0].from,'Child','Hidden ancestors do not swallow visible links');
+ assert.equal(sharedRelationships({models:[]},groupRelationships(refs),new Set(['Base','Child','Target'])).groups.length,2,'Missing provenance is handled conservatively');
+
+ // Panel arrows: one per panel pair and direction, carrying every reference; nothing is lost.
+ const panelLayout=hierarchicalLayout(nodes,236,66,model.edges,{width:1200,height:650},concepts);
+ const owners=new Map(panelLayout.layers.flatMap(l=>l.names.map(n=>[n,l.id])));
+ const panels=panelRelationships(edges,owners);
+ assert.ok(panels.groups.length<=6,`Files draws a handful of panel arrows (${panels.groups.length})`);
+ assert.equal(new Set(panels.groups.map(g=>g.key)).size,panels.groups.length,'One arrow per panel pair and direction');
+ assert.equal(panels.groups.reduce((n,g)=>n+g.edges.length,0)+[...panels.inside.values()].reduce((a,b)=>a+b,0),edges.length,'Every reference is on an arrow or counted inside its panel');
+ assert.ok(panels.groups.every(g=>g.from!==g.to && g.edges.every(e=>owners.get(e.from)===g.from && owners.get(e.to)===g.to)));
+ const withCard=panelRelationships([{from:'File',to:'Donor',field:'donors[]',kind:'linkTo'},{from:'OutputFile',to:'Tissue',field:'tissues[]',kind:'linkTo'}],new Map([...owners,['Donor','card'],['Tissue','card']]));
+ assert.deepEqual(withCard.groups.map(g=>[g.from,g.to,g.edges.length]),[[owners.get('File'),'card',2]],'Links to a collapsed group card join into one arrow');
+ const mixed=panelRelationships([{from:'File',to:'Donor',field:'donors[]',kind:'linkTo'},{from:'File',to:'Donor',field:'donor_view',kind:'calculated'},{from:'OutputFile',to:'Donor',field:'files',kind:'linkTo',reverse:true}],new Map([...owners,['Donor','card']]));
+ assert.deepEqual(mixed.groups.map(g=>[g.kind,g.reverse]),[['linkTo',false],['calculated',false],['linkTo',true]],'Each relationship kind keeps its own panel arrow');
+ console.log('Connection summary: 64 → 17 visible links; inheritance provenance, overrides, exact-reference retention and separated arrow endpoints passed.');
+})();
