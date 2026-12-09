@@ -151,6 +151,13 @@
         hr {
             margin: 0.25rem 0;
         }
+
+        // The shared stat dividers are for a row of stats; these are stacked.
+        // The padding needs !important to beat the shared narrow-screen rules.
+        &.browse-summary div.browse-summary-stat {
+            padding-left: 0 !important;
+            border-right: none;
+        }
     }
 
     .histology-viz-column {
