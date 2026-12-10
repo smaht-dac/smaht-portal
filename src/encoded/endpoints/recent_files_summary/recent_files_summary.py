@@ -632,7 +632,8 @@ def recent_release_days(request: PyramidRequest,
     def execute_aggregation_query(query: str, aggregation_query: dict) -> str:
         if callable(custom_execute_aggregation_query):
             return custom_execute_aggregation_query(request, query, aggregation_query)
-        query += "&from=0&limit=0"
+        # Only the custom date histogram is read; skip the File default facets, which cost most of the search time.
+        query += "&from=0&limit=0&skip_default_facets=true"
         # Global summary (admin-scoped): returns only release month/day bucket counts, no
         # document contents. See the matching comment in recent_files_summary().
         request.remote_user = "IMPORT"
