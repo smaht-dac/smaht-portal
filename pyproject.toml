@@ -1,6 +1,10 @@
 [tool.poetry]
 name = "encoded"
+<<<<<<< HEAD
 version = "2.15.30"
+=======
+version = "2.15.31"
+>>>>>>> refs/remotes/origin/fm/smaht-dynamic-donor-manifest-access-implementation
 description = "SMaHT Data Analysis Portal"
 authors = ["4DN-DCIC Team <support@4dnucleome.org>"]
 license = "MIT"

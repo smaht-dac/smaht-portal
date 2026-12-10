@@ -7,7 +7,11 @@ smaht-portal
 Change Log
 ----------
 
+<<<<<<< HEAD
 2.15.30
+=======
+2.15.31
+>>>>>>> refs/remotes/origin/fm/smaht-dynamic-donor-manifest-access-implementation
 =======
 
 On-demand, per-user donor manifest (backend only)
@@ -39,6 +43,21 @@ On-demand, per-user donor manifest (backend only)
 * The UI and the pre-built ``clinical_manifest`` ResourceFiles are unchanged
 
 
+<<<<<<< HEAD
+=======
+2.15.30
+=======
+
+`PR 799: feat: documentation and copy updates <https://github.com/smaht-dac/smaht-portal/pull/799>`_
+
+* Update Data Availability and Access page
+* Update dbGaP Documentation page
+* Correct Privacy Policy link in self registration modal
+* Update Browse View Modal Text
+* Fix documentation banner text overflowing its padding
+
+
+>>>>>>> refs/remotes/origin/fm/smaht-dynamic-donor-manifest-access-implementation
 2.15.29
 =======
 
