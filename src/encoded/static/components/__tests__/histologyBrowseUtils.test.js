@@ -91,6 +91,29 @@ describe('getMatchingTermCounts', () => {
         });
     });
 
+    it('counts tissues, not their groups, when the facet is grouped by category', () => {
+        const grouped = {
+            field: HISTOLOGY_FIELDS.tissue,
+            has_group_by: true,
+            terms: [
+                { key: 'Endoderm', doc_count: 8, terms: [{ key: 'Lung', doc_count: 5 }, { key: 'Liver', doc_count: 3 }] },
+                { key: 'Ectoderm', doc_count: 2, terms: [{ key: 'Skin', doc_count: 2 }] },
+            ],
+            original_terms: [
+                { key: 'Lung', doc_count: 5 },
+                { key: 'Liver', doc_count: 3 },
+                { key: 'Skin', doc_count: 2 },
+            ],
+        };
+        const response = { facets: [grouped], filters: [] };
+        expect(getMatchingTermCounts(response, HISTOLOGY_FIELDS.tissue)).toEqual({
+            Lung: 5,
+            Liver: 3,
+            Skin: 2,
+        });
+        expect(countMatchingTerms(response, HISTOLOGY_FIELDS.tissue)).toBe(3);
+    });
+
     it('handles a missing response or facet', () => {
         expect(getMatchingTermCounts(null, HISTOLOGY_FIELDS.tissue)).toEqual({});
         expect(countMatchingTerms({ facets: [] }, HISTOLOGY_FIELDS.donor)).toBe(0);
@@ -177,16 +200,23 @@ describe('niceMax', () => {
 });
 
 describe('formatReportTissues', () => {
-    it('lists present tissues with their percentage', () => {
+    it('lists present tissues with their percentage first', () => {
         expect(
             formatReportTissues(
                 [
-                    { target_tissue_present: 'Yes', target_tissue_subtype: 'Lung', target_tissue_percentage: '[50-100]' },
+                    { target_tissue_present: 'Yes', target_tissue_subtype: 'Epidermis', target_tissue_percentage: '[0-10]' },
+                    { target_tissue_present: 'Yes', target_tissue_subtype: 'Dermis', target_tissue_percentage: '[50-100]' },
                     { target_tissue_present: 'No', target_tissue_subtype: 'Bronchus', target_tissue_percentage: '[0-10]' },
                 ],
                 'target_tissue'
             )
-        ).toEqual(['Lung: 50-100%']);
+        ).toEqual(['0-10% Epidermis', '50-100% Dermis']);
+        expect(
+            formatReportTissues(
+                [{ non_target_tissue_present: 'Yes', non_target_tissue_subtype: 'Lymphoid' }],
+                'non_target_tissue'
+            )
+        ).toEqual(['Lymphoid']);
         expect(formatReportTissues(undefined, 'non_target_tissue')).toEqual([]);
     });
 });
