@@ -105,10 +105,15 @@ export function getSelectedTerms(filters = [], field) {
 export function getMatchingTermCounts(searchResponse, field) {
     const { facets = [], filters = [] } = searchResponse || {};
     const facet = facets.find((f) => f.field === field);
-    if (!facet || !Array.isArray(facet.terms)) return {};
+    // A grouped facet (Tissue, grouped by category) lists its groups in `terms`
+    // and keeps the flat term list in `original_terms`
+    const terms = facet?.has_group_by
+        ? facet.original_terms || facet.terms
+        : facet?.terms;
+    if (!Array.isArray(terms)) return {};
     const { include, exclude } = getSelectedTerms(filters, field);
     const counts = {};
-    facet.terms.forEach(({ key, doc_count: count }) => {
+    terms.forEach(({ key, doc_count: count }) => {
         if (!count) return;
         if (include.length > 0 && !include.includes(key)) return;
         if (exclude.includes(key)) return;
@@ -204,7 +209,7 @@ const formatPercentage = (range) =>
 
 /**
  * Present tissues of a pathology report's `target_tissues` or
- * `non_target_tissues`, as "Subtype: percentage" labels
+ * `non_target_tissues`, as "percentage Subtype" labels, e.g. "0-10% Epidermis"
  * @param {Object[]} tissues report entries
  * @param {string} prefix field prefix, "target_tissue" or "non_target_tissue"
  * @returns {string[]}
@@ -215,7 +220,7 @@ export function formatReportTissues(tissues = [], prefix = 'target_tissue') {
         .map((entry) => {
             const subtype = entry[`${prefix}_subtype`];
             const percentage = formatPercentage(entry[`${prefix}_percentage`]);
-            return [subtype, percentage].filter(Boolean).join(': ');
+            return [percentage, subtype].filter(Boolean).join(' ');
         })
         .filter(Boolean);
 }

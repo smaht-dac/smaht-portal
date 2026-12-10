@@ -90,6 +90,12 @@ const PanelRow = ({ label, children, muted = false }) => (
 const valueOrNotAvailable = (value) =>
     value || value === 0 ? value : <span className="muted">n/a</span>;
 
+// One tissue per line, e.g. "0-10% Epidermis"
+const TissueLines = ({ tissues }) =>
+    tissues.length > 0
+        ? tissues.map((label) => <div key={label}>{label}</div>)
+        : valueOrNotAvailable(null);
+
 /**
  * Collapsible pathology report shown over the left of the slide: the sample,
  * tissue details and the report's outcome and findings
@@ -148,10 +154,10 @@ const PathologyReportPanel = ({ details, report, tissue, donor }) => {
                         <div className="panel-card">
                             <h5>Tissue Details</h5>
                             <PanelRow label="Target Tissue">
-                                {valueOrNotAvailable(targetTissues.join(', '))}
+                                <TissueLines tissues={targetTissues} />
                             </PanelRow>
                             <PanelRow label="Non-Target Tissue">
-                                {valueOrNotAvailable(nonTargetTissues.join(', '))}
+                                <TissueLines tissues={nonTargetTissues} />
                             </PanelRow>
                             <PanelRow label="Autolysis">
                                 {valueOrNotAvailable(

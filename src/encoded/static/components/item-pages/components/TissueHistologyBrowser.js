@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getTileSourceMicronsPerPixel } from './slideCalibration';
 
 const INFO_FIELDS = [
     { key: 'donorId', label: 'Donor ID' },
@@ -9,11 +10,6 @@ const INFO_FIELDS = [
     { key: 'collectionDate', label: 'Collection Date' },
     { key: 'notes', label: 'Notes' },
 ];
-
-// No item schema currently stores slide calibration (microns per pixel of the
-// full-resolution image), so this placeholder stands in for it until a real
-// field exists (e.g. on HistologyImage). Used to size the scale bar below.
-const DEFAULT_MICRONS_PER_PIXEL = 0.25;
 
 // "Nice" round scale-bar lengths (microns) to choose from as the user zooms.
 const SCALE_BAR_STEPS_UM = [
@@ -51,7 +47,7 @@ function isTiffUrl(source) {
  * navigator and a scale bar
  * @param {Object} props
  * @param {string|Object} props.tileSource DZI or tiled TIFF URL, or an OpenSeadragon tile source
- * @param {Object} props.tissueInfo values for the default "Sample Details" panel
+ * @param {Object} props.tissueInfo values for the default "Sample Details" panel. Its micronsPerPixel, if set, takes precedence over a TIFF's resolution tags.
  * @param {JSX.Element} props.panel replaces the default details panel, shown over the left of the slide
  */
 export const TissueHistologyBrowser = ({
@@ -60,9 +56,8 @@ export const TissueHistologyBrowser = ({
     panel = null,
 }) => {
     const viewerRef = useRef(null);
-    const toolbarRef = useRef(null);
     const osdInstance = useRef(null);
-    // OpenSeadragon draws the navigator into an element by id, kept inside the toolbar so both move together in full page mode
+    // OpenSeadragon draws the navigator into an element by id, inside the toolbar
     const navigatorId = useRef(
         `histology-navigator-${Math.random().toString(36).slice(2)}`
     );
@@ -72,12 +67,26 @@ export const TissueHistologyBrowser = ({
         canZoomOut: true,
         isHome: true,
     });
-    const [scaleBar, setScaleBar] = useState(null);
+    // Screen pixels per full-resolution image pixel at the current zoom
+    const [screenPxPerImagePx, setScreenPxPerImagePx] = useState(null);
+    // Calibration read from a tiled TIFF's resolution tags, null for DZI sources
+    const [fileMicronsPerPixel, setFileMicronsPerPixel] = useState(null);
     const [loadError, setLoadError] = useState(null);
 
+    // Without a known calibration the scale bar is hidden rather than guessed
     const micronsPerPixel =
-        tissueInfo.micronsPerPixel || DEFAULT_MICRONS_PER_PIXEL;
+        tissueInfo.micronsPerPixel || fileMicronsPerPixel || null;
     const displayInfo = { ...tissueInfo, micronsPerPixel };
+
+    let scaleBar = null;
+    if (micronsPerPixel && screenPxPerImagePx > 0) {
+        const micronsPerScreenPx = micronsPerPixel / screenPxPerImagePx;
+        const stepUm = pickScaleBarStepUm(micronsPerScreenPx);
+        scaleBar = {
+            widthPx: stepUm / micronsPerScreenPx,
+            label: formatScaleBarLabel(stepUm),
+        };
+    }
 
     useEffect(() => {
         let isMounted = true;
@@ -99,16 +108,17 @@ export const TissueHistologyBrowser = ({
                         { logLatency: false }
                     );
                 tileSources = slideSource;
+                if (isMounted) {
+                    setFileMicronsPerPixel(
+                        getTileSourceMicronsPerPixel(slideSource)
+                    );
+                }
             }
 
             if (!isMounted || !viewerRef.current) return;
 
             osdInstance.current = OpenSeadragon({
                 element: viewerRef.current,
-                // Registering our toolbar with OpenSeadragon lets it move the
-                // toolbar along with the viewer when entering/exiting full page
-                // mode, instead of it being left behind underneath the viewer.
-                toolbar: toolbarRef.current,
                 prefixUrl:
                     'https://openseadragon.github.io/openseadragon/images/',
                 tileSources,
@@ -152,46 +162,16 @@ export const TissueHistologyBrowser = ({
                 const p1 = viewport.imageToViewerElementCoordinates(
                     new OpenSeadragon.Point(1, 0)
                 );
-                const screenPxPerImagePx = Math.abs(p1.x - p0.x);
-                if (screenPxPerImagePx > 0) {
-                    const micronsPerScreenPx =
-                        micronsPerPixel / screenPxPerImagePx;
-                    const stepUm = pickScaleBarStepUm(micronsPerScreenPx);
-                    setScaleBar({
-                        widthPx: stepUm / micronsPerScreenPx,
-                        label: formatScaleBarLabel(stepUm),
-                    });
-                }
+                setScreenPxPerImagePx(Math.abs(p1.x - p0.x));
             };
 
             viewer.addHandler('open', updateViewerState);
             viewer.addHandler('update-viewport', updateViewerState);
-
-            // OpenSeadragon restores the page scroll on exit with a plain
-            // window.scrollTo, which Bootstrap's `scroll-behavior: smooth`
-            // turns into an animation from the top of the page that it gives
-            // up on after a few frames. Save the position ourselves and jump
-            // back to it instantly instead.
-            let savedScroll = null;
-            viewer.addHandler('pre-full-page', (event) => {
-                if (event.fullPage) {
-                    savedScroll = { left: window.scrollX, top: window.scrollY };
-                }
-            });
-
-            viewer.addHandler('full-page', (event) => {
-                setIsFullPage(event.fullPage);
-                if (!event.fullPage && savedScroll) {
-                    const { left, top } = savedScroll;
-                    savedScroll = null;
-                    window.requestAnimationFrame(() => {
-                        window.scrollTo({ left, top, behavior: 'instant' });
-                    });
-                }
-            });
         }
 
         setLoadError(null);
+        setFileMicronsPerPixel(null);
+        setScreenPxPerImagePx(null);
         // Opening a TIFF fetches its header before the viewer exists, so a missing
         // file or a blocked cross-origin request (e.g. S3 CORS) surfaces here
         initViewer().catch((error) => {
@@ -206,33 +186,43 @@ export const TissueHistologyBrowser = ({
                 osdInstance.current = null;
             }
         };
-    }, [tileSource, micronsPerPixel]);
+    }, [tileSource]);
 
-    // OpenSeadragon's full page mode (unlike browser fullscreen) has no
-    // built-in Esc handling, so listen for it only while full page is active
+    // Full page mode is a CSS class that pins the viewer over the window.
+    // OpenSeadragon's own full page mode moves only its canvas and toolbar to
+    // <body> and hides the rest of the page, so the toolbar loses its scoped
+    // styles and the scale bar and details panel disappear. OpenSeadragon
+    // notices the new container size by itself. While active, the page behind
+    // stops scrolling and Esc exits.
     useEffect(() => {
         if (!isFullPage) return;
 
-        const onKeyDown = (event) => {
-            if (event.key === 'Escape') {
-                osdInstance.current?.setFullPage(false);
-            }
-        };
+        const { overflow } = document.body.style;
+        document.body.style.overflow = 'hidden';
 
+        const onKeyDown = (event) => {
+            if (event.key === 'Escape') setIsFullPage(false);
+        };
         document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
+
+        return () => {
+            document.body.style.overflow = overflow;
+            document.removeEventListener('keydown', onKeyDown);
+        };
     }, [isFullPage]);
 
     const onZoomIn = () => osdInstance.current?.viewport.zoomBy(1.2);
     const onZoomOut = () => osdInstance.current?.viewport.zoomBy(0.8);
     const onGoHome = () => osdInstance.current?.viewport.goHome();
-    const onToggleFullPage = () =>
-        osdInstance.current?.setFullPage(!isFullPage);
+    const onToggleFullPage = () => setIsFullPage((fullPage) => !fullPage);
 
     return (
-        <div className="histology-viewer">
+        <div
+            className={
+                'histology-viewer' + (isFullPage ? ' is-full-page' : '')
+            }>
             <div className="histology-viewer-main">
-                <div className="histology-viewer-toolbar" ref={toolbarRef}>
+                <div className="histology-viewer-toolbar">
                     <div
                         className="histology-viewer-controls"
                         role="group"
