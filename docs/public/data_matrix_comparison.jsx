@@ -48,6 +48,23 @@
                 "matrixModeTabs": ["donor_assay"],
                 "showColumnSummary": false,
                 "showFacetTermsPanel": true,
+                "facetTermsPanelFields": [
+                    "access_status",
+                    "call_set.name",
+                    "donors.display_title",
+                    "donors.donor_groups",
+                    "donors.sex",
+                    "sample_summary.tissues",
+                    "assays.display_title",
+                    "sequencers.display_title",
+                    "file_format.display_title",
+                    "data_category",
+                    "data_type",
+                    "analysis_details",
+                    "software.display_title",
+                    "reference_genome.display_title",
+                    "sequencing_center.display_title"
+                ],
                 "dedupeBenchmarkingDsaAcrossTissues": true,
                 "idLabel": "benchmarking",
                 "baseBrowseFilesPath": "/search/"
@@ -79,7 +96,24 @@
                 "headerFor": null,
                 "idLabel": "production",
                 "showCountFor": true,
-                "showFacetTermsPanel": true
+                "showFacetTermsPanel": true,
+                "facetTermsPanelFields": [
+                    "access_status",
+                    "call_set.name",
+                    "donors.display_title",
+                    "donors.donor_groups",
+                    "donors.sex",
+                    "sample_summary.tissues",
+                    "assays.display_title",
+                    "sequencers.display_title",
+                    "file_format.display_title",
+                    "data_category",
+                    "data_type",
+                    "analysis_details",
+                    "software.display_title",
+                    "reference_genome.display_title",
+                    "sequencing_center.display_title"
+                ]
             }
         }
     ]}

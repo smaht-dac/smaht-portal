@@ -1411,7 +1411,7 @@ body[data-path="/statistics"] {
                 line-height: 1.1;
 
                 .icon {
-                    color: #9fb8ce;
+                    color: inherit;
                     font-size: 0.95em;
                 }
             }
@@ -1420,18 +1420,26 @@ body[data-path="/statistics"] {
                 display: none;
             }
 
+            // Same look as the matrix's own mode tabs (`.matrix-mode-tab`), so the selected
+            // dataset is as easy to spot as the selected Donor x Assay / Tissue x Assay view.
+            transition: background-color 160ms ease, color 160ms ease;
+
             &.is-inactive {
                 opacity: 1;
                 background: #ffffff;
-                color: #1f2f44;
-                border-color: #d4e1ec;
+                color: #4e6781;
+                border-color: #b7c9dc;
+
+                &:hover {
+                    background: #e9f2fb;
+                }
             }
 
             &.is-active {
-                background: #f1f9ff;
-                color: #1f2f44;
-                border-color: #bfd3e4;
-                border-bottom: 1px solid #bfd3e4;
+                background: #3d6a8f;
+                color: #ffffff;
+                border-color: #3d6a8f;
+                border-bottom: 1px solid #3d6a8f;
             }
         }
 

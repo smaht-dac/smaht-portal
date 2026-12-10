@@ -60,10 +60,21 @@ export default class DataMatrix extends React.PureComponent {
         'rowGroupsExtended',
         'rowSummaryCountsByGroup',
         'totalFiles',
-        'facetsForPanel',
-        'facetFiltersForPanel',
+        'summaryFacets',
         'resolvedValueChangeMap'
     ];
+
+    // Facets whose counts feed the matrix row summaries. The matrix request computes only these;
+    // the full facet list for the left panel is loaded separately (see loadPanelFacets).
+    static SUMMARY_FACET_FIELDS = ['donors.display_title', 'dataset'];
+
+    static withoutQueryParams(href, params) {
+        const [path, query = ''] = href.split('?');
+        const searchParams = new URLSearchParams(query);
+        _.forEach(params, (param) => searchParams.delete(param));
+        const queryString = searchParams.toString();
+        return queryString ? `${path}?${queryString}` : path;
+    }
 
     static isPlainObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 
@@ -676,6 +687,7 @@ export default class DataMatrix extends React.PureComponent {
             "matrixMode": normalizedInitialMatrixMode,
             "donorTissueAssay": DataMatrix.DONOR_TISSUE_ALL_ASSAYS,
             "availableDonorTissueAssays": [],
+            "summaryFacets": [],
             "facetsForPanel": [],
             "facetFiltersForPanel": [],
             "facetNavigationHref": props.query && props.query.url ? props.query.url : null
@@ -691,6 +703,8 @@ export default class DataMatrix extends React.PureComponent {
         // session / base query), so a filter change invalidates it. The Refresh
         // control bypasses it via loadSearchQueryResults({ forceRefresh: true }).
         this.tabCache = {};
+        // Search context (filters + session) of the last requested panel facets
+        this.panelFacetsKey = null;
         this.state = initialState;
     }
 
@@ -699,6 +713,7 @@ export default class DataMatrix extends React.PureComponent {
             clearTimeout(this.loadingDelayTimeout);
             this.loadingDelayTimeout = null;
         }
+        this.panelFacetsKey = null;
     }
 
     componentDidMount() {
@@ -1068,6 +1083,7 @@ export default class DataMatrix extends React.PureComponent {
     loadSearchQueryResults(options = {}) {
         const { forceRefresh = false } = options;
         const requestId = ++this.latestLoadRequestId;
+        this.loadPanelFacets({ forceRefresh });
         // Serve from the per-tab cache when this tab was already loaded under the
         // same filter/session context. Runs before any fetch; bumping requestId
         // above also cancels the commit of any in-flight request for the old tab.
@@ -1260,8 +1276,7 @@ export default class DataMatrix extends React.PureComponent {
             updatedState['isFetching'] = false;
             updatedState['loadingContext'] = null;
             updatedState['overallCounts'] = result.counts || null;
-            updatedState['facetsForPanel'] = result.facets || [];
-            updatedState['facetFiltersForPanel'] = result.filters || [];
+            updatedState['summaryFacets'] = result.facets || [];
             // Build row-summary overrides from backend facet counts.
             // Benchmarking uses two different row-group sections:
             // - cell lines should summarize by dataset
@@ -1423,8 +1438,6 @@ export default class DataMatrix extends React.PureComponent {
             updatedState[resultKey] = false;
             updatedState['isFetching'] = false;
             updatedState['loadingContext'] = null;
-            updatedState['facetsForPanel'] = [];
-            updatedState['facetFiltersForPanel'] = [];
             const commitLoadedState = () => {
                 if (requestId !== this.latestLoadRequestId) {
                     return;
@@ -1455,28 +1468,7 @@ export default class DataMatrix extends React.PureComponent {
         this.setState(
             { "isFetching": true },
             () => {
-                const { valueDelimiter = ' ', excludePrimaryColumnNoValue = true } = this.props;
-                const activeHref = this.getEffectiveFacetHref(requestUrl);
-                const [url, baseQueryString = ''] = requestUrl.split('?');
-                const [, activeQueryString = ''] = activeHref.split('?');
-                const baseQueryParamsByUrl = baseQueryString ? DataMatrix.parseQuery(baseQueryString) : {};
-                const activeQueryParamsByUrl = activeQueryString ? DataMatrix.parseQuery(activeQueryString) : {};
-
-                const mergeQueryParamsKeepingBase = (baseParams = {}, activeParams = {}) => {
-                    const merged = _.clone(activeParams);
-                    _.forEach(baseParams, (baseValue, key) => {
-                        const baseValues = Array.isArray(baseValue) ? baseValue : [baseValue];
-                        const activeValue = merged[key];
-                        const activeValues = typeof activeValue === 'undefined'
-                            ? []
-                            : (Array.isArray(activeValue) ? activeValue : [activeValue]);
-                        merged[key] = _.uniq([...(activeValues || []), ...baseValues]);
-                    });
-                    return merged;
-                };
-
-                const queryParamsByUrl = mergeQueryParamsKeepingBase(baseQueryParamsByUrl, activeQueryParamsByUrl);
-
+                const { valueDelimiter = ' ' } = this.props;
                 const colAggFields = Array.isArray(propColumnAggFields) ? propColumnAggFields : [propColumnAggFields];
                 const rowAggFields = [];
 
@@ -1510,21 +1502,17 @@ export default class DataMatrix extends React.PureComponent {
 
                 if (typeof requestUrl !== 'string' || !requestUrl) return;
 
-                const searchQueryParams = { field: [], type: 'File', limit: 'all' };
+                const [url] = requestUrl.split('?');
+                const searchFields = [];
 
                 _.forEach(rowAggFields || [], function (f, idx) {
                     if (typeof f === 'string') {
-                        searchQueryParams.field.push(f);
+                        searchFields.push(f);
                     } else {
-                        searchQueryParams.field.push(...f);
+                        searchFields.push(...f);
                     }
                 });
-                _.forEach(colAggFields || [], function (f, idx) {
-                    searchQueryParams.field.push(f);
-                    if (excludePrimaryColumnNoValue && idx === 0 && !queryParamsByUrl[f]) {
-                        searchQueryParams[f + '!'] = "No value";
-                    }
-                });
+                searchFields.push(...colAggFields);
 
                 //add additional field to populate row groups
                 if (autoPopulateRowGroupsProperty) {
@@ -1534,7 +1522,12 @@ export default class DataMatrix extends React.PureComponent {
                 }
 
                 const requestBody = {
-                    "search_query_params": _.extend({}, searchQueryParams, queryParamsByUrl),
+                    "search_query_params": {
+                        field: searchFields,
+                        ...this.getSearchQueryParams(),
+                        skip_default_facets: 'true',
+                        additional_facet: DataMatrix.SUMMARY_FACET_FIELDS
+                    },
                     "column_agg_fields": colAggFields,
                     "row_agg_fields": rowAggFields,
                     "flatten_values": true
@@ -1547,6 +1540,75 @@ export default class DataMatrix extends React.PureComponent {
                 ajax.load(url, (r) => commonCallback(r), 'POST', (r) => commonFallback(r), JSON.stringify(requestBody), {}, excludedHeaders);
             }
         );
+    }
+
+    /** Search filters for the active view: the base query's params merged with the user's facet selections. */
+    getSearchQueryParams() {
+        const { excludePrimaryColumnNoValue = true } = this.props;
+        const { query: { url: requestUrl, columnAggFields } } = this.state;
+        const parseHref = (href) => {
+            const [, queryString = ''] = href.split('?');
+            return queryString ? DataMatrix.parseQuery(queryString) : {};
+        };
+        const toArray = (value) => (typeof value === 'undefined' ? [] : [].concat(value));
+
+        const params = parseHref(this.getEffectiveFacetHref(requestUrl));
+        _.forEach(parseHref(requestUrl), (baseValue, key) => {
+            params[key] = _.uniq([...toArray(params[key]), ...toArray(baseValue)]);
+        });
+
+        const [primaryColumnField] = [].concat(columnAggFields);
+        const noValueFilter = (excludePrimaryColumnNoValue && primaryColumnField && !params[primaryColumnField])
+            ? { [primaryColumnField + '!']: 'No value' }
+            : {};
+        return { type: 'File', limit: 'all', ...noValueFilter, ...params };
+    }
+
+    /**
+     * Loads the left panel's facets independently of the matrix, which is the slower of the two requests.
+     * They depend only on the search filters, so switching matrix tabs reuses the loaded ones.
+     * With facetTermsPanelFields set, only those facets are computed; each one costs the search about the same.
+     */
+    loadPanelFacets({ forceRefresh = false } = {}) {
+        const { session, showFacetTermsPanel, facetTermsPanelFields } = this.props;
+        const { query: { url: requestUrl } } = this.state;
+        if (!showFacetTermsPanel || typeof requestUrl !== 'string' || !requestUrl) return;
+
+        const onlyPanelFields = Array.isArray(facetTermsPanelFields) && facetTermsPanelFields.length > 0;
+        const panelFacetParams = onlyPanelFields
+            ? { skip_default_facets: 'true', additional_facet: facetTermsPanelFields }
+            : {};
+
+        // URLSearchParams encodes like the backend does; any other encoding costs a redirect to the normalized URL.
+        const searchParams = new URLSearchParams();
+        _.forEach({ ...this.getSearchQueryParams(), limit: 0, ...panelFacetParams }, (values, field) => {
+            _.forEach([].concat(values), (value) => searchParams.append(field, value));
+        });
+        const searchQuery = searchParams.toString();
+        const key = JSON.stringify([session || null, searchQuery]);
+        if (!forceRefresh && key === this.panelFacetsKey) return;
+        this.panelFacetsKey = key;
+
+        const onLoad = (resp) => {
+            if (key !== this.panelFacetsKey) return;
+            if (!Array.isArray(resp?.facets)) {
+                this.panelFacetsKey = null; // failed; retry on the next load
+            }
+            // A filter's "remove" link becomes the next facet href, so it must not carry the facet-selection params.
+            const filters = _.map(resp?.filters || [], (filter) => (
+                (onlyPanelFields && typeof filter?.remove === 'string')
+                    ? { ...filter, remove: DataMatrix.withoutQueryParams(filter.remove, _.keys(panelFacetParams)) }
+                    : filter
+            ));
+            this.setState(
+                { facetsForPanel: resp?.facets || [], facetFiltersForPanel: filters },
+                () => ReactTooltip.rebuild()
+            );
+        };
+        const searchUrl = requestUrl.split('?')[0].replace('/data_matrix_aggregations/', '/search/');
+        const excludedHeaders = (requestUrl.slice(0, 4) === 'http') ? ['Authorization', 'Content-Type'] : null;
+        // Snovault answers an empty search with 404, still carrying its facets and filters.
+        ajax.load(`${searchUrl}?${searchQuery}`, onLoad, 'GET', onLoad, null, {}, excludedHeaders);
     }
 
     getEffectiveFacetHref(requestUrl = null) {
@@ -1662,8 +1724,7 @@ export default class DataMatrix extends React.PureComponent {
                     counts: { ...zeroCounts }
                 };
             });
-        const facetsForPanel = this.state?.facetsForPanel || [];
-        const donorFacet = _.findWhere(facetsForPanel, { field: 'donors.display_title' });
+        const donorFacet = _.findWhere(this.state?.summaryFacets || [], { field: 'donors.display_title' });
         const donorValueMap = this.props?.valueChangeMap?.donor || {};
         const hasAssayFilter = donorTissueAssay && donorTissueAssay !== DataMatrix.DONOR_TISSUE_ALL_ASSAYS;
         // In donor-tissue mode with assay filtering, facet counts no longer represent global donor totals,
