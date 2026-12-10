@@ -1147,6 +1147,29 @@ def test_recent_release_days_lightweight():
     assert "date_created_date.from=2026-04-24" in day_item.get("query", "")
 
 
+def test_recent_release_days_skips_default_facets():
+    request = TestPyramidRequest({"nmonths": 6})
+    captured = {}
+
+    def mock_make_search_subreq(request, path, method):
+        captured["path"] = path
+        return request
+
+    def mock_search(context, request, custom_aggregations=None):
+        captured["custom_aggregations"] = custom_aggregations
+        return {}
+
+    module = "encoded.endpoints.recent_files_summary.recent_files_summary"
+    with patch("encoded.endpoints.endpoint_utils._get_today", return_value=datetime(2026, 4, 25)), \
+            patch(f"{module}.snovault_make_search_subreq", side_effect=mock_make_search_subreq), \
+            patch(f"{module}.snovault_search", side_effect=mock_search):
+        recent_release_days(request)
+
+    assert "skip_default_facets=true" in captured["path"]
+    assert "limit=0" in captured["path"]
+    assert captured["custom_aggregations"]
+
+
 def test_recent_release_days_excludes_zero_count_days():
     request = TestPyramidRequest({
         "date_property_name": "date_created",
