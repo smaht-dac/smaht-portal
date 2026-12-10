@@ -823,6 +823,26 @@
             padding-left: 2.5rem;
         }
 
+        // Paragraph with an inline icon (e.g. a substitution image in RST), centered vertically on the text
+        p.text-with-icon {
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+        }
+
+        // Captioned image from the RST figure directive
+        div.figure {
+            display: block;
+            text-align: center;
+
+            p.caption {
+                margin-top: 0.5rem;
+                font-size: 0.875em;
+                font-style: italic;
+                color: var(--bs-secondary-color);
+            }
+        }
+
         pre {
             margin-top: 1rem;
             margin-bottom: 1rem;
