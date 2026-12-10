@@ -26,6 +26,7 @@ Design (see CHANGELOG / docs/source/manifest.rst):
   column parameters. ``X-Manifest-Requested`` / ``X-Manifest-Rows`` report how many
   distinct identifiers were supplied and how many rows came back; the difference
   covers nonexistent, hidden and out-of-allowlist donors alike (no oracle).
+  ## QUESTION - should this be narrowed to only allow a particular identifier?
 * **Permissions follow ``principals_allowed``.** Root documents are filtered in ES with
   ``build_permission_filter`` plus a per-type status allowlist, and every nested linked
   object (child items, and the paired Donor) is re-checked in Python by
@@ -104,9 +105,13 @@ MAX_ES_SECONDS = 50
 # Per-type status allowlists, each a subset of the statuses approved for the manifest.
 # Open-shape rows are Donors in an open tier only (a Donor carrying ``in review`` or a
 # protected status is never an open-shape row). Protected-shape rows are ProtectedDonors
-# in a protected tier or ``in review``; their linked child items may carry any approved
+# in a protected tier or ``in review``; 
+# THIS NEEDS MODIFICATION AS a donor item can be in review and it's manifest shape should only be of the open shape - only ProtectedDonors need a protected shape. 
+# 
+# their linked child items may carry any approved
 # status, so permitted open-tier clinical data is included alongside protected data.
 DONOR_STATUSES = ('open', 'open-early', 'open-network')
+# see note above
 PROTECTED_STATUSES = ('protected', 'protected-early', 'protected-network', 'in review')
 LINKED_STATUSES = DONOR_STATUSES + PROTECTED_STATUSES
 
