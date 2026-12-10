@@ -17,18 +17,22 @@
         background: linear-gradient(to bottom right, #ddffe2 0%, #ffffff 100%);
     }
 
+    // The shared item page tab bar rule sets a gray background and outranks the mixin's
+    .tabs-bar-outer div.tabs-bar {
+        background-color: #f5f9fb;
+    }
+
     // Slide tabs hold a label button and a close button, styled as one tab
     // Same heights as the File, Donor and Publication tab bars: a 39px bar with tabs 37px tall
-    // between its top and bottom lines, and the active tab 39px to cover them. Those pages let the
-    // active tab overflow the bar's borders (overflow: visible), but here the bar must keep
-    // scrolling sideways when many slides are open, so its lines are inset shadows inside the 39px.
+    // and the active tab 39px. Those pages let the active tab overflow the bar (overflow:
+    // visible), but here the bar must keep scrolling sideways when many slides are open.
     @include media-breakpoint-up(lg) {
         .tabs-bar-outer div.tabs-bar {
             height: 39px;
             overflow-y: hidden;
             border-top: none;
             border-bottom: none;
-            box-shadow: inset 0 1px 0 $porcelain, inset 0 -1px 0 #bbc5d8;
+            box-shadow: none;
 
             > .tab-item {
                 height: 37px;

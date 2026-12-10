@@ -3301,9 +3301,18 @@ File, Donor, and Publication Overview Styles
 		width: 100%;
 		height: 800px;
 		background-color: #000;
+	}
 
-		&.fullpage {
+	// Expanded: the viewer, toolbar, scale bar and details panel cover the window
+	&.is-full-page {
+		.histology-viewer-main {
+			position: fixed;
+			inset: 0;
 			z-index: 2147483000;
+		}
+
+		.histology-viewer-osd {
+			height: 100%;
 		}
 	}
 
@@ -3318,16 +3327,6 @@ File, Donor, and Publication Overview Styles
 		align-items: flex-end;
 		gap: 10px;
 		font-family: 'Inter';
-
-		// OpenSeadragon reparents the toolbar to <body> and applies this
-		// class while the viewer is in full-page mode, so it must be able
-		// to position itself independently of `.histology-viewer-main`.
-		&.fullpage {
-			position: fixed;
-			top: 14px;
-			right: 14px;
-			z-index: 2147483001;
-		}
 	}
 
 	.histology-viewer-controls {
