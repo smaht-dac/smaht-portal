@@ -690,6 +690,7 @@ export default class DataMatrix extends React.PureComponent {
             "summaryFacets": [],
             "facetsForPanel": [],
             "facetFiltersForPanel": [],
+            "isLoadingPanelFacets": false,
             "facetNavigationHref": props.query && props.query.url ? props.query.url : null
         };
         if (normalizedInitialMatrixMode !== DataMatrix.MATRIX_MODES.DONOR_ASSAY) {
@@ -1601,10 +1602,11 @@ export default class DataMatrix extends React.PureComponent {
                     : filter
             ));
             this.setState(
-                { facetsForPanel: resp?.facets || [], facetFiltersForPanel: filters },
+                { facetsForPanel: resp?.facets || [], facetFiltersForPanel: filters, isLoadingPanelFacets: false },
                 () => ReactTooltip.rebuild()
             );
         };
+        this.setState({ isLoadingPanelFacets: true });
         const searchUrl = requestUrl.split('?')[0].replace('/data_matrix_aggregations/', '/search/');
         const excludedHeaders = (requestUrl.slice(0, 4) === 'http') ? ['Authorization', 'Content-Type'] : null;
         // Snovault answers an empty search with 404, still carrying its facets and filters.
@@ -2296,7 +2298,7 @@ export default class DataMatrix extends React.PureComponent {
             rowGroups, showRowGroups, rowGroupsExtended, showRowGroupsExtended,
             colorRanges, xAxisLabel, yAxisLabel, showAxisLabels, showColumnSummary,
             colorRangeBaseColor, colorRangeSegments, colorRangeSegmentStep, summaryBackgroundColor,
-            defaultOpen = false, totalFiles, countFor, overallCounts, facetsForPanel, facetFiltersForPanel, isFetching,
+            defaultOpen = false, totalFiles, countFor, overallCounts, facetsForPanel, facetFiltersForPanel, isLoadingPanelFacets, isFetching,
             matrixMode, donorTissueAssay, availableDonorTissueAssays, rowSummaryCountsByGroup, loadingContext,
             isScreenshotting, _results: rawResults, resolvedValueChangeMap
         } = this.state;
@@ -2550,8 +2552,29 @@ export default class DataMatrix extends React.PureComponent {
                                                 return includedFacetFields.has(facet.field);
                                             });
 
+                                            // The panel loads after the matrix; show where it will appear instead of leaving it blank.
+                                            const panelSpinner = (
+                                                <div className="matrix-refresh-overlay matrix-facet-terms-loading d-flex justify-content-center align-items-center">
+                                                    <i className="icon icon-spin icon-circle-notch fas" />
+                                                </div>
+                                            );
+
                                             if (visibleFacets.length === 0) {
-                                                return null;
+                                                if (!isLoadingPanelFacets) {
+                                                    return null;
+                                                }
+                                                return (
+                                                    <div className="matrix-facet-terms-wrapper">
+                                                        {typeof totalFiles === 'number' ? (
+                                                            <div className="matrix-total-files-count">
+                                                                {`${effectiveTotalFiles.toLocaleString()} Files`}
+                                                            </div>
+                                                        ) : null}
+                                                        <div className="matrix-facet-terms-panel mt-1 search-view-controls-and-results position-relative" style={{ minHeight: '160px' }}>
+                                                            {isRefreshing ? null : panelSpinner}
+                                                        </div>
+                                                    </div>
+                                                );
                                             }
 
                                             return (
@@ -2561,7 +2584,8 @@ export default class DataMatrix extends React.PureComponent {
                                                             {`${effectiveTotalFiles.toLocaleString()} Files`}
                                                         </div>
                                                     ) : null}
-                                                    <div className="matrix-facet-terms-panel mt-1 search-view-controls-and-results">
+                                                    <div className="matrix-facet-terms-panel mt-1 search-view-controls-and-results position-relative">
+                                                        {isLoadingPanelFacets && !isRefreshing ? panelSpinner : null}
                                                         <FacetList
                                                             facets={visibleFacets}
                                                             context={{ filters: facetFiltersForPanel || [] }}
