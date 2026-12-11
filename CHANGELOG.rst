@@ -7,6 +7,16 @@ smaht-portal
 Change Log
 ----------
 
+3.0.1
+=====
+
+`PR 811: WF Schema validation for RIN <https://github.com/smaht-dac/smaht-portal/pull/811>`_
+
+* Add Library edit validator requiring ``rna_integrity_number`` on linked RNA analytes, unless the
+  assay is exempt (e.g. ResolveOME RNA). Not run on POST, as loadxl posts Analytes without RIN first
+* Add ``rna_integrity_number_exempt`` to Assay schema to mark exempt assays
+
+
 3.0.0
 =====
 
