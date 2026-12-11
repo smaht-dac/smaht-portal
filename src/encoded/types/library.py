@@ -30,11 +30,6 @@ ASSAY_DEPENDENT = {
     "target_monomer_size": ["bulk_mas_iso_seq"]
 }
 
-# Assays whose RNA analytes are not required to have `rna_integrity_number`
-# (single-cell ResolveOME RNA, where RIN is not measured per cell).
-# NOTE: keep in step with RIN_EXEMPT_ASSAYS in submitr validators/analyte_rin_validator.py.
-RIN_EXEMPT_ASSAYS = ["resolveome_rna"]
-
 def _build_library_embedded_list():
     """Embeds for search on libraries."""
     return [
@@ -160,14 +155,13 @@ def check_rna_integrity_number(request, analytes: List[str], assay: str):
     """Check that all RNA analytes linked to the library have `rna_integrity_number`.
 
     RIN lives on Analyte, but the assay lives on Library, so this is enforced here.
-    Assays in `RIN_EXEMPT_ASSAYS` (e.g. single-cell ResolveOME RNA) are exempt.
+    Assays with `rna_integrity_number_exempt` set (e.g. single-cell ResolveOME RNA) are exempt.
     """
-    assay_id = item_utils.get_identifier(
-        get_item_or_none(request, assay, 'assays') or {}
-    )
-    if assay_id in RIN_EXEMPT_ASSAYS:
+    assay_item = get_item_or_none(request, assay, 'assays') or {}
+    if assay_utils.is_rna_integrity_number_exempt(assay_item):
         return request.validated.update({})
-    
+    assay_id = item_utils.get_identifier(assay_item)
+
     missing = []
     for analyte in analytes:
         analyte_item = get_item_or_none(request, analyte, 'analytes') or {}

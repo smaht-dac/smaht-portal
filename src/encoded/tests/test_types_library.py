@@ -15,7 +15,6 @@ from .utils import (
 )
 
 from ..item_utils import item as item_utils
-from ..types.library import RIN_EXEMPT_ASSAYS
 
 
 @pytest.mark.workbook
@@ -159,7 +158,8 @@ def test_resolveome_rna_assay(
 ) -> Dict[str, Any]:
     """Single-cell ResolveOME RNA assay (exempt from RIN requirement)."""
     item = {
-        "identifier": RIN_EXEMPT_ASSAYS[0],
+        "identifier": "resolveome_rna",
+        "rna_integrity_number_exempt": True,
         "title": "ResolveOME RNA",
         "code": "106",
         "submission_centers": [test_submission_center["uuid"]],
