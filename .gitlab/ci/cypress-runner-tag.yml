@@ -1,0 +1,7 @@
+# Included when SMAHT_CYPRESS_RUNNER_TAG is set: send the Cypress jobs to the
+# tagged Docker-executor runner. Without it they go to any untagged-capable
+# instance runner. Cypress needs no AWS access and no privileged mode.
+
+.smaht-cypress-runner:
+  tags:
+    - $SMAHT_CYPRESS_RUNNER_TAG
