@@ -10,6 +10,8 @@ Change Log
 3.0.1
 =====
 
+`PR 813: ci: add GitLab CI pilot replicating GitHub Actions jobs <https://github.com/smaht-dac/smaht-portal/pull/813>`_
+
 * Add a GitLab CI pilot (``.gitlab-ci.yml``, ``.gitlab/ci/``) that replicates the GitHub Actions
   UNIT, DOCKER and Cypress jobs on HMS GitLab alongside the existing workflows; it stays off until
   ``SMAHT_GITLAB_CI_ENABLED`` is set. Setup, runner, AWS and Checkmarx prerequisites are documented
