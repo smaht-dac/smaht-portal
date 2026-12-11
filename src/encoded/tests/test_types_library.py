@@ -1,6 +1,11 @@
+import json
+from pathlib import Path
+from typing import Any, Dict, Union
+from uuid import uuid4
+
 import pytest
+from snovault.loadxl import LoadGenWrapper, load_all_gen
 from webtest.app import TestApp
-from typing import Dict, Any
 
 from .utils import (
     get_item_from_search,
@@ -213,17 +218,33 @@ def test_rna_analyte_no_rin(
     )
 
 
+def test_rna_integrity_number_not_checked_on_post(
+    testapp: TestApp,
+    test_submission_center: Dict[str, Any],
+    test_rna_assay: Dict[str, Any],
+    test_rna_analyte_no_rin: Dict[str, Any],
+) -> None:
+    """RIN is not checked on POST, as loadxl POSTs Analytes without RIN in its first round."""
+    post_body = {
+        "submitted_id": "TEST_LIBRARY_RIN-POST",
+        "submission_centers": [test_submission_center["uuid"]],
+        "assay": test_rna_assay["uuid"],
+        "analytes": [test_rna_analyte_no_rin["uuid"]],
+    }
+    post_item(testapp, post_body, "library", status=201)
+
+
 @pytest.mark.parametrize(
     "assay_fixture,analyte_fixture,expected_status",
     [
-        ("test_rna_assay", "test_rna_analyte_with_rin", 201),  # RIN present, not exempt
+        ("test_rna_assay", "test_rna_analyte_with_rin", 200),  # RIN present, not exempt
         ("test_rna_assay", "test_rna_analyte_no_rin", 422),  # RIN missing, not exempt
-        ("test_resolveome_rna_assay", "test_rna_analyte_with_rin", 201),  # RIN present, exempt
-        ("test_resolveome_rna_assay", "test_rna_analyte_no_rin", 201),  # RIN missing, exempt
-        ("test_assay", "test_analyte", 201),  # DNA analyte, RIN not applicable
+        ("test_resolveome_rna_assay", "test_rna_analyte_with_rin", 200),  # RIN present, exempt
+        ("test_resolveome_rna_assay", "test_rna_analyte_no_rin", 200),  # RIN missing, exempt
+        ("test_assay", "test_analyte", 200),  # DNA analyte, RIN not applicable
     ],
 )
-def test_validate_rna_integrity_number_on_post(
+def test_validate_rna_integrity_number_on_edit(
     testapp: TestApp,
     test_submission_center: Dict[str, Any],
     request: pytest.FixtureRequest,
@@ -234,32 +255,83 @@ def test_validate_rna_integrity_number_on_post(
     """RIN required on RNA analytes for libraries, except for ResolveOME scRNA assays."""
     assay = request.getfixturevalue(assay_fixture)
     analyte = request.getfixturevalue(analyte_fixture)
-    post_body = {
-        "submitted_id": "TEST_LIBRARY_RIN-CHECK",
-        "submission_centers": [test_submission_center["uuid"]],
-        "assay": assay["uuid"],
-        "analytes": [analyte["uuid"]],
-    }
-    response = post_item(testapp, post_body, "library", status=expected_status)
+    library = post_item(
+        testapp,
+        {
+            "submitted_id": "TEST_LIBRARY_RIN-CHECK",
+            "submission_centers": [test_submission_center["uuid"]],
+            "assay": assay["uuid"],
+            "analytes": [analyte["uuid"]],
+        },
+        "library",
+    )
+    response = patch_item(
+        testapp, {"a260_a280_ratio": 2.0}, library["uuid"], status=expected_status
+    )
     if expected_status == 422:
         assert "rna_integrity_number" in str(response)
         assert "TEST_ANALYTE_HELA-RNA-NO-RIN" in str(response)
 
 
-def test_validate_rna_integrity_number_on_post_force_pass(
+def _load_inserts(testapp: TestApp, inserts_dir: str) -> Union[Exception, None]:
+    """Load inserts via loadxl as `load_all` does, returning an Exception on failure.
+
+    Skips setting `last_modified`, which links to the loadxl User (only in the workbook).
+    """
+    gen = LoadGenWrapper(load_all_gen(testapp, inserts_dir, [], noset_last_modified=True))
+    for _ in gen:
+        pass
+    return None if gen.caught is None else Exception(gen.caught)
+
+
+@pytest.mark.parametrize(
+    "analyte_rin,expected_error",
+    [
+        ({"rna_integrity_number": 8.5, "rna_integrity_number_instrument": "Agilent Bioanalyzer"}, False),
+        ({}, True),
+    ],
+)
+def test_validate_rna_integrity_number_with_loadxl(
     testapp: TestApp,
+    tmp_path: Path,
     test_submission_center: Dict[str, Any],
+    test_cell_culture_sample: Dict[str, Any],
     test_rna_assay: Dict[str, Any],
-    test_rna_analyte_no_rin: Dict[str, Any],
+    analyte_rin: Dict[str, Any],
+    expected_error: bool,
 ) -> None:
-    """RIN check can be bypassed with ?force_pass."""
-    post_body = {
-        "submitted_id": "TEST_LIBRARY_RIN-FORCE-PASS",
+    """Analyte and Library loaded together via loadxl (as for submissions and inserts).
+
+    loadxl POSTs the Analyte without RIN in its first round, so the Library must not fail
+    then; RIN is checked when loadxl PATCHes the Library in its second round.
+    """
+    analyte_uuid = str(uuid4())
+    analyte = {
+        "uuid": analyte_uuid,
+        "submitted_id": "TEST_ANALYTE_LOADXL-RNA",
+        "submission_centers": [test_submission_center["uuid"]],
+        "molecule": ["RNA"],
+        "molecule_detail": ["Total RNA"],
+        "samples": [test_cell_culture_sample["uuid"]],
+        **analyte_rin,
+    }
+    library = {
+        "uuid": str(uuid4()),
+        "submitted_id": "TEST_LIBRARY_LOADXL-RNA",
         "submission_centers": [test_submission_center["uuid"]],
         "assay": test_rna_assay["uuid"],
-        "analytes": [test_rna_analyte_no_rin["uuid"]],
+        "analytes": [analyte_uuid],
     }
-    testapp.post_json("/library?force_pass", post_body, status=201)
+    (tmp_path / "analyte.json").write_text(json.dumps([analyte]))
+    (tmp_path / "library.json").write_text(json.dumps([library]))
+
+    result = _load_inserts(testapp, f"{tmp_path}/")
+
+    if expected_error:
+        assert isinstance(result, Exception)
+        assert "rna_integrity_number is required" in str(result)
+    else:
+        assert not result, repr(result)
 
 
 def test_validate_rna_integrity_number_on_patch(

@@ -138,17 +138,12 @@ def check_assay_specific_properties(request, assay: str, properties: List[str]):
     return request.validated.update({})
 
 
-@link_related_validator
-def validate_rna_integrity_number_on_add(context, request):
-    """Check that RNA analytes have `rna_integrity_number` unless the assay is exempt on add."""
-    if 'force_pass' in request.query_string:
-        return
-    data = request.json
-    analytes = data.get('analytes', [])
-    assay = data.get('assay')
-    return check_rna_integrity_number(request, analytes, assay)
-
-
+# NOTE: Do not add a POST (add) version of this validator. RIN on linked Analytes is only
+# reliable after loadxl's second pass. loadxl (used for submissions and inserts) first
+# POSTs each item with only its required and identifying fields, so an Analyte created in
+# the same load has no `rna_integrity_number` yet when its Library is POSTed, and a POST
+# check would reject valid submissions. loadxl then PATCHes every item with its full
+# contents (Analytes before Libraries), and this validator runs on that PATCH.
 @link_related_validator
 def validate_rna_integrity_number_on_edit(context, request):
     """Check that RNA analytes have `rna_integrity_number` unless the assay is exempt on edit."""
@@ -193,7 +188,6 @@ def check_rna_integrity_number(request, analytes: List[str], assay: str):
 LIBRARY_ADD_VALIDATORS = SUBMITTED_ITEM_ADD_VALIDATORS + [
     validate_molecule_specific_assay_on_add,
     validate_assay_specific_properties_on_add,
-    validate_rna_integrity_number_on_add,
 ]
 
 @view_config(
