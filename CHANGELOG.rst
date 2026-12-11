@@ -7,6 +7,15 @@ smaht-portal
 Change Log
 ----------
 
+3.0.1
+=====
+
+* Add a GitLab CI pilot (``.gitlab-ci.yml``, ``.gitlab/ci/``) that replicates the GitHub Actions
+  UNIT, DOCKER and Cypress jobs on HMS GitLab alongside the existing workflows; it stays off until
+  ``SMAHT_GITLAB_CI_ENABLED`` is set. Setup, runner, AWS and Checkmarx prerequisites are documented
+  in ``docs/operations/gitlab_ci.md``
+
+
 3.0.0
 =====
 

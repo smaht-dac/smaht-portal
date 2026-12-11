@@ -1,0 +1,21 @@
+# Runner templates for SMAHT_CI_EXECUTOR=codebuild (the default).
+#
+# AWS CodeBuild-hosted GitLab runner: the CodeBuild runner project named by
+# SMAHT_CODEBUILD_PROJECT receives each queued job through its GitLab webhook
+# and starts one ephemeral build per job. The first tag must keep this exact
+# shape (CodeBuild maps it to the pipeline job and stops the build if the
+# pipeline is canceled); see docs/operations/gitlab_ci.md.
+#
+# CodeBuild uses the shell executor, so `image:` and `services:` do not apply:
+# the job runs inside the CodeBuild build container, which needs privileged
+# mode for the DOCKER job's Docker daemon.
+
+.smaht-unit-runner:
+  tags:
+    - codebuild-${SMAHT_CODEBUILD_PROJECT}-$CI_PROJECT_ID-$CI_PIPELINE_IID-$CI_JOB_NAME
+    - image:${SMAHT_CODEBUILD_IMAGE}
+
+.smaht-docker-runner:
+  tags:
+    - codebuild-${SMAHT_CODEBUILD_PROJECT}-$CI_PROJECT_ID-$CI_PIPELINE_IID-$CI_JOB_NAME
+    - image:${SMAHT_CODEBUILD_IMAGE}

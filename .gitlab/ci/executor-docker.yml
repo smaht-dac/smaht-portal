@@ -1,0 +1,28 @@
+# Runner templates for SMAHT_CI_EXECUTOR=docker.
+#
+# A GitLab Runner with the Docker executor, selected by SMAHT_RUNNER_TAG. The
+# DOCKER job uses Docker-in-Docker, so that runner must allow privileged
+# containers. In SMAHT_AWS_AUTH=runner mode the runner host's own role supplies
+# AWS credentials; prefer oidc on a runner shared with other projects.
+
+.smaht-unit-runner:
+  # Debian bookworm with Python 3.11; unit-setup.sh adds PostgreSQL and Node.js.
+  image: python:3.11-bookworm
+  tags:
+    - $SMAHT_RUNNER_TAG
+
+.smaht-docker-runner:
+  image: docker:27
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: /certs/client
+  before_script:
+    # The docker image is Alpine and has no bash for the job scripts.
+    - apk add --no-cache bash
+  tags:
+    - $SMAHT_RUNNER_TAG

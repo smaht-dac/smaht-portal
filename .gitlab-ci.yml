@@ -1,0 +1,163 @@
+# GitLab CI pilot for smaht-portal: runs alongside the GitHub Actions workflows.
+#
+# Behavioral source: .github/workflows/main.yml (UNIT, DOCKER) and
+# .github/workflows/cypress-integration-*.yml (Cypress). Those workflows remain
+# the CI of record; this pipeline replicates them on HMS GitLab
+# (gitlab.srce.hms.harvard.edu). It does not deploy anything: SRCE deployments
+# keep their existing CodeBuild path.
+#
+# Setup, variables, runner and AWS choices: docs/operations/gitlab_ci.md.
+#
+# Nothing runs until a maintainer sets SMAHT_GITLAB_CI_ENABLED=true on the
+# GitLab project, so mirroring this file to GitLab before the runner and AWS
+# role exist cannot leave jobs stuck waiting for a runner.
+
+workflow:
+  name: "smaht-portal CI ($CI_PIPELINE_SOURCE: $CI_COMMIT_REF_NAME)"
+  rules:
+    - if: $SMAHT_GITLAB_CI_ENABLED != "true"
+      when: never
+    # Untrusted code paths: merge-request pipelines (including forks) and external
+    # (GitHub) pull-request pipelines never get a pipeline here. Every job below
+    # needs a protected variable, an AWS role or a privileged runner.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "external_pull_request_event"
+      when: never
+    - if: $CI_PIPELINE_SOURCE =~ /^(push|web|schedule|api)$/
+
+variables:
+  # --- Pipeline switches (override as GitLab project/group CI/CD variables) ---
+  # Runner selection: "codebuild" (CodeBuild-hosted GitLab runner) or "docker"
+  # (a tagged GitLab Runner using the Docker executor). Read by include:rules,
+  # which only sees project/group/pipeline variables, so it is documented here
+  # rather than defaulted here.
+  #   SMAHT_CI_EXECUTOR
+  # AWS authentication for UNIT: "oidc" (GitLab ID token -> SMAHT_AWS_ROLE_ARN)
+  # or "runner" (the runner's own role, e.g. the CodeBuild service role).
+  SMAHT_AWS_AUTH: "oidc"
+  # Audience of the GitLab ID token; must equal the IAM OIDC provider's client ID.
+  SMAHT_AWS_OIDC_AUDIENCE: "https://gitlab.srce.hms.harvard.edu"
+  # The only project allowed to run AWS-backed jobs (forks have another path).
+  SMAHT_CANONICAL_PROJECT_PATH: "smaht/smaht-portal"
+  # Dedicated CodeBuild runner project (SMAHT_CI_EXECUTOR=codebuild). Not one of
+  # the SRCE deploy projects.
+  SMAHT_CODEBUILD_PROJECT: "smaht-portal-gitlab-ci"
+  # CodeBuild curated image for runner builds: Ubuntu 22.04, as GitHub's ubuntu-22.04.
+  SMAHT_CODEBUILD_IMAGE: "ubuntu-7.0"
+  # Cypress image (Node 20, as actions/setup-node in the GitHub workflows; Chrome).
+  SMAHT_CYPRESS_IMAGE: "cypress/browsers:node-20.18.0-chrome-130.0.6723.69-1-ff-131.0.3-edge-130.0.2849.52-1"
+  SMAHT_PG_VERSION: "11"
+  SMAHT_NODE_MAJOR: "20"
+  AWS_DEFAULT_REGION: "us-east-1"
+  # Cypress target for a scheduled or manually run pipeline. Empty means a normal
+  # UNIT + DOCKER pipeline; a target runs only that Cypress suite.
+  SMAHT_CYPRESS_TARGET:
+    value: ""
+    options: ["", "data", "staging", "devtest", "wolf"]
+    description: "Run only the Cypress suite against this environment (empty runs UNIT and DOCKER)."
+
+stages:
+  - test
+  - cypress
+
+include:
+  - local: .gitlab/ci/executor-codebuild.yml
+    rules:
+      - if: $SMAHT_CI_EXECUTOR == null || $SMAHT_CI_EXECUTOR == "" || $SMAHT_CI_EXECUTOR == "codebuild"
+  - local: .gitlab/ci/executor-docker.yml
+    rules:
+      - if: $SMAHT_CI_EXECUTOR == "docker"
+  - local: .gitlab/ci/cypress-runner-tag.yml
+    rules:
+      - if: $SMAHT_CYPRESS_RUNNER_TAG
+
+# UNIT and DOCKER run only on protected branches of the canonical project, from
+# a push, the Run pipeline button or the API (never schedules, which are
+# reserved for Cypress). Protected refs are what the AWS role trusts.
+.smaht-trusted:
+  rules:
+    - if: $SMAHT_CYPRESS_TARGET
+      when: never
+    - if: $CI_PROJECT_PATH != $SMAHT_CANONICAL_PROJECT_PATH
+      when: never
+    - if: $CI_COMMIT_BRANCH && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(push|web|api)$/
+
+unit:
+  stage: test
+  extends:
+    - .smaht-trusted
+    - .smaht-unit-runner
+  variables:
+    # Collision-safe across jobs and providers: "-gl-" keeps GitLab IDs apart
+    # from GitHub's smaht-test-indexing-<run_number>-- prefix, CI_JOB_ID is unique
+    # on the GitLab instance, "-test-" makes snovault use it verbatim, and the
+    # trailing "-" stops the cleanup wildcard matching a longer ID.
+    TEST_JOB_ID: "smaht-test-indexing-gl-${CI_PIPELINE_ID}-${CI_JOB_ID}-"
+  id_tokens:
+    SMAHT_AWS_ID_TOKEN:
+      aud: $SMAHT_AWS_OIDC_AUDIENCE
+  script:
+    - bash .gitlab/ci/unit-setup.sh
+    - bash .gitlab/ci/unit-run.sh
+  after_script:
+    - bash .gitlab/ci/unit-cleanup.sh
+
+docker:
+  stage: test
+  extends:
+    - .smaht-trusted
+    - .smaht-docker-runner
+  # Deliberate deviation from GitHub: the image build needs no AWS access, so
+  # this job gets no ID token and does not configure AWS credentials.
+  script:
+    - bash .gitlab/ci/docker-build.sh
+
+# Cypress: replicates the four cypress-integration-*.yml workflows. Run one from
+# Build > Pipelines > Run pipeline with SMAHT_CYPRESS_TARGET, or from a pipeline
+# schedule that sets it (see docs/operations/gitlab_ci.md for the data and
+# staging schedules). Protected refs only: the Auth0 secret can sign in as any
+# portal user on the target environment.
+.smaht-cypress:
+  stage: cypress
+  image: $SMAHT_CYPRESS_IMAGE
+  extends: .smaht-cypress-runner
+  parallel: 5
+  needs: []
+  script:
+    - bash .gitlab/ci/cypress-run.sh
+
+.smaht-cypress-runner: {}
+
+.smaht-cypress-rules:
+  rules:
+    - if: $CI_PROJECT_PATH != $SMAHT_CANONICAL_PROJECT_PATH
+      when: never
+    - if: $CI_COMMIT_REF_PROTECTED != "true"
+      when: never
+    - if: $CI_PIPELINE_SOURCE !~ /^(schedule|web|api)$/
+      when: never
+
+cypress-data:
+  extends: .smaht-cypress
+  rules:
+    - !reference [.smaht-cypress-rules, rules]
+    - if: $SMAHT_CYPRESS_TARGET == "data"
+
+cypress-staging:
+  extends: .smaht-cypress
+  rules:
+    - !reference [.smaht-cypress-rules, rules]
+    - if: $SMAHT_CYPRESS_TARGET == "staging"
+
+cypress-devtest:
+  extends: .smaht-cypress
+  rules:
+    - !reference [.smaht-cypress-rules, rules]
+    - if: $SMAHT_CYPRESS_TARGET == "devtest"
+
+cypress-wolf:
+  extends: .smaht-cypress
+  rules:
+    - !reference [.smaht-cypress-rules, rules]
+    - if: $SMAHT_CYPRESS_TARGET == "wolf"
