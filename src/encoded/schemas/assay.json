@@ -143,6 +143,12 @@
                 ]
             }
         },
+        "rna_integrity_number_exempt": {
+            "title": "RNA Integrity Number Exempt",
+            "description": "Whether RNA analytes used with the assay are exempt from requiring an RNA integrity number (RIN)",
+            "permission": "restricted_fields",
+            "type": "boolean"
+        },
         "valid_sequencers": {
             "title": "Valid Sequencers",
             "description": "Sequencers that are compatible with the assay",
