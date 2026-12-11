@@ -7,14 +7,35 @@ smaht-portal
 Change Log
 ----------
 
-2.15.33
-=======
+3.0.1
+=====
 
 `PR 811: WF Schema validation for RIN <https://github.com/smaht-dac/smaht-portal/pull/811>`_
 
 * Add Library edit validator requiring ``rna_integrity_number`` on linked RNA analytes, unless the
   assay is exempt (e.g. ResolveOME RNA). Not run on POST, as loadxl posts Analytes without RIN first
 * Add ``rna_integrity_number_exempt`` to Assay schema to mark exempt assays
+
+
+3.0.0
+=====
+
+`PR 786: feat(auth): extract Okta PKCE migration <https://github.com/smaht-dac/smaht-portal/pull/786>`_
+
+* Replace the Auth0 login with Okta login (Authorization Code with PKCE, run in the browser),
+  using the new ``/okta_config`` endpoint and ``/okta/callback`` page
+* Verify Okta ID tokens (RS256) against the issuer's JWKS; legacy HS256 tokens, such as admin
+  impersonation, are verified as before. ``email_verified`` is not enforced yet
+* Add ``okta.*`` settings, filled from the identity's ``ENCODED_OKTA_*`` values at startup, and
+  allow the Okta issuer hosts in the Content Security Policy
+* Enforce the NIH CADR restricted-email check on every request (``base.ini`` now names
+  ``SMAHTAuth0AuthenticationPolicy``), and refuse a restricted address at ``/login`` before the
+  session cookie is saved
+* Let accounts the portal refuses, or whose registration is cancelled, sign out of Okta and log in
+  with a different account
+* Show the portal's login steps in a sign-in card that matches Okta's page
+* Add ``@okta/okta-auth-js``, ``@okta/okta-react`` and ``react-router-dom`` (required by Okta React)
+* Resolve frontend lint errors, and document the setup in ``docs/operations/okta_authentication.md``
 
 
 2.15.32
