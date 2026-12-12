@@ -10,6 +10,7 @@ const ROLE_MATRIX = {
         runDailyModeChecks: false,
         runWeeklyModeChecks: false,
         runMonthlyModeChecks: false,
+        runCustomModeChecks: false,
     },
 
     [ROLE_TYPES.SMAHT_DBGAP]: {
@@ -21,6 +22,7 @@ const ROLE_MATRIX = {
         runDailyModeChecks: true,
         runWeeklyModeChecks: true,
         runMonthlyModeChecks: true,
+        runCustomModeChecks: true,
     },
 
     [ROLE_TYPES.SMAHT_NON_DBGAP]: {
@@ -32,6 +34,7 @@ const ROLE_MATRIX = {
         runDailyModeChecks: true,
         runWeeklyModeChecks: true,
         runMonthlyModeChecks: true,
+        runCustomModeChecks: true,
     },
 
     [ROLE_TYPES.PUBLIC_DBGAP]: {
@@ -43,6 +46,7 @@ const ROLE_MATRIX = {
         runDailyModeChecks: false,
         runWeeklyModeChecks: false,
         runMonthlyModeChecks: false,
+        runCustomModeChecks: false,
     },
 
     [ROLE_TYPES.PUBLIC_NON_DBGAP]: {
@@ -54,6 +58,7 @@ const ROLE_MATRIX = {
         runDailyModeChecks: false,
         runWeeklyModeChecks: false,
         runMonthlyModeChecks: false,
+        runCustomModeChecks: false,
     },
 };
 
@@ -476,6 +481,81 @@ function stepMonthlyMode(caps) {
     assertLocationState("monthly", /^\d{4}-\d{2}$/);
 }
 
+function assertCustomRangeIsShown(range) {
+    cy.contains(".release-view-mode-toggle button", "Custom")
+        .should("have.class", "active");
+    cy.contains(".release-view-mode-toggle button", "Monthly")
+        .should("not.have.class", "active");
+    cy.get(".release-custom-range").should("be.visible");
+    cy.get(".release-month-nav").should("not.exist");
+    cy.get(".release-range-inputs input[type=date]").eq(0).should("have.value", range.from);
+    cy.get(".release-range-inputs input[type=date]").eq(1).should("have.value", range.to);
+    cy.location("search").should((search) => {
+        const params = new URLSearchParams(search);
+        expect(params.get("view"), "view query param").to.equal("range");
+        expect(params.get("from"), "from query param").to.equal(range.from);
+        expect(params.get("to"), "to query param").to.equal(range.to);
+        expect(params.get("months"), "months query param").to.equal(null);
+    });
+    assertDetailsHeading("Release Details");
+}
+
+// A range that covers whole months must stay in Custom after Apply, not jump to Monthly.
+function stepCustomMode(caps) {
+    if (!caps.runCustomModeChecks) return;
+
+    logViewMode("Custom", "start from one month with files");
+    cy.contains(".release-view-mode-toggle button", "Monthly")
+        .click({ force: true });
+    cy.get(".release-bucket-row")
+        .filter((_, row) => parseRecentReleasesCount(
+            Cypress.$(row).find(".bucket-count").text()
+        ) > 0)
+        .first()
+        .find(".release-bucket-btn")
+        .click({ force: true });
+    cy.get(".release-bucket-btn.selected .bucket-count")
+        .should("have.length", 1)
+        .invoke("text")
+        .then((monthCountText) => {
+            logViewMode("Custom", "switch to Custom; draft is the selected month");
+            cy.contains(".release-view-mode-toggle button", "Custom")
+                .click({ force: true });
+            cy.get(".release-range-inputs input[type=date]").eq(0)
+                .invoke("val")
+                .should("match", /^\d{4}-\d{2}-01$/);
+            cy.get(".release-range-inputs input[type=date]").then(($inputs) => {
+                const range = { from: $inputs.eq(0).val(), to: $inputs.eq(1).val() };
+                const dayAfterEnd = new Date(`${range.to}T00:00:00Z`);
+                dayAfterEnd.setUTCDate(dayAfterEnd.getUTCDate() + 1);
+                expect(dayAfterEnd.getUTCDate(), "draft ends on a month's last day").to.equal(1);
+
+                logViewMode("Custom", `apply ${range.from} to ${range.to}`);
+                cy.contains(".release-custom-range button", "Apply Custom Date Range")
+                    .click({ force: true });
+                assertCustomRangeIsShown(range);
+                assertSelectedCountMatchesResultsCount(monthCountText);
+
+                logViewMode("Custom", "the link reopens Custom");
+                cy.visit(`/recent-releases?view=range&from=${range.from}&to=${range.to}`, {
+                    headers: cypressVisitHeaders,
+                });
+                assertCustomRangeIsShown(range);
+                assertSelectedCountMatchesResultsCount(monthCountText);
+
+                logViewMode("Custom", "Monthly focuses the range's month");
+                const monthLabel = new Date(`${range.from}T00:00:00`)
+                    .toLocaleDateString("en-US", { month: "long", year: "numeric" });
+                cy.contains(".release-view-mode-toggle button", "Monthly")
+                    .click({ force: true });
+                cy.get(".release-bucket-btn.selected .bucket-label")
+                    .should("have.length", 1)
+                    .and("have.text", monthLabel);
+                assertLocationState("monthly", /^\d{4}-\d{2}$/);
+            });
+        });
+}
+
 describe("Recent Releases by role", () => {
     ROLES_TO_TEST.forEach((roleKey) => {
         const caps = ROLE_MATRIX[roleKey];
@@ -507,6 +587,7 @@ describe("Recent Releases by role", () => {
                     stepDailyMode(caps);
                     stepWeeklyMode(caps);
                     stepMonthlyMode(caps);
+                    stepCustomMode(caps);
                 });
             }
         });

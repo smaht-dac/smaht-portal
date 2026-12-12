@@ -205,18 +205,7 @@ const isDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value)
 // A complete date range takes precedence over display-mode parameters.
 const getDateRangeSelection = (from, to) => {
     if (!isDay(from) || !isDay(to) || from > to) return null;
-    const dayAfterEnd = new Date(`${to}T00:00:00Z`);
-    dayAfterEnd.setUTCDate(dayAfterEnd.getUTCDate() + 1);
-    let months = null;
-    if (from.endsWith('-01') && dayAfterEnd.getUTCDate() === 1) {
-        const [fromYear, fromMonth] = from.split('-').map(Number);
-        const [toYear, toMonth] = to.split('-').map(Number);
-        months = [];
-        for (let index = fromYear * 12 + fromMonth - 1; index <= toYear * 12 + toMonth - 1; index++) {
-            months.push(`${String(Math.floor(index / 12)).padStart(4, '0')}-${String(index % 12 + 1).padStart(2, '0')}`);
-        }
-    }
-    return { from, to, months };
+    return { from, to };
 };
 
 const parsePeriodSelection = (value = '', view = 'monthly') => {
@@ -242,15 +231,15 @@ const getRecentReleasesURLState = () => {
     const date = queryParams.get(RECENT_RELEASES_URL_PARAMS.DATE);
     const month = queryParams.get(RECENT_RELEASES_URL_PARAMS.MONTH);
     const dateRange = getDateRangeSelection(queryParams.get('from'), queryParams.get('to'));
+    // from/to is only written by Custom, so reopen Custom even when it spans whole months.
     if (dateRange) {
-        const selectedDate = dateRange.months?.[0] || null;
         return {
-            timelineMode: dateRange.months ? TIMELINE_MODES.MONTHLY : TIMELINE_MODES.RANGE,
-            selectedMonths: dateRange.months,
+            timelineMode: TIMELINE_MODES.RANGE,
+            selectedMonths: null,
             selectedPeriods: null,
             range: { from: dateRange.from, to: dateRange.to },
-            selectedDate,
-            selectedMonthKey: getMonthKeyFromDateString(selectedDate)
+            selectedDate: null,
+            selectedMonthKey: null
         };
     }
     const selectedMonths = queryParams.has('months') ? parsePeriodSelection(queryParams.get('months'), TIMELINE_MODES.MONTHLY) : null;
@@ -658,6 +647,22 @@ const buildTimelineSelectionForMonth = (months = [], timelineMode = TIMELINE_MOD
     };
 };
 
+// Prefer a day or week with releases inside the range; otherwise fall back to the range's first month.
+const buildTimelineSelectionForRange = (months = [], timelineMode = TIMELINE_MODES.WEEKLY, range = null) => {
+    const monthKey = getMonthKeyFromDateString(range?.from);
+    const month = _.find(months, (item) => item?.value === monthKey) || null;
+    if (!month) return null;
+    const hasFiles = (item) => (item?.count || 0) > 0;
+    if (timelineMode === TIMELINE_MODES.DAILY) {
+        const day = _.find(month.days || [], (item) => hasFiles(item) && item.key >= range.from && item.key <= range.to);
+        if (day) return { selectedDay: day, selectedTimelineTarget: day, selectedMonthKey: month.value };
+    } else if (timelineMode === TIMELINE_MODES.WEEKLY) {
+        const week = _.find(buildWeekBucketsForMonth(month, months), (item) => hasFiles(item) && item.from <= range.to && item.to >= range.from);
+        if (week) return { selectedDay: null, selectedTimelineTarget: week, selectedMonthKey: month.value };
+    }
+    return buildTimelineSelectionForMonth(months, timelineMode, monthKey);
+};
+
 // Search supports OR terms on the existing date.raw keyword field.
 // Expand disjoint periods into dates rather than relying on new indexed fields.
 const appendReleaseDays = (params, from, to = from) => {
@@ -743,6 +748,8 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
     const pendingURLTargetRef = useRef(initialURLState.selectedDate);
     const isApplyingURLStateRef = useRef(!!initialURLState.selectedDate);
     const pendingTimelineSelectionRef = useRef(null);
+    // Month to focus once it is loaded, e.g. an applied Custom range older than the loaded months.
+    const pendingFocusMonthRef = useRef(null);
 
     useEffect(() => {
         let isCancelled = false;
@@ -786,9 +793,10 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
         };
     }, []);
 
+    // Right after a mode switch the target can still be a day or week; don't read it as a month.
     const activeMonths = timelineMode === TIMELINE_MODES.MONTHLY
         ? (selectedMonths === null
-            ? [baseTimelineTarget?.key?.replace(/^month-/, '')].filter(Boolean)
+            ? [baseTimelineTarget?.key?.replace(/^month-/, '')].filter(isMonth)
             : selectedMonths)
         : [];
     const activePeriods = selectedPeriods === null
@@ -929,15 +937,21 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
         setSelectedMonths(null);
         setSelectedPeriods(null);
         setIsMultiSelect(false);
+        // Leaving an applied Custom range focuses the month it starts in.
+        const rangeMonthKey = timelineMode === TIMELINE_MODES.RANGE && customRange && !customPreviewTarget
+            ? getMonthKeyFromDateString(customRange.from)
+            : null;
         // Carry the currently focused month across view-mode changes instead of
         // resetting to the newest month / first available bucket in the dataset.
-        const targetMonthKey = requestedMonthKey || selectedMonthKey
+        const targetMonthKey = requestedMonthKey || rangeMonthKey || selectedMonthKey
             || getMonthKeyFromDateString(selectedDay?.key)
             || getMonthKeyFromDateString(selectedTimelineTarget?.key?.replace(/^month-/, ''))
             || getMonthKeyFromDateString(selectedTimelineTarget?.from)
             || months[0]?.value
             || null;
-        const nextSelection = nextTimelineMode === TIMELINE_MODES.RANGE ? null : buildTimelineSelectionForMonth(months, nextTimelineMode, targetMonthKey);
+        const nextSelection = nextTimelineMode === TIMELINE_MODES.RANGE ? null
+            : rangeMonthKey && !requestedMonthKey ? buildTimelineSelectionForRange(months, nextTimelineMode, customRange)
+                : buildTimelineSelectionForMonth(months, nextTimelineMode, targetMonthKey);
         if (targetMonthKey) {
             setMonthWindowStartIndex(getMonthWindowStartIndexForTarget(months, TIMELINE_MONTH_WINDOW_SIZE[nextTimelineMode] || 1, targetMonthKey));
         }
@@ -946,6 +960,11 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                 timelineMode: nextTimelineMode,
                 ...nextSelection
             };
+        } else if (rangeMonthKey && nextTimelineMode !== TIMELINE_MODES.RANGE) {
+            // Not loaded yet: the months effect loads older months until it is.
+            pendingFocusMonthRef.current = { timelineMode: nextTimelineMode, monthKey: rangeMonthKey, range: customRange };
+            setSelectedDay(null);
+            setSelectedTimelineTarget(null);
         }
         setTimelineMode(nextTimelineMode);
     };
@@ -1028,6 +1047,28 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
 
             pendingURLTargetRef.current = null;
             isApplyingURLStateRef.current = false;
+        }
+
+        if (pendingFocusMonthRef.current?.timelineMode === timelineMode) {
+            const { monthKey, range } = pendingFocusMonthRef.current;
+            const focusSelection = buildTimelineSelectionForRange(months, timelineMode, range);
+            if (focusSelection) {
+                pendingFocusMonthRef.current = null;
+                setMonthWindowStartIndex(getMonthWindowStartIndexForTarget(months, monthWindowSize, monthKey));
+                setSelectedDay(focusSelection.selectedDay);
+                setSelectedTimelineTarget(focusSelection.selectedTimelineTarget);
+                setSelectedMonthKey(focusSelection.selectedMonthKey);
+                return;
+            }
+            if (
+                oldestLoadedMonth &&
+                compareMonthKeys(monthKey, oldestLoadedMonth) < 0 &&
+                compareMonthKeys(monthKey, OLDEST_NAVIGABLE_MONTH) >= 0
+            ) {
+                if (!isLoadingOlderMonths) loadOlderMonths();
+                return;
+            }
+            pendingFocusMonthRef.current = null;
         }
 
         if (pendingTimelineSelectionRef.current?.timelineMode === timelineMode) {
@@ -1199,7 +1240,8 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                         </button>
                     </div>
                     {timelineMode === TIMELINE_MODES.RANGE ? (
-                        <form className="release-custom-range" onSubmit={(event) => {
+                        // data-bypass keeps App's global GET-form handler from navigating to the bare page URL.
+                        <form className="release-custom-range" data-bypass="true" onSubmit={(event) => {
                             event.preventDefault();
                             const range = getDateRangeSelection(draftRange.from, draftRange.to);
                             if (!range) {
@@ -1209,14 +1251,6 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                             setRangeError('');
                             setCustomPreviewTarget(null);
                             setCustomRange({ from: range.from, to: range.to });
-                            if (range.months) {
-                                setSelectedMonths(range.months);
-                                setSelectedPeriods(null);
-                                setSelectedMonthKey(range.months[0]);
-                                [pendingURLTargetRef.current] = range.months;
-                                isApplyingURLStateRef.current = true;
-                                setTimelineMode(TIMELINE_MODES.MONTHLY);
-                            }
                         }}>
                             <div className="release-range-inputs"><label>From<input required type="date" className="form-control" value={draftRange.from} onChange={(event) => setDraftRange({ ...draftRange, from: event.target.value })} /></label>
                                 <label>To<input required type="date" className="form-control" min={draftRange.from} value={draftRange.to} onChange={(event) => setDraftRange({ ...draftRange, to: event.target.value })} /></label>
