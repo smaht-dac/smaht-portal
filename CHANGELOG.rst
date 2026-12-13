@@ -18,6 +18,8 @@ Change Log
 * The Data Matrix page computes only the facets its properties panel shows
 * Benchmarking Data / Production Data tabs use the same style as the matrix's Donor x Assay tabs,
   so the selected one stands out
+* The matrix's column header stays at the top of the window with CSS ``position: sticky`` instead
+  of being pinned by script on scroll, so it no longer jumps when it starts or stops sticking
 
 
 3.0.0

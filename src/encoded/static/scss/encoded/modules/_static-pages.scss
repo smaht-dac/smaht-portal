@@ -605,14 +605,8 @@
         padding-right: 0;
     }
 
-    .data-matrix .matrix-visual-scroll-region {
-        overflow-x: auto;
-        overflow-y: hidden;
-    }
-
     .data-matrix .matrix-visual-scroll-content {
         min-width: 0;
-        width: max-content;
     }
 
     .data-matrix .matrix-mode-layout {
@@ -621,7 +615,7 @@
 
     .data-matrix .matrix-mode-body,
     .data-matrix .matrix-visual-panel {
-        overflow: hidden;
+        overflow: clip;
     }
 
     .data-matrix .stacked-block-viz-container {

@@ -2057,46 +2057,31 @@ export default class DataMatrix extends React.PureComponent {
      * cells and their totals), excluding the facet/counts side panel entirely since it's captured
      * from `.matrix-visual-scroll-content` alone, a sibling of `.matrix-counts-panel`.
      *
-     * Targeting the scroll *content* node rather than its `overflow-x:auto` scroll-region
-     * ancestor means html-to-image lays it out (and captures it) at its full natural
-     * width/height, so the whole matrix is captured even if it currently overflows the
-     * viewport/scroll container horizontally.
+     * While capturing, the content node is switched to its full natural width (see
+     * `is-capturing` below), so the whole matrix is captured even if it currently overflows
+     * the panel horizontally.
      */
     async onExportScreenshot() {
         const node = this.matrixCaptureEl;
         const { matrixMode, countFor, isScreenshotting } = this.state;
         if (!node || isScreenshotting) return;
 
-        // The sticky column-header row is pinned via inline styles applied imperatively on
-        // scroll (see StackedBlockVisual.syncStickyHeaderOnScroll), not CSS `position: sticky`.
-        // Left as-is, the captured image would bake in whatever fixed on-screen coordinates
-        // were last computed for the viewport. Clear it so the header renders inline at its
-        // natural position for the full-content capture, then restore it afterwards.
-        const headerUpperEl = node.querySelector('.grouping.header-section-upper');
-        const originalHeaderStyle = headerUpperEl ? headerUpperEl.getAttribute('style') : null;
-        if (headerUpperEl) {
-            headerUpperEl.removeAttribute('style');
-        }
-        // The horizontal scroll-sync also applies a separate `translateX(...)` directly on the
-        // nested `.row.grouping-row` (to keep header/summary-band columns aligned under the
-        // pinned header while scrolling), which lives outside `headerUpperEl`'s own `style`
-        // attribute and so survives the reset above. Left in place, the "Total X"/"Total Files"
-        // summary rows render visibly shifted relative to the row data beneath them.
-        const headerUpperRowEl = headerUpperEl ? headerUpperEl.querySelector('.row.grouping-row') : null;
-        const originalHeaderRowTransform = headerUpperRowEl ? headerUpperRowEl.style.transform : null;
-        if (headerUpperRowEl) {
-            headerUpperRowEl.style.transform = '';
-        }
+        // The column header normally sticks to the top of the window and the header/body
+        // boxes clip to the panel width with their own horizontal scroll. `is-capturing`
+        // un-sticks the header and lets both boxes lay out at full natural width, so the whole
+        // matrix is captured rather than the currently scrolled window onto it.
+        node.classList.add('is-capturing');
 
-        // `.stacked-block-viz-container` normally carries a `border-left` used to visually
-        // separate the grid from the facet/counts panel to its left. Since the screenshot
-        // deliberately excludes that panel, the divider has nothing to separate from and would
-        // otherwise show up as a stray line down the left edge of the image.
-        const vizContainerEl = node.querySelector('.stacked-block-viz-container');
-        const originalVizContainerBorder = vizContainerEl ? vizContainerEl.style.borderLeft : null;
-        if (vizContainerEl) {
-            vizContainerEl.style.borderLeft = 'none';
-        }
+        // `.stacked-block-viz-container` (one for the header, one for the body) normally
+        // carries a `border-left` used to visually separate the grid from the facet/counts
+        // panel to its left. Since the screenshot deliberately excludes that panel, the divider
+        // has nothing to separate from and would otherwise show up as a stray line down the
+        // left edge of the image.
+        const vizContainerEls = Array.from(node.querySelectorAll('.stacked-block-viz-container'));
+        const originalVizContainerBorders = vizContainerEls.map((el) => el.style.borderLeft);
+        vizContainerEls.forEach((el) => {
+            el.style.borderLeft = 'none';
+        });
 
         // The "Total X" / "Total Files" summary-band labels rely on a `float-start` span inside
         // a `text-end` (right-aligned) container to sit flush-left despite the container's own
@@ -2140,19 +2125,10 @@ export default class DataMatrix extends React.PureComponent {
         } catch (e) {
             console.error('Failed to capture matrix screenshot', e);
         } finally {
-            if (headerUpperEl) {
-                if (originalHeaderStyle) {
-                    headerUpperEl.setAttribute('style', originalHeaderStyle);
-                } else {
-                    headerUpperEl.removeAttribute('style');
-                }
-            }
-            if (headerUpperRowEl) {
-                headerUpperRowEl.style.transform = originalHeaderRowTransform || '';
-            }
-            if (vizContainerEl) {
-                vizContainerEl.style.borderLeft = originalVizContainerBorder || '';
-            }
+            node.classList.remove('is-capturing');
+            vizContainerEls.forEach((el, i) => {
+                el.style.borderLeft = originalVizContainerBorders[i] || '';
+            });
             summaryLabelContainers.forEach((el, i) => {
                 if (originalSummaryLabelStyles[i]) {
                     el.setAttribute('style', originalSummaryLabelStyles[i]);
