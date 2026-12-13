@@ -15,6 +15,18 @@ import { roundLargeNumber } from '@hms-dbmi-bgm/shared-portal-components/es/comp
 import { isPrimitive } from '@hms-dbmi-bgm/shared-portal-components/es/components/util/misc';
 
 const FALLBACK_GROUP_NAME = 'N/A';
+
+// Whether the browser can move the sticky column header with the body's horizontal scroll by
+// itself (CSS scroll-driven animation); same condition as the `@supports` in _charts.scss.
+let scrollDrivenHeaderSupport = null;
+function supportsScrollDrivenHeader() {
+    if (scrollDrivenHeaderSupport === null) {
+        scrollDrivenHeaderSupport = typeof window !== 'undefined' && typeof window.CSS !== 'undefined' &&
+            typeof window.CSS.supports === 'function' &&
+            window.CSS.supports('(animation-timeline: scroll()) and (timeline-scope: none)');
+    }
+    return scrollDrivenHeaderSupport;
+}
 const DEFAULT_MATRIX_BLOCK_WIDTH = 35;
 const DEFAULT_MATRIX_BLOCK_HORIZONTAL_EXTEND = 5;
 
@@ -1515,6 +1527,7 @@ export class StackedBlockVisual extends React.PureComponent {
             sortBlock: memoize(StackedBlockGroupedRow.sortBlock)
         };
 
+        this.scrollSyncEl = null;
         this.headerScrollEl = null;
         this.bodyScrollEl = null;
         this.headerContainerEl = null;
@@ -1525,12 +1538,15 @@ export class StackedBlockVisual extends React.PureComponent {
         this.syncContainerWidths = this.syncContainerWidths.bind(this);
         this.setHeaderContainerEl = this.setHeaderContainerEl.bind(this);
         this.setBodyContainerEl = this.setBodyContainerEl.bind(this);
+        this.setBodyScrollEl = this.setBodyScrollEl.bind(this);
+        this.handleHeaderWheel = this.handleHeaderWheel.bind(this);
 
         this.state = state;
     }
 
     componentDidMount(){
         this.setState({ 'mounted' : true });
+        this.startObservingWidths();
     }
 
     componentWillUnmount(){
@@ -1563,18 +1579,33 @@ export class StackedBlockVisual extends React.PureComponent {
     /**
      * The column header sits in its own `position: sticky` box, outside the body's
      * horizontal scroller (a sticky element can't stick to the window from inside an
-     * `overflow-x: auto` ancestor). Keep the two boxes' horizontal scroll positions equal,
-     * in both directions, so the header can also be scrolled sideways directly.
+     * `overflow-x: auto` ancestor), so it has to be moved sideways along with the body.
+     *
+     * Where scroll-driven animations are supported, CSS does that (see `.matrix-scroll-sync`
+     * in _charts.scss): the browser moves the header in the same frame as the body, even when
+     * the page's scripts are busy. Elsewhere (e.g. Firefox), copy the scroll position over on
+     * each scroll event, in both directions so the header can be scrolled sideways directly.
      */
     syncHeaderScroll() {
+        if (supportsScrollDrivenHeader()) return;
         if (this.headerScrollEl && this.bodyScrollEl && this.headerScrollEl.scrollLeft !== this.bodyScrollEl.scrollLeft) {
             this.headerScrollEl.scrollLeft = this.bodyScrollEl.scrollLeft;
         }
     }
 
     syncBodyScroll() {
+        if (supportsScrollDrivenHeader()) return;
         if (this.headerScrollEl && this.bodyScrollEl && this.bodyScrollEl.scrollLeft !== this.headerScrollEl.scrollLeft) {
             this.bodyScrollEl.scrollLeft = this.headerScrollEl.scrollLeft;
+        }
+    }
+
+    // With the CSS-driven header the header box itself can't scroll, so pass horizontal
+    // wheel/trackpad gestures made over it on to the body.
+    handleHeaderWheel(evt) {
+        if (!supportsScrollDrivenHeader() || !this.bodyScrollEl) return;
+        if (Math.abs(evt.deltaX) > Math.abs(evt.deltaY)) {
+            this.bodyScrollEl.scrollLeft += evt.deltaX;
         }
     }
 
@@ -1592,16 +1623,28 @@ export class StackedBlockVisual extends React.PureComponent {
         const width = Math.max(headerEl.offsetWidth, bodyEl.offsetWidth);
         headerEl.style.minWidth = `${width}px`;
         bodyEl.style.minWidth = `${width}px`;
+        if (this.scrollSyncEl && this.bodyScrollEl) {
+            // How far the CSS-driven header travels over the body's full scroll range.
+            const maxScroll = Math.max(0, this.bodyScrollEl.scrollWidth - this.bodyScrollEl.clientWidth);
+            this.scrollSyncEl.style.setProperty('--matrix-scroll-max', String(maxScroll));
+        }
         this.syncHeaderScroll();
     }
 
+    // Created on mount (not from the ref callbacks) so it is recreated if React unmounts and
+    // remounts the instance without re-attaching refs (as StrictMode does in development).
+    startObservingWidths() {
+        if (this.widthObserver || typeof window === 'undefined' || typeof window.ResizeObserver !== 'function') return;
+        this.widthObserver = new window.ResizeObserver(this.syncContainerWidths);
+        [this.headerContainerEl, this.bodyContainerEl, this.bodyScrollEl].forEach((el) => {
+            if (el) this.widthObserver.observe(el);
+        });
+    }
+
     observeContainerWidth(prevEl, nextEl) {
-        if (typeof window === 'undefined' || typeof window.ResizeObserver !== 'function') return;
-        if (!this.widthObserver) {
-            this.widthObserver = new window.ResizeObserver(this.syncContainerWidths);
-        }
-        if (prevEl && prevEl !== nextEl) this.widthObserver.unobserve(prevEl);
-        if (nextEl && prevEl !== nextEl) this.widthObserver.observe(nextEl);
+        if (!this.widthObserver || prevEl === nextEl) return;
+        if (prevEl) this.widthObserver.unobserve(prevEl);
+        if (nextEl) this.widthObserver.observe(nextEl);
     }
 
     setHeaderContainerEl(el) {
@@ -1612,6 +1655,12 @@ export class StackedBlockVisual extends React.PureComponent {
     setBodyContainerEl(el) {
         this.observeContainerWidth(this.bodyContainerEl, el);
         this.bodyContainerEl = el;
+    }
+
+    // Also observed: the scroll range changes when the window (not the matrix) is resized.
+    setBodyScrollEl(el) {
+        this.observeContainerWidth(this.bodyScrollEl, el);
+        this.bodyScrollEl = el;
     }
 
     handleSorterClick(evt){
@@ -2061,20 +2110,21 @@ export class StackedBlockVisual extends React.PureComponent {
         // Header and body each get a copy of the container class so the shared paddings,
         // borders and state classes (active block, refreshing) apply to both.
         return (
-            <React.Fragment>
+            <div className="matrix-scroll-sync" ref={(el) => { this.scrollSyncEl = el; }}>
                 {header ? (
-                    <div className="matrix-sticky-header" ref={(el) => { this.headerScrollEl = el; }} onScroll={this.syncBodyScroll}>
+                    <div className="matrix-sticky-header" ref={(el) => { this.headerScrollEl = el; }}
+                        onScroll={this.syncBodyScroll} onWheel={this.handleHeaderWheel}>
                         <div className={className + ' is-header'} ref={this.setHeaderContainerEl}>
                             {header}
                         </div>
                     </div>
                 ) : null}
-                <div className="matrix-body-scroll" ref={(el) => { this.bodyScrollEl = el; }} onScroll={this.syncHeaderScroll}>
+                <div className="matrix-body-scroll" ref={this.setBodyScrollEl} onScroll={this.syncHeaderScroll}>
                     <div className={className} ref={this.setBodyContainerEl}>
                         {body}
                     </div>
                 </div>
-            </React.Fragment>
+            </div>
         );
     }
 

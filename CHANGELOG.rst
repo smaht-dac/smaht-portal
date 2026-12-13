@@ -20,6 +20,8 @@ Change Log
   so the selected one stands out
 * The matrix's column header stays at the top of the window with CSS ``position: sticky`` instead
   of being pinned by script on scroll, so it no longer jumps when it starts or stops sticking
+* On narrow screens the column header follows the matrix's horizontal scroll through a CSS
+  scroll-driven animation (script sync as fallback), so its titles no longer trail the cells
 
 
 3.0.0

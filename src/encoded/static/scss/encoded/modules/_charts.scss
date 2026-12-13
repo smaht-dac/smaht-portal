@@ -2021,6 +2021,30 @@ body[data-path="/statistics"] {
         overflow-y: hidden;
     }
 
+    // Where supported, the header follows the body's horizontal scroll through a scroll-driven
+    // animation, which the browser runs in the same frame as the scroll itself (a script-synced
+    // header trails the body when the page is busy). `--matrix-scroll-max` is the body's scroll
+    // range in px, set by StackedBlockVisual. Otherwise the script sync in StackedBlockVisual
+    // moves the header.
+    @supports (animation-timeline: scroll()) and (timeline-scope: none) {
+        .matrix-scroll-sync {
+            timeline-scope: --matrix-body-x;
+        }
+
+        .matrix-body-scroll {
+            scroll-timeline: --matrix-body-x x;
+        }
+
+        .matrix-sticky-header {
+            overflow: clip;
+
+            > .stacked-block-viz-container {
+                animation: matrix-header-follow-x linear both;
+                animation-timeline: --matrix-body-x;
+            }
+        }
+    }
+
     // PNG export captures the full matrix at its natural width, not the scrolled window.
     .matrix-visual-scroll-content.is-capturing {
         width: max-content;
@@ -2029,6 +2053,10 @@ body[data-path="/statistics"] {
         .matrix-body-scroll {
             position: static;
             overflow: visible;
+        }
+
+        .matrix-sticky-header > .stacked-block-viz-container {
+            animation: none;
         }
     }
 
@@ -3367,5 +3395,15 @@ body[data-pathname="/data-matrix"], body[data-pathname="/recent-releases"] {
             z-index: 1;
             background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), #fff 60%);
         }
+    }
+}
+
+// Moves the data matrix's sticky column header across the body's horizontal scroll range.
+@keyframes matrix-header-follow-x {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(calc(var(--matrix-scroll-max, 0) * -1px));
     }
 }
