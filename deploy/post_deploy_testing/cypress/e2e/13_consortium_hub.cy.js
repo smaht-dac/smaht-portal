@@ -284,6 +284,8 @@ function assertQuickLinks() {
                     .clone()
                     .children(".quick-link-badge")
                     .remove()
+                    // jQuery's .end() (not the removed cy.end()): back to the cloned .parent-link
+                    .end()
                     .text()
                     .trim();
 
