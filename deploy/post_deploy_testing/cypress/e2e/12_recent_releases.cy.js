@@ -556,6 +556,115 @@ function stepCustomMode(caps) {
         });
 }
 
+// The list's counts come from /recent_release_days (also used by the home page and the
+// newsletter); the table's totals from /browse/. The calendar query also requires a release
+// tracker title and description, so a file missing either shows in the table but not
+// in the count. Compare every month and Sunday–Saturday week the page loads.
+const CALENDAR_MONTHS = 6;
+const RELEASE_DATE_RANGE_FIELD = "file_status_tracking.release_dates.initial_release";
+const jsonHeaders = { Accept: "application/json" };
+
+function getBrowseTotal(query) {
+    return cy.request({
+        url: `${query}&format=json&limit=0&skip_default_facets=true`,
+        headers: jsonHeaders,
+        failOnStatusCode: false,
+    }).then((resp) => {
+        // Search answers 404 when nothing matches.
+        if (resp.status === 404) return 0;
+        expect(resp.status, `status of ${query}`).to.equal(200);
+        return resp.body.total || 0;
+    });
+}
+
+function withDateRange(query, from, to) {
+    const [path, search = ""] = query.split("?");
+    const params = new URLSearchParams(search);
+    params.set(`${RELEASE_DATE_RANGE_FIELD}.from`, from);
+    params.set(`${RELEASE_DATE_RANGE_FIELD}.to`, to);
+    return `${path}?${params.toString()}`;
+}
+
+function getCalendarPeriods(calendar) {
+    const periods = [];
+    const weeks = {};
+    // The calendar starts at its oldest month: cut the first week there, or the table would
+    // also count the days before it.
+    const months = calendar.items || [];
+    const firstDay = months.length ? `${months[months.length - 1].value}-01` : null;
+    months.forEach((month) => {
+        periods.push({ label: `month ${month.value}`, count: month.count, query: month.query });
+        (month.items || []).forEach((day) => {
+            const start = new Date(`${day.value}T00:00:00Z`);
+            start.setUTCDate(start.getUTCDate() - start.getUTCDay());
+            const end = new Date(start);
+            end.setUTCDate(start.getUTCDate() + 6);
+            const weekStart = start.toISOString().slice(0, 10);
+            const from = firstDay && weekStart < firstDay ? firstDay : weekStart;
+            const to = end.toISOString().slice(0, 10);
+            if (!weeks[from]) {
+                weeks[from] = { label: `week ${from} to ${to}`, count: 0, query: withDateRange(month.query, from, to) };
+            }
+            weeks[from].count += day.count;
+        });
+    });
+    return periods.concat(Object.values(weeks));
+}
+
+// Name the files in the table that the calendar leaves out, so a failure points at the data.
+function describeUncountedFiles(query) {
+    const fields = ["accession", "release_tracker_title", "release_tracker_description"]
+        .map((field) => `&field=${field}`).join("");
+    return cy.request({
+        url: `${query}&format=json&limit=50&skip_default_facets=true${fields}`,
+        headers: jsonHeaders,
+        failOnStatusCode: false,
+    }).then((resp) => {
+        const missing = (resp.body?.["@graph"] || [])
+            .filter((file) => !file.release_tracker_title || !file.release_tracker_description)
+            .map((file) => `${file.accession} (${[
+                !file.release_tracker_title && "no release_tracker_title",
+                !file.release_tracker_description && "no release_tracker_description",
+            ].filter(Boolean).join(", ")})`);
+        return missing.length ? missing.join("; ") : "no file in the first 50 lacks a title or description";
+    });
+}
+
+function assertCalendarCountsMatchBrowse() {
+    cy.request({
+        url: `/recent_release_days?format=json&nmonths=${CALENDAR_MONTHS}`,
+        headers: jsonHeaders,
+    }).then(({ body: calendar }) => {
+        const periods = getCalendarPeriods(calendar);
+        expect(periods.length, "months and weeks with releases").to.be.at.least(1);
+        periods.forEach((period) => {
+            getBrowseTotal(period.query).then((total) => {
+                if (total === period.count) {
+                    cy.log(`[Recent Releases][API] ${period.label}: ${total}`);
+                    return;
+                }
+                // Files can be indexed between the two requests: ask once more before failing.
+                cy.request({
+                    url: `/recent_release_days?format=json&nmonths=${CALENDAR_MONTHS}`,
+                    headers: jsonHeaders,
+                }).then(({ body: freshCalendar }) => {
+                    const fresh = getCalendarPeriods(freshCalendar)
+                        .find((item) => item.label === period.label);
+                    getBrowseTotal(period.query).then((freshTotal) => {
+                        if (fresh && fresh.count === freshTotal) return;
+                        describeUncountedFiles(period.query).then((details) => {
+                            expect(
+                                freshTotal,
+                                `${period.label}: /browse/ total vs /recent_release_days count ${fresh?.count}. ${details}`
+                            ).to.equal(fresh?.count);
+                        });
+                    });
+                });
+            });
+        });
+    });
+}
+
 describe("Recent Releases by role", () => {
     ROLES_TO_TEST.forEach((roleKey) => {
         const caps = ROLE_MATRIX[roleKey];
@@ -588,6 +697,10 @@ describe("Recent Releases by role", () => {
                     stepWeeklyMode(caps);
                     stepMonthlyMode(caps);
                     stepCustomMode(caps);
+                });
+
+                it("should count the same files in the list as in the file table", () => {
+                    assertCalendarCountsMatchBrowse();
                 });
             }
         });
