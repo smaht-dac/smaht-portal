@@ -1,14 +1,19 @@
 // ========================================
-// FOUNDATION COLORS
+// COLOR TOKENS
 // ========================================
+// Palette colors are the raw values. Prefer role-specific tokens below when
+// styling a component so that intent is clear at the point of use.
 
+// Whites and light surfaces
 $pure-white: #ffffff;
-
-// Blue
-$baby-20: #f1f9ff;
-
-// Cobalt
 $cobalt-0: #f8fdff;
+$baby-20: #f1f9ff;
+$azure: #dffbf6;
+$porcelain: #e7f0f3;
+$gray-10: #f8f8f8;
+$mercury: #e5e5e5;
+
+// Blues
 $cobalt-10: #cfdefb;
 $cobalt-20: #bbccf9;
 $cobalt-30: #8c9efe;
@@ -18,38 +23,34 @@ $cobalt-60: #001aff;
 $cobalt-70: #2440aa;
 $cobalt-80: #044292;
 
-// Off White
-$azure: #dffbf6;
-$porcelain: #e7f0f3;
-$mercury: #e5e5e5;
-
 // Greens
 $seafoam-40: #7fe9c7;
 $seafoam-60: #079483;
 
-// Slate
+// Slates
 $slate-10: #f5f9fb;
 $slate-20: #edf3f6;
 $slate-60: #5b7595;
 $slate-70: #5b698b;
 
-// Gray
-$gray-10: #f8f8f8;
+// Grays, ordered from light to dark
 $gray-20: #e7e7e7;
 $gray-30: #cad0d7;
 $gray-40: #9ba5b7;
 $gray-70: #343741;
 
 // ========================================
-// SEMANTIC TOKENS
+// SEMANTIC COLOR TOKENS
 // ========================================
+// These describe a text or UI role rather than a palette family.
 
 $carbon-gray: #5d5e63;
 $text-disabled-gray: #cccccc;
 
 // ========================================
-// COMPONENT TOKENS
+// COMPONENT-SPECIFIC TOKENS
 // ========================================
+// Keep local visual decisions grouped by the component or page that owns them.
 
 // Home Page
 $homepage-background: url(/static/img/polygon-bg.png),

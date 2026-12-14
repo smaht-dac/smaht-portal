@@ -9,11 +9,11 @@ Some may overwrite Bootstrap variables
 (some might be deprecated or carried over from ENCODE/4DN/CGAP)
 */
 
-$mainThemeColor: 			#ffffff; /* i.e. the background color ..for now */
+$mainThemeColor: 			$pure-white; /* i.e. the background color ..for now */
 
 $appVersionHeight:          0px;
 $footer-height:             50px + $appVersionHeight;
-$appBackgroundColor:        #fff; /* Not sure where $mainThemeColor is used... definitely not #application background-color, so creating new one */
+$appBackgroundColor:        $pure-white; /* Not sure where $mainThemeColor is used... definitely not #application background-color, so creating new one */
 $appSecondaryBackgroundColor: #f5f5f5;
 
 $tableHeadFootBackgroundColor: #000000;
@@ -28,7 +28,7 @@ $badge-padding-y: .3em;
 $badge-padding-x: .5em;
 $badge-font-size: 75%;
 $badge-border-radius: .25em;
-$badge-color: #fff;
+$badge-color: $pure-white;
 
 $dropdown-link-hover-bg: #ddd;
 $dropdown-item-padding-y:  .25rem;
@@ -84,13 +84,13 @@ $input-border-radius:                       3px;
 $navbar-brand-font-size:                    1.7rem;
 $navbar-height:                             80px;
 
-$navbar-default-bg: #f8f8f8; // Bootstrap default is #F8F8F8
+$navbar-default-bg: $gray-10; // Bootstrap default is #F8F8F8
 
 // THese are probably deprecated -- todo: bring up vars from navbar.scss and put em here in place of these...
 //$navbar-fixed-breakpoint: $screen-md-min; // Use instead of Bootstrap's $grid-float-breakpoint as we want nav to become fixed later.
-$navbar-background-color: linear-gradient(303deg, #CCF6FC 0.52%, #FFF 99.55%);
+$navbar-background-color: linear-gradient(303deg, #CCF6FC 0.52%, $pure-white 99.55%);
 $navbar-link-color: $gray-70;
-$navbar-link-hover-color : #fff;
+$navbar-link-hover-color : $pure-white;
 $navbar-link-active-color : $cobalt-70;
 $navbar-link-hover-bg: #0005; //darken($navbar-background-color, 5%);
 //$navbar-link-hover-bg: lighten($navbar-background-color, 10%);
@@ -129,7 +129,7 @@ $expset-table-border-color : #eee;
 
 $table-color:               #212529;
 $table-striped-bg-factor:     .05;
-$table-striped-bg:            rgba(#fff, $table-striped-bg-factor);
+$table-striped-bg:            rgba($pure-white, $table-striped-bg-factor);
 $table-cell-padding-y:        .75rem;
 $table-cell-padding-x:        .75rem;
 $table-cell-padding-y-sm:     .3rem;
@@ -143,7 +143,7 @@ $success:       #388838;
 $info:          #4ca6ea;
 $warning:       #da740f;
 $danger:        #B24342;
-$light:         #f8f8f8;
+$light:         $gray-10;
 $dark:          #343a40;
 
 $primary-dark: darken($primary, 15%);
@@ -171,8 +171,8 @@ $card-spacer-y: 1.25rem;
 $card-spacer-x: 1.25rem;
 $card-cap-padding-y: .75rem;
 $card-cap-padding-x: 1.25rem;
-$card-cap-bg: #fff;
-$card-bg: #fff;
+$card-cap-bg: $pure-white;
+$card-bg: $pure-white;
 $card-inner-border-radius: 3px;
 $card-border-color: rgba(0,0,0,0.08); // Lighter
 
@@ -221,6 +221,6 @@ $fa-font-family: 'Font Awesome 6 Free';
 $tabbar-bg-color : #ececec !default;
 $tabbar-text-color : #333 !default;
 $tabbar-text-active-color: #000 !default;
-$tabbar-bg-active-color: #fff !default;
+$tabbar-bg-active-color: $pure-white !default;
 // If override this, check e.g. CaseView Pedigree Tab height dimensioning (JS) since this 46px is accounted for in calculations
 $tabbar-height: 46px;

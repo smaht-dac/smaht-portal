@@ -102,7 +102,7 @@ table {
     > tbody {
         > tr:nth-child(odd) {
             > td {
-                background-color: #fff;
+                background-color: $pure-white;
                 border-top: none;
             }
         }
@@ -120,7 +120,7 @@ table {
         background-color: #f9f9f9;
     }
     > tbody:nth-child(even) {
-        background-color: #ffffff;
+        background-color: $pure-white;
     }
 }
 

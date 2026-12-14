@@ -120,7 +120,7 @@ hr.tab-section-title-horiz-divider {
 $tabbar-bg-color: #ececec !default;
 $tabbar-text-color: #333 !default;
 $tabbar-text-active-color: #000 !default;
-$tabbar-bg-active-color: #fff !default;
+$tabbar-bg-active-color: $pure-white !default;
 $tabbar-height: 46px;
 
 .item-page-container {
@@ -145,7 +145,7 @@ $tabbar-height: 46px;
             &::-webkit-scrollbar {
                 height: 3px;
                 width: 3px;
-                background-color: #fff;
+                background-color: $pure-white;
                 background-color: $tabbar-bg-color;
                 border-bottom: 1px solid darken($tabbar-bg-color, 10%);
             }
@@ -398,7 +398,7 @@ $tabbar-height: 46px;
                         }
                     }
                     &:hover {
-                        background-color: #f8f8f8;
+                        background-color: $gray-10;
                     }
                     .icon-container {
                         display: flex;
@@ -489,7 +489,7 @@ h3.submission-subtitle {
 @mixin statusColorStyles {
     // Default color for status indicator
     &[data-status]:before {
-        color: #fff;
+        color: $pure-white;
         background-color: #8e8e8e;
     }
 
@@ -501,14 +501,14 @@ h3.submission-subtitle {
 	&[data-status="complete"]:before,						// Applicable to WorkflowRun.run_status + columnExtensionMap columns
 	&[data-status="protective"]:before {
         // Applicable to ClinVar Clinical Significance
-        color: #fff;
+        color: $pure-white;
         background-color: #299902;
     }
 
     // Greener Yellow
     &[data-status='released to project']:before {
         // Applicable to Item.status
-        color: #fff;
+        color: $pure-white;
         background-color: #397855;
     }
 
@@ -518,7 +518,7 @@ h3.submission-subtitle {
 	&[data-status="output_files_transferring"]:before,		// Applicable to WorkflowRun.run_status
 	&[data-status="output_file_transfer_finished"]:before {
         // Applicable to WorkflowRun.run_status
-        color: #fff;
+        color: $pure-white;
         background-color: #80921c;
     }
 
@@ -531,7 +531,7 @@ h3.submission-subtitle {
 	&[data-status="uploaded"]:before,						// Applicable to File.status
 	&[data-status="uploading"]:before {
         // Applicable to File.status
-        color: #fff;
+        color: $pure-white;
         background-color: #f6d62d;
     }
 
@@ -541,7 +541,7 @@ h3.submission-subtitle {
 	&[data-status="revoked"]:before,						// Applicable to User.status
 	&[data-status="protected-network"]:before {
         // Deprecated?
-        color: #fff;
+        color: $pure-white;
         background-color: #812423;
     }
 
@@ -552,7 +552,7 @@ h3.submission-subtitle {
 	&[data-status="obsolete"]:before,						// Applicable to File.status
 	&[data-status="error"]:before {
         // Applicable to WorkflowRun.run_status + columnExtensionMap columns
-        color: #fff;
+        color: $pure-white;
         background-color: #b90f05;
     }
 
@@ -569,14 +569,14 @@ h3.submission-subtitle {
 	&[data-status="not started"]:before,					// Applicable to columnExtensionMap columns
 	&[data-status="unspecified"]:before {
         // Deprecated? Fallback for lack of status in some cases?
-        color: #fff;
+        color: $pure-white;
         background-color: #7b7b7b;
     }
 
     // Gray outline
     &[data-status='Not Available']:before {
         border: 1px solid #adb5bd;
-        background-color: #fff;
+        background-color: $pure-white;
     }
 
     &[data-status='open']:before,
@@ -672,7 +672,7 @@ i.status-indicator-dot {
         li > span > .subitem-toggle > i.icon {
             width: 20px;
             margin-left: -20px;
-            background-color: #fff;
+            background-color: $pure-white;
         }
 
         .data-display,
@@ -927,7 +927,7 @@ i.status-indicator-dot {
 
     &-text {
         font-family: Inter;
-        color: #5d5e63;
+        color: $carbon-gray;
         font-size: 0.875rem;
         padding: 8px;
         line-height: 20px;
@@ -1174,7 +1174,7 @@ body[data-pathname^='/users/'] {
                         a.edit-button-remote {
                             opacity: 0;
                             position: absolute;
-                            background: #fff;
+                            background: $pure-white;
                             color: #000;
                             top: 0;
                             right: 10px;
@@ -1205,7 +1205,7 @@ body[data-pathname^='/users/'] {
                                 z-index: 2;
                                 margin-bottom: -70px;
                                 margin-top: 5px;
-                                border-left: 24px solid #fff;
+                                border-left: 24px solid $pure-white;
                             }
                         }
                     }
@@ -1392,7 +1392,7 @@ body[data-pathname^='/users/'] {
             .card-header {
                 padding-left: 30px;
                 h3 {
-                    color: #343741;
+                    color: $gray-70;
                     font-size: 1.5rem;
                     font-weight: 400;
                 }
@@ -1400,7 +1400,7 @@ body[data-pathname^='/users/'] {
             .card-body {
                 padding: 1rem;
                 padding-left: 22px;
-                color: #343741;
+                color: $gray-70;
 
                 .alert {
                     display: flex;
@@ -1491,7 +1491,7 @@ div.subscription-confirm-modal {
 
         .callout-card.protected-data {
             padding: 20px 0px 10px;
-            color: #343741;
+            color: $gray-70;
 
             img {
                 width: 50px;
@@ -1503,7 +1503,7 @@ div.subscription-confirm-modal {
             }
 
             span {
-                color: #343741;
+                color: $gray-70;
 
                 i {
                     white-space: nowrap;
@@ -1537,7 +1537,7 @@ div.subscription-confirm-modal {
     }
 
     .modal-content > .modal-header > .modal-title {
-        color: #343741;
+        color: $gray-70;
         font-size: 1.5rem;
         font-weight: 600;
     }
@@ -1547,7 +1547,7 @@ div.subscription-confirm-modal {
     .info-panel {
         border-radius: 7px;
         border: 1px solid #cae5fe;
-        background: #f1f9ff;
+        background: $baby-20;
         box-shadow: none;
         padding: 10px;
     }
@@ -1677,7 +1677,7 @@ div.subscription-confirm-modal {
         top: 0;
     }
     .footer-button-container {
-        background-color: #f8f8f8;
+        background-color: $gray-10;
         width: calc(100% + 2.5rem);
         margin-left: -1.25rem;
         padding-left: 0.75rem;
@@ -1703,7 +1703,7 @@ div.subscription-confirm-modal {
         }
 
         .section-title {
-            color: #343741;
+            color: $gray-70;
             font-weight: 600 !important;
         }
     }
@@ -1747,7 +1747,7 @@ div.subscription-confirm-modal {
 
         .btn-outline-primary {
             color: #1074d2;
-            background-color: #fff;
+            background-color: $pure-white;
             border-color: #dee2e6;
             border-width: 1.5px;
 
@@ -1972,14 +1972,14 @@ File, Donor, and Publication Overview Styles
                             display: flex;
                             font-size: 0.75rem;
                             font-weight: 500;
-                            color: #5d5e63;
+                            color: $carbon-gray;
                             margin-bottom: 0.5rem;
                         }
 
                         &-body {
-                            background-color: #ffffff;
+                            background-color: $pure-white;
                             padding: 0.5rem;
-                            border: 1px solid #e5e5e5;
+                            border: 1px solid $mercury;
                             border-radius: 6px;
                             flex-wrap: wrap;
 
@@ -2034,7 +2034,7 @@ File, Donor, and Publication Overview Styles
                 .header {
                     display: flex;
                     height: 44px;
-                    background-color: #f1f9ff;
+                    background-color: $baby-20;
 
                     &-text {
                         font-size: 1.063rem;
@@ -2103,7 +2103,7 @@ File, Donor, and Publication Overview Styles
                         font-size: 1rem;
                         font-weight: 400;
                         padding: 0px 15px;
-                        background-color: #ffffff;
+                        background-color: $pure-white;
                         border-radius: 4px 4px 0px 0px;
                         border: 1px solid transparent;
                         border-top: 4px solid transparent;
@@ -2289,7 +2289,7 @@ File, Donor, and Publication Overview Styles
                         border-bottom: 1px solid $gray-40;
                         &.top {
                             font-size: 1.05rem;
-                            background-color: #f1f9ff;
+                            background-color: $baby-20;
                         }
                         .badge {
                             font-size: 1.05rem;
@@ -2302,14 +2302,14 @@ File, Donor, and Publication Overview Styles
                     }
                     &-table {
                         thead {
-                            border-bottom: 1px solid #9ba5b7;
+                            border-bottom: 1px solid $gray-40;
                             th {
                                 width: 50%;
                                 min-width: 200px;
                             }
                         }
                         tr {
-                            background-color: #f8f8f8;
+                            background-color: $gray-10;
                         }
                     }
                 }
@@ -2431,7 +2431,7 @@ File, Donor, and Publication Overview Styles
                         }
 
                         &.active {
-                            background-color: #ffffff;
+                            background-color: $pure-white;
                             border-top: 4px solid #6a92c3;
                             border-left: 1px solid #bbc5d8;
                             border-right-color: #bbc5d8;
@@ -2671,7 +2671,7 @@ File, Donor, and Publication Overview Styles
                         }
 
                         &.files {
-                            background-color: #f1f9ff;
+                            background-color: $baby-20;
                             border-color: #e0ebf3;
                             color: #557e9d;
                         }
@@ -2709,7 +2709,7 @@ File, Donor, and Publication Overview Styles
                         align-items: center;
                         justify-content: space-between;
                         padding: 8px 16px;
-                        background-color: #ffffff;
+                        background-color: $pure-white;
 
                         .title {
                             color: #212529;
@@ -2770,11 +2770,11 @@ File, Donor, and Publication Overview Styles
                 .header {
                     display: flex;
                     width: max-content;
-                    border: 1px solid #e7f0f3;
+                    border: 1px solid $porcelain;
                     border-top: 4px solid #e99415;
                     border-bottom: 1px solid white;
                     border-radius: 4px 4px 0px 0px;
-                    color: #343741;
+                    color: $gray-70;
                     font-weight: 600;
                     background-color: white;
                     z-index: 1;
@@ -2792,7 +2792,7 @@ File, Donor, and Publication Overview Styles
                     display: flex;
                     flex: 1;
                     min-height: 600px;
-                    border: 1px solid #e7f0f3;
+                    border: 1px solid $porcelain;
                 }
 
                 &.matrix-tab {
@@ -2871,7 +2871,7 @@ File, Donor, and Publication Overview Styles
                 margin: auto 10px;
                 box-shadow: none;
                 border: 1px solid #e8e8e8;
-                background-color: #ffffff;
+                background-color: $pure-white;
 
                 i {
                     color: #cecece;
@@ -2904,7 +2904,7 @@ File, Donor, and Publication Overview Styles
             gap: 20px;
             align-items: center;
             padding-bottom: 20px;
-            border-bottom: 1px solid #e5e5e5;
+            border-bottom: 1px solid $mercury;
 
             .thumbnail {
                 width: 160px;
@@ -2958,9 +2958,9 @@ File, Donor, and Publication Overview Styles
                     font-size: 1rem;
 
                     .scope {
-                        color: #5d5e63;
+                        color: $carbon-gray;
                         padding-left: 8px;
-                        border-left: 1.5px solid #e5e5e5;
+                        border-left: 1.5px solid $mercury;
                     }
                 }
             }
@@ -3043,7 +3043,7 @@ File, Donor, and Publication Overview Styles
                         &:disabled {
                             background-color: #fcfdff;
                             border-color: #dee2e6;
-                            color: #343741;
+                            color: $gray-70;
                             pointer-events: auto;
                             cursor: default;
                         }
@@ -3324,7 +3324,7 @@ File, Donor, and Publication Overview Styles
         display: block;
         width: 100%;
         height: auto;
-        border: 1px solid #e7f0f3;
+        border: 1px solid $porcelain;
         border-radius: 5px;
 
         &-overlay {
@@ -3344,7 +3344,7 @@ File, Donor, and Publication Overview Styles
         top: 50%;
         left: 50%;
         transform: translate(-50%, -50%);
-        color: #fff;
+        color: $pure-white;
         font-size: 2rem;
         opacity: 0;
         transition: opacity 0.15s ease;
@@ -3396,12 +3396,12 @@ Popover Styles for Item Pages
         max-width: 600px;
 
         thead > tr > th {
-            background-color: #f1f9ff;
+            background-color: $baby-20;
         }
 
         .popover-header {
             font-weight: 600;
-            background-color: #f1f9ff;
+            background-color: $baby-20;
         }
 
         &#description-definitions-popover-hardy {
@@ -3468,11 +3468,11 @@ Popover Styles for Item Pages
     &.public-donor-download-popover {
         width: 300px;
         max-width: 400px;
-        color: #343741;
+        color: $gray-70;
 
         .popover-header {
             margin: 0px;
-            background-color: #f1f9ff;
+            background-color: $baby-20;
             font-weight: 500;
         }
 

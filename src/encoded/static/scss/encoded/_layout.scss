@@ -24,7 +24,7 @@ body {
     /* text-rendering: optimizeLegibility; */
 	/* We set this for performance, but override in _print */
 	text-rendering: optimizeSpeed;
-	background: #f8f8f8 !important;
+	background: $gray-10 !important;
 	overflow-x: hidden;
 }
 
@@ -216,7 +216,7 @@ body.is-item-view[data-pathname="/me"]:not([data-at-type*='Error']) #page-title-
 body:not([data-at-type*='Error']) #page-title-container.static-page-title {
 	background: $ss-title-background;
 	background-size: cover;
-	border: 1px solid #E7F0F3;
+	border: 1px solid $porcelain;
 	border-left: none;
 	border-right: none;
 }
@@ -236,7 +236,7 @@ body[data-pathname^="/browse"]:not([data-current-action="add"]):not([data-curren
 
 		font-size: 1.5rem;
 		font-weight: 600;
-		color: #343741;
+		color: $gray-70;
 
 		&.top-of-page { // Never not this, I think..
 			margin-top: 0px;
@@ -348,7 +348,7 @@ Layout
 					right: -13px;
 					z-index: 2;
 					background-color: #FCFDFF;
-					color: #343741;
+					color: $gray-70;
 
 					i {
 						font-size: 0.75rem;
@@ -393,7 +393,7 @@ Layout
 			flex-wrap: nowrap;
 			.sliding-sidebar-nav-container {
 				width: 32px;
-				border-right: 1px solid #E7F0F3;
+				border-right: 1px solid $porcelain;
 				background-color: #FBFBFC;
 
 				.sliding-sidebar-nav {

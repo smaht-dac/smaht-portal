@@ -538,7 +538,7 @@ div.navbar-fixed-top {
                 &.has-input #navbar-search,
                 #navbar-search:focus {
                     /* dont expand width here */
-                    background-color: #fff;
+                    background-color: $pure-white;
                     color: #000;
                     border-color: unset; //$brand-primary; // rgba(125,125,125,1.0);
                     &::placeholder {
@@ -616,7 +616,7 @@ div.navbar-fixed-top {
                     border: none;
                     background: none;
                     padding: 4px 4px 2px;
-                    color: #fff;
+                    color: $pure-white;
                     transition: color .2s, opacity .2s;
                 }
 
@@ -644,7 +644,7 @@ div.navbar-fixed-top {
             padding-right: 20px;
             font-size: 1.5rem;
             border: none;
-            color: #343741;
+            color: $gray-70;
 
             &:hover, &:active, &:focus {
                 background-color: rgba(91, 117, 149, 0.2784313725);
@@ -693,7 +693,7 @@ $okta-sign-in-ink: #1f2937;
     align-items: flex-start;
     padding: 2rem 1rem;
     overflow-y: auto;
-    background: linear-gradient(135deg, #fff 0%, #eaf8fc 55%, #d8f3fb 100%);
+    background: linear-gradient(135deg, $pure-white 0%, #eaf8fc 55%, #d8f3fb 100%);
 }
 
 .okta-sign-in-card {
@@ -703,7 +703,7 @@ $okta-sign-in-ink: #1f2937;
     color: #4b5563;
     font-size: 0.875rem;
     line-height: 1.5;
-    background-color: #fff;
+    background-color: $pure-white;
     border-top: 7px solid $okta-sign-in-blue;
     border-radius: 10px;
     box-shadow: 0 16px 50px rgba($okta-sign-in-blue, 0.16);
@@ -766,7 +766,7 @@ $okta-sign-in-ink: #1f2937;
         width: 100%;
         min-height: 48px;
         padding: 0.75rem 1rem;
-        color: #fff;
+        color: $pure-white;
         font-size: 1rem;
         font-weight: 500;
         background-color: $okta-sign-in-blue;
@@ -823,7 +823,7 @@ $okta-sign-in-ink: #1f2937;
     position: relative;
     padding: 10px 0;
     height: 52px;
-    color: #fff;
+    color: $pure-white;
     background-color: #a63243;
     overflow: hidden;
     transition: margin-top $navbar-transition-length $navbar-transition-easing;
@@ -875,14 +875,14 @@ $okta-sign-in-ink: #1f2937;
 
             .test-warning-close {
                 @include font-size(1.2rem);
-                color: #fff;
+                color: $pure-white;
                 cursor: pointer;
                 vertical-align: middle;
                 transform: scale3d(1,1,1);
                 transition: transform .3s;
             
                 &:hover, .test-warning:hover & {
-                    color: #fff;
+                    color: $pure-white;
                     text-decoration: none;
                     transform: scale3d(1.5,1.5,1.5) translate3d(0, 0, 0);
                 }
@@ -1173,7 +1173,7 @@ body[data-current-action="multiselect"] {
                         > a,
                         > span {
                             display: inline-block;
-                            color: #fff;
+                            color: $pure-white;
                             position: relative;
 							@include after-big-link-append;
 							&:hover {
@@ -1237,7 +1237,7 @@ body[data-current-action="multiselect"] {
                             > .level-1-title {
                                 display: inline-block;
                                 color: #333;
-                                color: #fff;
+                                color: $pure-white;
                                 font-weight: 500;
                                 padding: 8px 0 6px 0;
                                 border-radius: 2px;
@@ -1288,7 +1288,7 @@ body[data-current-action="multiselect"] {
     
                         > a.level-2-title {
                             position: relative;
-                            color: #fff;
+                            color: $pure-white;
                             font-weight: 400;
                             padding: 4px 10px 3px;
                             z-index: 2;
@@ -1296,7 +1296,7 @@ body[data-current-action="multiselect"] {
                             &:hover {
                                 z-index: 5;
                                 background-color: #2db3ff91;
-                                color: #fff;
+                                color: $pure-white;
                                 text-decoration: none;
                             }
                             &:active {
@@ -1315,12 +1315,12 @@ body[data-current-action="multiselect"] {
                                 .level-3-title {
                                     display: inline-block;
                                     color: #333;
-                                    color: #fff;
+                                    color: $pure-white;
                                     padding: 4px 0 4px 10px;
                                     border-radius: 2px;
                                     &:hover {
                                         background-color: #2db3ff91;
-                                        color: #fff;
+                                        color: $pure-white;
                                         text-decoration: none;
                                     }
                                     > * {
@@ -1389,7 +1389,7 @@ body[data-current-action="multiselect"] {
                 transition: none; // Fade in along with background
 				visibility: visible;
 				z-index: 5;
-				background-color: #343741;
+				background-color: $gray-70;
 				&.fade.in {
 					overflow-y: auto;
                 }

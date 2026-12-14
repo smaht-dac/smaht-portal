@@ -23,7 +23,7 @@ body .__react_component_tooltip {
     h4,
     h5,
     h6 {
-        color: #fff;
+        color: $pure-white;
         margin-top: 5px;
         margin-bottom: 5px;
     }
@@ -56,23 +56,23 @@ Popover Styles
         max-width: 600px;
 
         thead > tr > th {
-            background-color: #f1f9ff;
+            background-color: $baby-20;
         }
 
         .popover-header {
             font-weight: 600;
-            background-color: #f1f9ff;
+            background-color: $baby-20;
         }
     }
 
     &.download-popover {
         width: 300px;
         max-width: 400px;
-        color: #343741;
+        color: $gray-70;
 
         .popover-header {
             margin: 0px;
-            background-color: #f1f9ff;
+            background-color: $baby-20;
             font-weight: 500;
             padding: 8px 12px;
         }
@@ -95,7 +95,7 @@ Popover Styles
         }
         &.coming-soon {
             .popover-header {
-                background-color: #f1f9ff;
+                background-color: $baby-20;
             }
         }
         &.selection-limit {
@@ -112,7 +112,7 @@ Popover Styles
 
         .popover-header {
             margin: 0px;
-            background-color: #f1f9ff;
+            background-color: $baby-20;
             font-weight: 500;
             padding: 8px 12px;
         }

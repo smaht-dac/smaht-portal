@@ -152,7 +152,7 @@ $margin-util-sizes-mini: 1, 2, 3, 4, 5, 6, 7, 8; 		// * 1px
 	font-family: Inter, sans-serif;
 	border-color: #DEE2E6;
 	background: #FCFDFF;
-	color: #343741;
+	color: $gray-70;
 	text-decoration: none !important;
 	padding: 3px 8px;
 	&:hover {
@@ -165,26 +165,26 @@ $margin-util-sizes-mini: 1, 2, 3, 4, 5, 6, 7, 8; 		// * 1px
 }
 
 .btn.btn-info {
-	@include button-variant($info, $info, #fff);
+	@include button-variant($info, $info, $pure-white);
 	&:hover {
-		color: #fff;
+		color: $pure-white;
 	}
 	&:disabled {
-		color: #fff;
+		color: $pure-white;
 		pointer-events: none !important
 	}
 }
 
 .btn.btn-success {
-	@include button-variant($success, $success, #fff);
+	@include button-variant($success, $success, $pure-white);
 	&:disabled {
-		color: #fff;
+		color: $pure-white;
 		pointer-events: none !important
 	}
 }
 
 .btn.btn-danger {
-	@include button-variant($danger, $danger, #fff);
+	@include button-variant($danger, $danger, $pure-white);
 }
 
 /* Moving caret to always right position */

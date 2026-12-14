@@ -238,7 +238,7 @@
         position: sticky;
         bottom: 0;
         padding: 0.75rem 0;
-        background: #ffffff;
+        background: $pure-white;
         font-size: 0.8rem;
         text-align: center;
 
@@ -273,7 +273,7 @@
             border-width: 1.5px;
             border-color: #d3dbe8;
             color: #334;
-            background: #ffffff;
+            background: $pure-white;
             box-shadow: none;
             display: inline-flex;
             align-items: center;
@@ -322,7 +322,7 @@
         padding: 0.15rem;
         border: 1px solid #d4dff0;
         border-radius: 999px;
-        background: #ffffff;
+        background: $pure-white;
 
         .btn {
             flex: 1 1 0;
@@ -355,13 +355,13 @@
             &.active {
                 background: #114a82;
                 border-color: transparent;
-                color: #ffffff;
+                color: $pure-white;
 
                 &:hover,
                 &:focus {
                     background: #114a82;
                     border-color: transparent;
-                    color: #ffffff;
+                    color: $pure-white;
                 }
             }
         }
@@ -849,7 +849,7 @@
             padding: 10px;
             border: 2px solid #f0f0f1;
             border-radius: 5px;
-            background-color: #f8f8f8;
+            background-color: $gray-10;
             color: #212529;
 
             i.icon-copy {
@@ -878,7 +878,7 @@
             .admonition-title {
                 font-weight: 700;
                 display: block;
-                color: #fff;
+                color: $pure-white;
                 padding: 6px 12px;
                 margin: -12px -12px 12px;
 
@@ -1242,7 +1242,7 @@
         font-size: 0.875rem;
 
         .icon {
-            color: #9ba5b7;
+            color: $gray-40;
         }
 
         &.nonclickable {
@@ -1264,7 +1264,7 @@
             margin-bottom: 20px;
             border: 1px solid #f0f0f0;
             padding: 8px 16px;
-            background-color: #f8f8f8;
+            background-color: $gray-10;
             transition: border-color 0.25s;
             color: $body-color;
 
@@ -1334,7 +1334,7 @@
 body[data-path='/'] > #application > #layout {
     background: top right no-repeat url('/static/img/Top Right Hexagons.svg'),
         0% 95% no-repeat url('/static/img/Bottom Left Hexagons.svg'),
-        linear-gradient(to bottom right, #ffffff, #e3fcff);
+        linear-gradient(to bottom right, $pure-white, #e3fcff);
 }
 .homepage-wrapper {
     @media screen and (min-width: 992px) {
@@ -2019,7 +2019,7 @@ body[data-path='/'] > #application > #layout {
                                 }
 
                                 &:hover {
-                                    background-color: #ffffff;
+                                    background-color: $pure-white;
                                 }
                             }
                         }
@@ -2206,7 +2206,7 @@ body[data-path='/'] > #application > #layout {
             opacity: 1;
 
             > i {
-                color: #ffffff;
+                color: $pure-white;
             }
         }
     }
@@ -2361,12 +2361,12 @@ body[data-pathname='/about/consortium/awardees'] {
     table.table-striped {
         margin-top: 75px;
         th {
-            background-color: #f1f9ff;
+            background-color: $baby-20;
             font-weight: 600;
             text-align: left;
             border-top: none;
             padding: 8px 0 8px 15px;
-            border-bottom: #9ba5b7;
+            border-bottom: $gray-40;
         }
         tbody {
             td {
@@ -2543,7 +2543,7 @@ div#popover-consortium-map {
             .toggle-information-text-button {
                 display: flex;
                 align-items: center;
-                color: #5d5e63;
+                color: $carbon-gray;
                 width: 100%;
                 font-size: 0.5rem;
 
@@ -2747,7 +2747,7 @@ $ttd-color: rgba(77, 175, 74, 0.8);
                     justify-content: end;
                     height: 100%;
                     width: 50px;
-                    color: #343741;
+                    color: $gray-70;
                     background-color: transparent;
 
                     span {
@@ -2800,10 +2800,10 @@ $ttd-color: rgba(77, 175, 74, 0.8);
                     background-color: white;
 
                     &:nth-child(odd) {
-                        background-color: #f8f8f8;
+                        background-color: $gray-10;
 
                         & > .stackrow-left-label {
-                            background-color: #f8f8f8;
+                            background-color: $gray-10;
                         }
                     }
 
@@ -2873,7 +2873,7 @@ $ttd-color: rgba(77, 175, 74, 0.8);
                         }
 
                         &-value {
-                            color: #343741;
+                            color: $gray-70;
                             margin: auto;
                         }
                     }
@@ -2915,7 +2915,7 @@ $ttd-color: rgba(77, 175, 74, 0.8);
             }
 
             &-value {
-                color: #343741;
+                color: $gray-70;
                 margin: auto;
             }
         }
@@ -3223,11 +3223,11 @@ div#popover-consortium-data-alluvial-table {
     .popover {
         &-header {
             font-weight: 500;
-            color: #343741;
+            color: $gray-70;
         }
         &-body {
             font-weight: 400;
-            color: #343741;
+            color: $gray-70;
 
             ul {
                 list-style: none;
@@ -3333,23 +3333,23 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
             > .nav-tabs {
                 > .nav-item {
                     .nav-link {
-                        color: #5d5e63;
+                        color: $carbon-gray;
                         font-family: Inter;
                         font-size: 1rem;
                         font-weight: 400;
                         border-bottom: none;
 
                         &.active {
-                            color: #343741;
+                            color: $gray-70;
                             font-weight: 600;
                             border-top: 4px solid #e99415;
 
                             .badge {
-                                color: #343741;
+                                color: $gray-70;
                             }
                         }
                         &.disabled {
-                            color: #9ba5b7;
+                            color: $gray-40;
                         }
 
                         &-title {
@@ -3358,7 +3358,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
 
                             .badge {
                                 background-color: #f2f2f2;
-                                color: #5d5e63;
+                                color: $carbon-gray;
                                 margin: auto;
                                 margin-left: 5px;
                                 font-weight: 600;
@@ -3418,7 +3418,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
                     margin-bottom: 20px;
 
                     .title {
-                        color: #343741;
+                        color: $gray-70;
                         font-family: Inter;
                         font-size: 1.5rem;
                         font-weight: 600;
@@ -3427,11 +3427,11 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
                     .description {
                         font-family: Inter;
                         font-size: 0.875rem;
-                        color: #5d5e63;
+                        color: $carbon-gray;
                         line-height: 20px;
 
                         .disclaimer {
-                            color: #5d5e63;
+                            color: $carbon-gray;
                             font-family: Inter;
                             font-size: 0.875rem;
                             line-height: 20px;
@@ -3450,7 +3450,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
 
                         &-text {
                             font-family: Inter;
-                            color: #5d5e63;
+                            color: $carbon-gray;
                             font-size: 0.875rem;
                             padding: 8px;
                             line-height: 20px;
@@ -3486,7 +3486,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
 
                 .badge {
                     background-color: #f2f2f2;
-                    color: #5d5e63;
+                    color: $carbon-gray;
                     margin: auto;
                     margin-left: 5px;
                     font-weight: 600;
@@ -3613,7 +3613,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
 
                         &.active {
                             .title {
-                                color: #343741;
+                                color: $gray-70;
                                 font-weight: 600;
 
                                 &:hover {
@@ -3631,7 +3631,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
                             padding: 4px 8px;
 
                             &:hover {
-                                color: #343741;
+                                color: $gray-70;
                                 cursor: pointer;
                                 background-color: whitesmoke;
                                 text-decoration: none;
@@ -3645,7 +3645,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
                             border-radius: 0px 4px 4px 0px;
 
                             &:hover {
-                                color: #343741;
+                                color: $gray-70;
                                 background-color: whitesmoke;
                                 cursor: pointer;
                             }
@@ -3682,7 +3682,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
                                 background-color: whitesmoke;
                                 text-decoration: none;
                                 font-weight: 500;
-                                color: #343741;
+                                color: $gray-70;
                             }
                         }
 
@@ -3711,7 +3711,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
                             background: #ebf3f9;
 
                             > a {
-                                color: #343741;
+                                color: $gray-70;
                                 text-decoration-color: $dark !important;
                             }
                         }
@@ -3724,7 +3724,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
                         font-family: Inter;
                         text-align: left;
                         &.active {
-                            color: #343741;
+                            color: $gray-70;
                             font-weight: 700;
                         }
                     }
@@ -3856,7 +3856,7 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
             min-width: 0;
             min-height: 84px;
             padding: 0 15px;
-            background: #ffffff;
+            background: $pure-white;
             border: 1px solid #e8d7d6;
             border-radius: 8px 8px 0 0;
             color: #1f2f44;
@@ -3938,7 +3938,7 @@ tbody.table-border-inner {
             border-right: 1px solid rgba(0, 0, 0, 0.05);
         }
         > td:first-of-type {
-            background-color: #ffffff;
+            background-color: $pure-white;
         }
     }
 }
@@ -4037,7 +4037,7 @@ Unique styling of Submission Status page
     text-decoration: underline;
 }
 .badge.bg-lighter {
-    color: #fff;
+    color: $pure-white;
     background-color: #c1c1c1;
 }
 
@@ -4153,7 +4153,7 @@ FAQ page styles
                 text-wrap: wrap;
                 text-align: center;
                 font-weight: 400;
-                background-color: #f1f9ff;
+                background-color: $baby-20;
                 border-right: 1px solid #dbdbdb;
                 line-height: 1.25rem;
             }
@@ -4203,7 +4203,7 @@ FAQ page styles
         padding: 35px 30px 25px;
         background-color: #edf6fe;
         border: 1px solid #e4f0fa;
-        color: #343741;
+        color: $gray-70;
         font-family: Inter;
         border-radius: 10px;
         text-align: center;
@@ -4216,7 +4216,7 @@ FAQ page styles
 
         .nav-link-title,
         .nav-link-subtitle {
-            color: #343741;
+            color: $gray-70;
             font-family: Inter;
 
             &:hover {
@@ -4362,7 +4362,7 @@ FAQ page styles
         .section-content {
             .introduction {
                 margin-bottom: 2rem;
-                color: #343741;
+                color: $gray-70;
             }
 
             hr {
@@ -4390,7 +4390,7 @@ FAQ page styles
                 }
 
                 & > p {
-                    color: #343741;
+                    color: $gray-70;
                     margin: 0px 0px 20px 0px;
                 }
 
@@ -5140,7 +5140,7 @@ FAQ page styles
     max-width: 640px;
     border: 1px solid #dee2e6;
     border-radius: 4px;
-    background: #fff;
+    background: $pure-white;
 }
 .ns-email-headers {
     border-bottom: 1px solid #dee2e6;
