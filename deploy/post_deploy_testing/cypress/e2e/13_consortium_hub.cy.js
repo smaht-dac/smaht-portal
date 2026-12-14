@@ -195,7 +195,7 @@ function assertMinimumQuickLinkResultCount(caps, quickLinkTitle) {
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
     if (caps.isAuthenticated) {
-        cy.loginSMaHT(roleKey).end();
+        cy.loginSMaHT(roleKey);
     }
 }
 
@@ -284,7 +284,6 @@ function assertQuickLinks() {
                     .clone()
                     .children(".quick-link-badge")
                     .remove()
-                    .end()
                     .text()
                     .trim();
 

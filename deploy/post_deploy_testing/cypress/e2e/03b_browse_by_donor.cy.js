@@ -213,7 +213,7 @@ function checkChartTotal(title, expectedTotal) {
 
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 
 function logoutIfNeeded(roleKey) {
@@ -321,13 +321,11 @@ function stepSidebarToggle(caps) {
         .should('have.attr', 'aria-expanded', 'true')
         .get('.sliding-sidebar-ui-container')
         .should('have.class', 'show-nav')
-        .end()
         .get('.sliding-sidebar-nav-container .toggle-button')
         .click({ force: true })
         .should('have.attr', 'aria-expanded', 'false')
         .get('.sliding-sidebar-ui-container')
-        .should('have.class', 'collapse-nav')
-        .end();
+        .should('have.class', 'collapse-nav');
 }
 
 const tissueSequencerPairs = [
@@ -617,15 +615,13 @@ function stepFacetChartBarPlotTests(caps) {
             waitForDonorFacetBarPlotReady();
             cy.get('#select-barplot-field-1')
                 .should('contain', 'Sequencer')
-                .end()
                 .get('#select-barplot-field-0')
-                .should('contain', 'Tissue')
-                .end();
+                .should('contain', 'Tissue');
 
             tissueSequencerPairs.forEach(({ tissueTerms, sequencer, min, max }) => {
                 cy.log(`Testing bar part: Tissue = ${tissueTerms.join(' | ')}, Sequencer = ${sequencer}`);
 
-                cy.window().scrollTo(0, 0).end()
+                cy.window().scrollTo(0, 0)
                     .then(() => getExistingTissueBarPart(tissueTerms, sequencer))
                     .then(({ $barPart, resolvedTissueTerm }) => {
                         assertTissueAxisLabel(tissueTerms, resolvedTissueTerm);
@@ -633,9 +629,9 @@ function stepFacetChartBarPlotTests(caps) {
                         expect(expectedFilteredResults).to.be.gte(min);
                         expect(expectedFilteredResults).to.be.lt(max);
                         const acceptedVariants = getTissueVariants(tissueTerms);
-                        cy.window().scrollTo('top').end()
-                            .wrap($barPart).hoverIn().end()
-                            .get('.cursor-component-root .details-title').should('contain', sequencer).end()
+                        cy.window().scrollTo('top')
+                            .wrap($barPart).hoverIn()
+                            .get('.cursor-component-root .details-title').should('contain', sequencer)
                             .get('.cursor-component-root .detail-crumbs .crumb').invoke('text').then((crumbText) => {
                                 const normalizedCrumbText = crumbText.replace(/\s+/g, ' ').trim();
                                 const matchesVariant = acceptedVariants.some((variant) => {
@@ -645,7 +641,7 @@ function stepFacetChartBarPlotTests(caps) {
                                     matchesVariant,
                                     `Popover tissue crumb should contain one accepted variant for ${sequencer}`
                                 ).to.equal(true);
-                            }).end()
+                            })
                             .get('.cursor-component-root .details-title .primary-count').invoke('text').then((text) => {
                                 const number = parseInt(text, 10);
                                 expect(number).to.eq(expectedFilteredResults);
@@ -674,16 +670,16 @@ function stepFacetChartBarPlotTests(caps) {
                         cy.location('search').then((previousSearch) => {
                             cy.window().then((w) => {
                                 w.scrollTo(0, 0);
-                            }).end()
-                                .wrap($barPart, { force: true }).scrollToCenterElement().trigger('mouseover', { force: true }).trigger('mousemove', { force: true }).wait(300).click({ force: true }).end()
-                                .get('.cursor-component-root .actions.buttons-container .btn-primary').should('contain', "Explore").click({ force: true }).end() // Browser will scroll after click itself (e.g. triggered by app)
+                            })
+                                .wrap($barPart, { force: true }).scrollToCenterElement().trigger('mouseover', { force: true }).trigger('mousemove', { force: true }).wait(300).click({ force: true })
+                                .get('.cursor-component-root .actions.buttons-container .btn-primary').should('contain', "Explore").click({ force: true }) // Browser will scroll after click itself (e.g. triggered by app)
                                 .location('search', { timeout: 20000 })
                                 .should((currentSearch) => {
                                     const decodedSearch = decodeSearchString(currentSearch);
                                     expect(currentSearch).to.not.equal(previousSearch);
                                     expect(decodedSearch).to.include('external_id=');
                                     expect((decodedSearch.match(/external_id=/g) || []).length).to.be.greaterThan(0);
-                                }).end()
+                                })
                                 .get('#slow-load-container', { timeout: 30000 }).should('not.have.class', 'visible')
                                 .get('.results-column', { timeout: 30000 }).should('not.contain.text', 'Loading...')
                                 .location('search')
@@ -700,7 +696,7 @@ function stepFacetChartBarPlotTests(caps) {
                                     cy
                                         .get('.properties-controls button[data-tip="Clear all filters"]')
                                         .click({ force: true })
-                                        .get(".facet[data-field=\"external_id\"] .facet-list-element.selected .facet-item").should('not.exist').end()
+                                        .get(".facet[data-field=\"external_id\"] .facet-list-element.selected .facet-item").should('not.exist')
                                         .get("div.above-facets-table-row #results-count")
                                         .invoke("text")
                                         .then((count) => {

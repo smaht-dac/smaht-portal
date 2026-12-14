@@ -143,7 +143,7 @@ function goto({ url = "/", headers = cypressVisitHeaders, failOnStatusCode = tru
 
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 
 function logoutIfNeeded(roleKey) {
@@ -230,7 +230,7 @@ function stepVisitRetractedFilesList(caps) {
             cy.get('.big-dropdown-menu.is-open a.big-link[href="/retracted-files"]')
                 .click({ force: true })
                 .then(($linkElem) => {
-                    cy.get("#slow-load-container").should("not.have.class", "visible").end();
+                    cy.get("#slow-load-container").should("not.have.class", "visible");
                     const linkHref = $linkElem.attr("href");
                     cy.location("pathname").should("equal", linkHref);
                 });
@@ -274,8 +274,7 @@ function stepVisitRetractedFilesList(caps) {
                 cy.get(".renamed-files-table .search-results-container", { timeout: SLOW_LOAD_TIMEOUT })
                     .should("contain.text", "No Results");
             }
-        })
-        .end();
+        });
 }
 
 // testIsolation is off, so menu navigation to an already open /data-matrix keeps the mounted matrix
@@ -296,7 +295,7 @@ function openDataMatrixPageFromMenu() {
             cy.get('.big-dropdown-menu.is-open a.big-link[href="/data-matrix"]')
                 .click({ force: true })
                 .then(($linkElem) => {
-                    cy.get("#slow-load-container").should("not.have.class", "visible").end();
+                    cy.get("#slow-load-container").should("not.have.class", "visible");
                     const linkHref = $linkElem.attr("href");
                     cy.location("pathname").should("equal", linkHref);
                 });
@@ -305,8 +304,7 @@ function openDataMatrixPageFromMenu() {
                 .should("be.visible");
 
             cy.get(".tabs-loading-overlay", { timeout: 20000 }).should("not.exist");
-        })
-        .end();
+        });
 }
 
 function activateProductionDataMatrix(caps) {
@@ -475,8 +473,7 @@ function assertCanSeeRetractedFilesMenu(caps) {
             caps.expectedRetractedFilesMenuVisible
                 ? menuItem.should("be.visible")
                 : menuItem.should("not.exist");
-        })
-        .end();
+        });
 }
 
 function assertCannotAccessRetractedFilesPage(caps) {

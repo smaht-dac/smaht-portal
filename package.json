@@ -110,6 +110,6 @@
     "url": "^0.11.0"
   },
   "optionalDependencies": {
-    "cypress": "^14.5.0"
+    "cypress": "^16.5.1"
   }
 }

@@ -81,7 +81,7 @@ function goto(url = "/", headers = cypressVisitHeaders) {
 
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 
 function logoutIfNeeded(roleKey) {
@@ -101,7 +101,6 @@ function stepOutputFilesWithQC(caps) {
     )
         .get("#slow-load-container")
         .should("not.have.class", "visible")
-        .end()
         .get(".facet-charts.loading")
         .should("not.exist")
         .then(() => {
