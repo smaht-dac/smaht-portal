@@ -10,7 +10,7 @@ Change Log
 3.0.1
 =====
 
-`PR TBD: perf: data matrix loading`
+`PR 812: Speed up Data Matrix loading <https://github.com/smaht-dac/smaht-portal/pull/812>`_
 
 * Data matrix aggregations return one bucket per combination of values instead of nesting every field,
   so they no longer exceed Elasticsearch's bucket limit as donors are added
