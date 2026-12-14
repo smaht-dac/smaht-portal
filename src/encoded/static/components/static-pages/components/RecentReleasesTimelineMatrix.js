@@ -563,7 +563,24 @@ const formatWeekLabel = (fromDateKey = '', toDateKey = '') => {
     return `${fromDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${toDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 };
 
-const buildWeekBucketsForMonth = (month = {}, allMonths = [month]) => {
+// Heading version of formatWeekLabel: adds the year once the range leaves the current year,
+// e.g. "Nov 29 - Dec 5, 2025" or "Dec 27, 2026 - Jan 2, 2027".
+const formatPeriodTitle = (fromDateKey = '', toDateKey = '') => {
+    const fromDate = new Date(`${fromDateKey}T00:00:00`);
+    const toDate = new Date(`${toDateKey}T00:00:00`);
+    const currentYear = new Date().getFullYear();
+    if (fromDateKey === toDateKey || Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())
+        || (fromDate.getFullYear() === currentYear && toDate.getFullYear() === currentYear)) {
+        return formatWeekLabel(fromDateKey, toDateKey);
+    }
+    const withYear = { month: 'short', day: 'numeric', year: 'numeric' };
+    if (fromDate.getFullYear() === toDate.getFullYear()) {
+        return `${formatWeekLabel(fromDateKey, toDateKey)}, ${toDate.getFullYear()}`;
+    }
+    return `${fromDate.toLocaleDateString('en-US', withYear)} - ${toDate.toLocaleDateString('en-US', withYear)}`;
+};
+
+const buildWeekBucketsForMonth =(month = {}, allMonths = [month]) => {
     const monthKeys = new Set(allMonths.map((item) => item.value));
     const dayItems = _.uniq(allMonths.flatMap((item) => item.days || []), false, (day) => day.value);
     const weekMap = {};
@@ -601,7 +618,7 @@ const buildWeekBucketsForMonth = (month = {}, allMonths = [month]) => {
             return {
                 ...week,
                 label: formatWeekLabel(week.from, week.to),
-                fullLabel: `Week of ${formatWeekLabel(week.from, week.to)}`,
+                fullLabel: `Week of ${formatPeriodTitle(week.from, week.to)}`,
                 browseQuery
             };
         })
@@ -864,7 +881,9 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
             const browseQuery = continuous
                 ? buildBrowseQueryWithDateRange(baseQuery, { from: sorted[0], to: toDateKey(lastDay) })
                 : `/browse/?${params.toString()}`;
-            const fullLabel = continuous ? formatWeekLabel(sorted[0], toDateKey(lastDay))
+            // One week matches the week cell's own label ("Week of …"); several read as a date range.
+            const rangeLabel = formatPeriodTitle(sorted[0], toDateKey(lastDay));
+            const fullLabel = continuous ? (isWeekly && sorted.length === 1 ? `Week of ${rangeLabel}` : rangeLabel)
                 : `${sorted.length} ${isWeekly ? 'weeks' : 'days'} selected`;
             return { key: browseQuery, fullLabel, browseQuery };
         }
@@ -883,7 +902,14 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
             if (customRange.from.endsWith('-01') && customRange.to === toDateKey(new Date(toYear, toMonthNumber, 0))) {
                 for (let month = fromMonth; month <= toMonth; month = addMonthOffset(month, 1)) coveredMonths.push(month);
             }
-            fullLabel = coveredMonths.length ? formatSelectedMonths(coveredMonths) : [...new Set([customRange.from, customRange.to])].map((date) => new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })).join(' – ');
+            // A range of exactly one Sunday–Saturday week reads like the Weekly heading.
+            const weekStart = new Date(`${customRange.from}T00:00:00`);
+            const weekEnd = new Date(weekStart);
+            weekEnd.setDate(weekStart.getDate() + 6);
+            const isWholeWeek = weekStart.getDay() === 0 && customRange.to === toDateKey(weekEnd);
+            if (coveredMonths.length) fullLabel = formatSelectedMonths(coveredMonths);
+            else if (isWholeWeek) fullLabel = `Week of ${formatPeriodTitle(customRange.from, customRange.to)}`;
+            else fullLabel = [...new Set([customRange.from, customRange.to])].map((date) => new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })).join(' – ');
         } else {
             const params = new URLSearchParams(baseQuery.split('?')[1]);
             stripDateFiltersFromParams(params);
