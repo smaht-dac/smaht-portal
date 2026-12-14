@@ -875,7 +875,15 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
         let fullLabel;
         if (isRange) {
             browseQuery = buildBrowseQueryWithDateRange(baseQuery, customRange);
-            fullLabel = [...new Set([customRange.from, customRange.to])].map((date) => new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })).join(' – ');
+            // A range of whole months reads like the Monthly heading, e.g. "April 2026".
+            const fromMonth = getMonthKeyFromDateString(customRange.from);
+            const toMonth = getMonthKeyFromDateString(customRange.to);
+            const [toYear, toMonthNumber] = toMonth.split('-').map(Number);
+            const coveredMonths = [];
+            if (customRange.from.endsWith('-01') && customRange.to === toDateKey(new Date(toYear, toMonthNumber, 0))) {
+                for (let month = fromMonth; month <= toMonth; month = addMonthOffset(month, 1)) coveredMonths.push(month);
+            }
+            fullLabel = coveredMonths.length ? formatSelectedMonths(coveredMonths) : [...new Set([customRange.from, customRange.to])].map((date) => new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })).join(' – ');
         } else {
             const params = new URLSearchParams(baseQuery.split('?')[1]);
             stripDateFiltersFromParams(params);
