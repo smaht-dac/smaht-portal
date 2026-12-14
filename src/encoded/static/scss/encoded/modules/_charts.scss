@@ -1661,7 +1661,10 @@ body[data-path="/statistics"] {
         border-bottom: 1px solid #c7d5e4;
         width: 100%;
         position: relative;
-        z-index: 8;
+        // Above `.matrix-sticky-header` (20), so the Export dropdown opens over the column
+        // header instead of behind it; still below `.matrix-refresh-overlay` (25), which dims
+        // this row too while the matrix reloads.
+        z-index: 21;
         background-color: #ffffff;
         // Fall back to wrapping onto a second line only as a last resort (e.g. extremely narrow
         // phone widths where even the compacted tabs below don't fit) - the container query
