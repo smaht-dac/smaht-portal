@@ -7,6 +7,16 @@ smaht-portal
 Change Log
 ----------
 
+3.1.1
+=====
+
+`PR 815: Check the Login button without clicking it in 03a/03b Cypress tests <https://github.com/smaht-dac/smaht-portal/pull/815>`_
+
+* Cypress: for unauthenticated users, check that the Login / Register button is visible and enabled
+  instead of clicking it; with Okta the click leaves the portal for the hosted sign-in page, which
+  failed the remaining unauthenticated 03a/03b tests
+
+
 3.1.0
 =====
 
