@@ -7,6 +7,37 @@ smaht-portal
 Change Log
 ----------
 
+3.1.1
+=====
+
+`PR 815: Check the Login button without clicking it in 03a/03b Cypress tests <https://github.com/smaht-dac/smaht-portal/pull/815>`_
+
+* Cypress: for unauthenticated users, check that the Login / Register button is visible and enabled
+  instead of clicking it; with Okta the click leaves the portal for the hosted sign-in page, which
+  failed the remaining unauthenticated 03a/03b tests
+
+
+3.1.0
+=====
+
+`PR 807: Support multiple periods and custom date ranges in Recent Releases <https://github.com/smaht-dac/smaht-portal/pull/807>`_
+
+* Select several weeks or months with checkboxes, or apply a Custom date range; Reset returns to a
+  single period, and Daily stays single-day (consecutive days go through Custom)
+* Keep the selection in the URL (``dates``, ``months``, ``view=range&from&to``); homepage widget
+  links still open the same period
+* Show the selected period in the results heading: the month for a whole-month range, "Week of …"
+  for a single week, and the year when the period falls outside the current year
+* List each week once, under the month it ends in, with its combined file count; switching from
+  Custom back to Weekly keeps the range's week selected
+* Keep the current results while a Custom range is edited, until Apply
+* Remove the unused Data Matrix view from Recent Releases
+* Skip default facets in ``/recent_release_days`` to speed up the calendar
+* Update SPC to 0.1.101 for the compound-search serialization fix
+* Cypress: cover the checkbox selection and Custom range, and check that every month and week count
+  in the list matches the file search total
+
+
 3.0.0
 =====
 
