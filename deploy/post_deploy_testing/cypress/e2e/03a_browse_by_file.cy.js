@@ -306,39 +306,18 @@ function stepNoResultsModal(caps) {
                 expect(totalCountExpected).to.equal(0);
             });
 
-            cy.get('body').then(($body) => {
-                const $loginBtn = $body.find(navUserAcctLoginBtnSelector);
-                const hasLoginText =
-                    $loginBtn.length > 0 &&
-                    $loginBtn.text().replace(/\s+/g, ' ').trim().includes('Login / Register');
-                if (hasLoginText) {
-                    cy.wrap($loginBtn).click({ force: true });
-                    cy.get('[id^="auth0-lock-container"], .auth0-lock')
-                        .should('be.visible')
-                        .then(($lock) => {
-                            const lockZIndex = parseInt($lock.css('z-index') || '0', 10);
-                            const modalZIndex = parseInt(
-                                $body
-                                    .find('#download-access-required-modal')
-                                    .closest('.modal')
-                                    .css('z-index') || '0',
-                                10
-                            );
-                            if (!Number.isNaN(lockZIndex) && !Number.isNaN(modalZIndex)) {
-                                expect(lockZIndex).to.be.greaterThan(modalZIndex);
-                            }
-                        });
-                    cy.get('body').then(($auth0Body) => {
-                        if ($auth0Body.find('.auth0-lock-close-button').length > 0) {
-                            cy.get('.auth0-lock-close-button').click({ force: true });
-                        } else if ($auth0Body.find('.auth0-lock-overlay').length > 0) {
-                            cy.get('.auth0-lock-overlay').click({ force: true });
-                        }
+            // Okta login leaves the portal for the hosted sign-in page, so the
+            // button is checked without clicking it: a click would strand the
+            // remaining tests (testIsolation is off) on the Okta domain.
+            if (!caps.isAuthenticated) {
+                cy.get(navUserAcctLoginBtnSelector)
+                    .should('be.visible')
+                    .and('not.have.class', 'disabled')
+                    .invoke('text')
+                    .should((text) => {
+                        expect(text.replace(/\s+/g, ' ').trim()).to.include('Login / Register');
                     });
-                } else {
-                    cy.log('Skipping Auth0 login popup check; login button not present or not labeled "Login / Register".');
-                }
-            });
+            }
         } else {
             cy.get('#download-access-required-modal').should('not.exist');
         }
