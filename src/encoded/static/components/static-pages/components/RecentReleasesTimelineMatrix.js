@@ -674,8 +674,16 @@ const buildTimelineSelectionForRange = (months = [], timelineMode = TIMELINE_MOD
         const day = _.find(month.days || [], (item) => hasFiles(item) && item.key >= range.from && item.key <= range.to);
         if (day) return { selectedDay: day, selectedTimelineTarget: day, selectedMonthKey: month.value };
     } else if (timelineMode === TIMELINE_MODES.WEEKLY) {
-        const week = _.find(buildWeekBucketsForMonth(month, months), (item) => hasFiles(item) && item.from <= range.to && item.to >= range.from);
-        if (week) return { selectedDay: null, selectedTimelineTarget: week, selectedMonthKey: month.value };
+        // A week is listed under the month it ends in, so the week holding range.from may sit
+        // under the next month (e.g. Nov 29 - Dec 5 under December): look there too.
+        const nextMonth = _.find(months, (item) => item?.value === addMonthOffset(monthKey, 1));
+        const week = _.chain([month, nextMonth]).compact()
+            .map((item) => buildWeekBucketsForMonth(item, months)).flatten()
+            .filter((item) => hasFiles(item) && item.from <= range.to && item.to >= range.from)
+            .sortBy((item) => item.from)
+            .first()
+            .value();
+        if (week) return { selectedDay: null, selectedTimelineTarget: week, selectedMonthKey: week.ownerMonthKey };
     }
     return buildTimelineSelectionForMonth(months, timelineMode, monthKey);
 };
@@ -986,8 +994,10 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
         const nextSelection = nextTimelineMode === TIMELINE_MODES.RANGE ? null
             : rangeMonthKey && !requestedMonthKey ? buildTimelineSelectionForRange(months, nextTimelineMode, customRange)
                 : buildTimelineSelectionForMonth(months, nextTimelineMode, targetMonthKey);
-        if (targetMonthKey) {
-            setMonthWindowStartIndex(getMonthWindowStartIndexForTarget(months, TIMELINE_MONTH_WINDOW_SIZE[nextTimelineMode] || 1, targetMonthKey));
+        // Open the window on the month the selection is listed under (a week can sit under the next month).
+        const windowMonthKey = nextSelection?.selectedMonthKey || targetMonthKey;
+        if (windowMonthKey) {
+            setMonthWindowStartIndex(getMonthWindowStartIndexForTarget(months, TIMELINE_MONTH_WINDOW_SIZE[nextTimelineMode] || 1, windowMonthKey));
         }
         if (nextSelection) {
             pendingTimelineSelectionRef.current = {
@@ -1088,7 +1098,7 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
             const focusSelection = buildTimelineSelectionForRange(months, timelineMode, range);
             if (focusSelection) {
                 pendingFocusMonthRef.current = null;
-                setMonthWindowStartIndex(getMonthWindowStartIndexForTarget(months, monthWindowSize, monthKey));
+                setMonthWindowStartIndex(getMonthWindowStartIndexForTarget(months, monthWindowSize, focusSelection.selectedMonthKey || monthKey));
                 setSelectedDay(focusSelection.selectedDay);
                 setSelectedTimelineTarget(focusSelection.selectedTimelineTarget);
                 setSelectedMonthKey(focusSelection.selectedMonthKey);
