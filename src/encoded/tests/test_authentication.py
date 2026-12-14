@@ -183,6 +183,32 @@ def test_restricted_email_still_forbidden_without_fixtures():
             email_is_not_restricted(registry, None, restricted)
 
 
+NIH_GUIDELINES = 'According to NIH cybersecurity guidelines, '
+
+
+@pytest.mark.parametrize('email, refusal', [
+    # A listed address names that one address
+    ('blocked@example.com', 'the email address blocked@example.com will not be accepted.'),
+    # A domain listed alongside the addresses is refused as a whole
+    ('anyone@blocked.edu', '@blocked.edu accounts will not be accepted.'),
+    # Countries of concern name the country code, which an institutional address there shares
+    ('person@uni.edu.cn', 'email addresses ending in .cn will not be accepted.'),
+    ('person@gmail.ru', 'email addresses ending in .ru will not be accepted.'),
+    # Free and personal providers ask for an institutional address instead
+    ('person@gmail.com', 'you must log in to the SMaHT Data Portal with your institutional email address. '
+                         '@gmail.com accounts will not be accepted.'),
+])
+def test_restricted_email_message_names_what_was_refused(email, refusal):
+    """ The refusal is shown on the login page, so it names the address or domain the user signed in with """
+    registry = {
+        'RESTRICTED_DOMAINS': {'gmail.com', 'gmail.ru'},
+        'RESTRICTED_EMAILS': {'blocked@example.com', 'blocked.edu'},
+    }
+    with pytest.raises(HTTPForbidden) as excinfo:
+        email_is_not_restricted(registry, None, email)
+    assert excinfo.value.title == NIH_GUIDELINES + refusal
+
+
 ATTACKER_EMAIL = 'attacker-self-registration@example.com'
 
 

@@ -140,12 +140,22 @@ def email_is_not_restricted(registry, jwt_info, email=None):
     if len(email_parts) != 2 or not all(email_parts):
         raise HTTPForbidden(title=f"Cannot determine email domain from {email}")
     email_domain = email_parts[1]
-    if (email_matches_blocked_country(email) or
-            email in restricted_emails or email_domain in restricted_emails or
-            email_domain in restricted_domains):
-        raise HTTPForbidden(
-            title=f"Email address {email} restricted due to NIH CADR Security Guidelines",
-        )
+    # The message names what was refused, so a user whose identity provider picked the wrong
+    # account can tell which one it used
+    if email in restricted_emails:
+        refusal = f"the email address {email} will not be accepted."
+    elif email_domain in restricted_emails:
+        refusal = f"@{email_domain} accounts will not be accepted."
+    elif email_matches_blocked_country(email):
+        country_tld = email_domain.rsplit('.', 1)[-1].lower()
+        refusal = f"email addresses ending in .{country_tld} will not be accepted."
+    elif email_domain in restricted_domains:
+        # restricted_domains lists free and personal email providers
+        refusal = ("you must log in to the SMaHT Data Portal with your institutional email address. "
+                   f"@{email_domain} accounts will not be accepted.")
+    else:
+        return
+    raise HTTPForbidden(title=f"According to NIH cybersecurity guidelines, {refusal}")
 
 
 class SMAHTAuth0AuthenticationPolicy(Auth0AuthenticationPolicy):

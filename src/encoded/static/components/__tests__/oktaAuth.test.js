@@ -287,7 +287,8 @@ describe('oktaSession - establishing the portal session', () => {
 
     it('reports why /login refused the token', async () => {
         const restrictedTitle =
-            'Email address someone@example.org restricted due to NIH CADR Security Guidelines';
+            'According to NIH cybersecurity guidelines, you must log in to the SMaHT Data Portal ' +
+            'with your institutional email address. @gmail.com accounts will not be accepted.';
         const { calls, fetchImpl } = fetchStub({
             '/login': { code: 403, title: restrictedTitle },
         });
@@ -752,7 +753,8 @@ describe('OktaLoginCallbackView - rendering', () => {
 
 const portalUtil = require('@hms-dbmi-bgm/shared-portal-components/es/components/util');
 const refusedTitle =
-    'Email address someone@example.org restricted due to NIH CADR Security Guidelines';
+    'According to NIH cybersecurity guidelines, you must log in to the SMaHT Data Portal ' +
+    'with your institutional email address. @gmail.com accounts will not be accepted.';
 
 function makeView(oktaAuth) {
     const view = new OktaLoginCallbackView({ context: {} });
