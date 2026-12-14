@@ -1533,6 +1533,7 @@ export class StackedBlockVisual extends React.PureComponent {
         this.headerContainerEl = null;
         this.bodyContainerEl = null;
         this.widthObserver = null;
+        this.widthSyncFrame = null;
         this.syncHeaderScroll = this.syncHeaderScroll.bind(this);
         this.syncBodyScroll = this.syncBodyScroll.bind(this);
         this.syncContainerWidths = this.syncContainerWidths.bind(this);
@@ -1553,6 +1554,10 @@ export class StackedBlockVisual extends React.PureComponent {
         if (this.widthObserver) {
             this.widthObserver.disconnect();
             this.widthObserver = null;
+        }
+        if (this.widthSyncFrame !== null) {
+            window.cancelAnimationFrame(this.widthSyncFrame);
+            this.widthSyncFrame = null;
         }
         this.setState({ 'mounted' : false });
     }
@@ -1633,9 +1638,20 @@ export class StackedBlockVisual extends React.PureComponent {
 
     // Created on mount (not from the ref callbacks) so it is recreated if React unmounts and
     // remounts the instance without re-attaching refs (as StrictMode does in development).
+    // syncContainerWidths resizes the very boxes being observed, so it runs in the next frame
+    // rather than inside the observer callback: resizing them there makes the browser report
+    // "ResizeObserver loop completed with undelivered notifications" (seen on the screenshot
+    // export, which switches the matrix to its full width). Several notifications in one frame
+    // share a single sync.
     startObservingWidths() {
         if (this.widthObserver || typeof window === 'undefined' || typeof window.ResizeObserver !== 'function') return;
-        this.widthObserver = new window.ResizeObserver(this.syncContainerWidths);
+        this.widthObserver = new window.ResizeObserver(() => {
+            if (this.widthSyncFrame !== null) return;
+            this.widthSyncFrame = window.requestAnimationFrame(() => {
+                this.widthSyncFrame = null;
+                this.syncContainerWidths();
+            });
+        });
         [this.headerContainerEl, this.bodyContainerEl, this.bodyScrollEl].forEach((el) => {
             if (el) this.widthObserver.observe(el);
         });
