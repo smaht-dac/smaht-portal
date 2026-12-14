@@ -7,7 +7,7 @@ smaht-portal
 Change Log
 ----------
 
-3.0.1
+3.1.1
 =====
 
 `PR 812: Speed up Data Matrix loading <https://github.com/smaht-dac/smaht-portal/pull/812>`_
@@ -22,6 +22,27 @@ Change Log
   of being pinned by script on scroll, so it no longer jumps when it starts or stops sticking
 * On narrow screens the column header follows the matrix's horizontal scroll through a CSS
   scroll-driven animation (script sync as fallback), so its titles no longer trail the cells
+
+
+3.1.0
+=====
+
+`PR 807: Support multiple periods and custom date ranges in Recent Releases <https://github.com/smaht-dac/smaht-portal/pull/807>`_
+
+* Select several weeks or months with checkboxes, or apply a Custom date range; Reset returns to a
+  single period, and Daily stays single-day (consecutive days go through Custom)
+* Keep the selection in the URL (``dates``, ``months``, ``view=range&from&to``); homepage widget
+  links still open the same period
+* Show the selected period in the results heading: the month for a whole-month range, "Week of …"
+  for a single week, and the year when the period falls outside the current year
+* List each week once, under the month it ends in, with its combined file count; switching from
+  Custom back to Weekly keeps the range's week selected
+* Keep the current results while a Custom range is edited, until Apply
+* Remove the unused Data Matrix view from Recent Releases
+* Skip default facets in ``/recent_release_days`` to speed up the calendar
+* Update SPC to 0.1.101 for the compound-search serialization fix
+* Cypress: cover the checkbox selection and Custom range, and check that every month and week count
+  in the list matches the file search total
 
 
 3.0.0
