@@ -7,6 +7,18 @@ smaht-portal
 Change Log
 ----------
 
+3.2.0
+=====
+
+`PR 814: Upgrade Cypress to 16 so all specs run on Chrome 158 <https://github.com/smaht-dac/smaht-portal/pull/814>`_
+
+* Cypress: upgrade to 16.5.1; Cypress 14 aborted every CI runner on its second spec under Chrome 158
+  ("* is not a valid URL"), so only 5 of the 17 specs ran
+* Run the Cypress workflows on Node 22, which Cypress 16 requires
+* Remove ``cy.end()`` and read ``Auth0Secret``, ``JWT_TOKEN`` and ``LOGIN_AS_USER`` with ``cy.env()``,
+  as Cypress 16 dropped ``cy.end()`` and ``Cypress.env()``
+
+
 3.1.1
 =====
 

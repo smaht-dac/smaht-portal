@@ -22,11 +22,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Setup Node.js 20
-      - name: Use Node.js 20
+      # Setup Node.js 22
+      - name: Use Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Cypress run
         uses: cypress-io/github-action@v6
