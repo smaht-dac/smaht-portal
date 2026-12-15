@@ -22,6 +22,7 @@ class Software(SubmittedItem, CoreSoftware):
     item_type = "software"
     schema = load_schema("encoded:schemas/software.json")
     embedded_list = []
+    immutable_properties = ("title", "version")
 
     def _update(
         self, properties: Dict[str, Any], sheets: Optional[List] = None

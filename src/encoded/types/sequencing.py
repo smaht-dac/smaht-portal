@@ -15,3 +15,4 @@ class Sequencing(SubmittedItem):
     item_type = "sequencing"
     schema = load_schema("encoded:schemas/sequencing.json")
     embedded_list = []
+    immutable_properties = ("target_coverage", "target_read_count")

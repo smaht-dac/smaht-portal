@@ -112,6 +112,12 @@ authoritative files over copied details; use `README.rst` for the longer macOS s
 
 ## Integration and operational sharp edges
 
+- Without AWS SSO, backend type tests can still run against the local PostgreSQL fixtures: `printf 'example-restricted.invalid\n' > restricted_domains.txt`
+  (gitignored stand-in for the `make build` download) and set `AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_ACCESS_KEY_ID=fake
+  AWS_SECRET_ACCESS_KEY=fake AWS_DEFAULT_REGION=us-east-1 PYTHONPATH=src`. Tests that mint S3 upload credentials (file upload paths, `RoleArn None`) still
+  need a real `S3_UPLOAD_ROLE_ARN`.
+- Item classes may declare `immutable_properties` (see `src/encoded/types/immutable_properties.py`): once set, only admins can change them via PUT/PATCH.
+  It is deliberately per-property, not a type-wide lock, because loadxl PATCHes freshly created items in its second round.
 - AWS-backed tests generally need usable AWS credentials and `GLOBAL_ENV_BUCKET`. Temporary S3
   upload/download credentials also require `S3_UPLOAD_ROLE_ARN`: production reads it through the
   configured identity, while tests without `IDENTITY` read the environment variable. CI supplies it

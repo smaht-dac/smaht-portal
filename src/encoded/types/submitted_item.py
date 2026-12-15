@@ -13,6 +13,7 @@ from snovault.validators import (
 from snovault.validation import ValidationFailure
 
 from .base import Item, SMAHTCollection, collection_add, item_edit
+from .immutable_properties import validate_immutable_properties_on_edit
 from .utils import get_item, get_properties
 
 
@@ -262,10 +263,12 @@ SUBMITTED_ITEM_ADD_VALIDATORS = [
 SUBMITTED_ITEM_EDIT_PUT_VALIDATORS = [
     validate_item_content_put,
     validate_submitted_id_on_edit,
+    validate_immutable_properties_on_edit,
 ]
 SUBMITTED_ITEM_EDIT_PATCH_VALIDATORS = [
     validate_item_content_patch,
     validate_submitted_id_on_edit,
+    validate_immutable_properties_on_edit,
 ]
 
 

@@ -7,6 +7,18 @@ smaht-portal
 Change Log
 ----------
 
+3.3.0
+=====
+
+* Protect established ``Software`` ``title``/``version`` and ``Sequencing`` ``target_coverage``/``target_read_count``
+  from non-admin changes: item classes declare ``immutable_properties`` and a new edit-time validator
+  (``validate_immutable_properties_on_edit``, PUT/PATCH only) returns a 422 when a non-admin changes or removes a value
+  that is already set; setting a previously unset property and re-sending an unchanged value stay allowed, as does
+  loadxl's round-two PATCH of newly created items
+* Admins hold the new ``edit_immutable_properties`` permission (through the root ACL); their changes are logged
+  as ``immutable_property_override``
+
+
 3.2.3
 =====
 
