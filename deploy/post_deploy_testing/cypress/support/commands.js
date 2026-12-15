@@ -104,6 +104,11 @@ Cypress.Commands.add('loginSMaHT', function (role, options = { useEnvToken: fals
     function performLogin(token, userDisplayName = '') {
         return cy
             .window()
+            // window.SMaHT is set in App's componentDidMount, which can run after the page's
+            // load event (when cy.visit() resolves), so wait for it instead of reading it at once.
+            .should((w) => {
+                expect(w.SMaHT, 'window.SMaHT (set once the app has mounted)').to.have.property('JWT');
+            })
             .then((w) => {
                 cy.request({
                     url: '/login',
