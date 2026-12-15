@@ -7,7 +7,7 @@ smaht-portal
 Change Log
 ----------
 
-3.1.1
+3.2.2
 =====
 
 `PR 812: Speed up Data Matrix loading <https://github.com/smaht-dac/smaht-portal/pull/812>`_
@@ -22,6 +22,28 @@ Change Log
   of being pinned by script on scroll, so it no longer jumps when it starts or stops sticking
 * On narrow screens the column header follows the matrix's horizontal scroll through a CSS
   scroll-driven animation (script sync as fallback), so its titles no longer trail the cells
+
+
+3.2.0
+=====
+
+`PR 814: Upgrade Cypress to 16 so all specs run on Chrome 158 <https://github.com/smaht-dac/smaht-portal/pull/814>`_
+
+* Cypress: upgrade to 16.5.1; Cypress 14 aborted every CI runner on its second spec under Chrome 158
+  ("* is not a valid URL"), so only 5 of the 17 specs ran
+* Run the Cypress workflows on Node 22, which Cypress 16 requires
+* Remove ``cy.end()`` and read ``Auth0Secret``, ``JWT_TOKEN`` and ``LOGIN_AS_USER`` with ``cy.env()``,
+  as Cypress 16 dropped ``cy.end()`` and ``Cypress.env()``
+
+
+3.1.1
+=====
+
+`PR 815: Check the Login button without clicking it in 03a/03b Cypress tests <https://github.com/smaht-dac/smaht-portal/pull/815>`_
+
+* Cypress: for unauthenticated users, check that the Login / Register button is visible and enabled
+  instead of clicking it; with Okta the click leaves the portal for the hosted sign-in page, which
+  failed the remaining unauthenticated 03a/03b tests
 
 
 3.1.0

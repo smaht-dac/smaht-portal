@@ -12,8 +12,7 @@ export function gotoUrl(url = '/') {
     });
 
     cy.get('#slow-load-container')
-        .should('not.have.class', 'visible')
-        .end();
+        .should('not.have.class', 'visible');
 }
 
 /**

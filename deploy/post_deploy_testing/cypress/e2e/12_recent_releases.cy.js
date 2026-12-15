@@ -73,7 +73,7 @@ const ROLES_TO_TEST = [
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
     if (caps.isAuthenticated) {
-        cy.loginSMaHT(roleKey).end();
+        cy.loginSMaHT(roleKey);
     }
 }
 

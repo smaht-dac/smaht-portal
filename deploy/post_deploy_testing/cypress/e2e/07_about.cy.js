@@ -62,7 +62,7 @@ function goto(url = "/", headers = cypressVisitHeaders) {
 
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 
 function logoutIfNeeded(roleKey) {
@@ -81,10 +81,9 @@ function stepAwardeesCount() {
         .click()
         .should('have.class', 'dropdown-open-for')
         .then(() => {
-            cy.get('#menutree-linkto-about_consortium_awardees').click().end()
+            cy.get('#menutree-linkto-about_consortium_awardees').click()
                 .get('#page-title-container .page-title')
                 .should('contain', 'SMaHT Consortium Members')
-                .end()
 
                 // --- Part 1: Legend → table abbreviation count match (existing check) ---
                 .get('.consortium-map-container svg > g.consortium-legend > text')
@@ -154,8 +153,7 @@ function stepAwardeesCount() {
 /** Consortium Members: hover over a pin shows popover; mouseout hides it */
 function stepMemberHover() {
     cy.get('.consortium-map-container > .interaction-notice')
-        .should('contain', 'Hover over pins to read more about each SMaHT Consortium Member')
-        .end();
+        .should('contain', 'Hover over pins to read more about each SMaHT Consortium Member');
 
     cy.get('.consortium-map-container > svg')
         .find('g[transform]')
@@ -178,10 +176,9 @@ function stepDataHover() {
         .click()
         .should('have.class', 'dropdown-open-for')
         .then(() => {
-            cy.get('#menutree-linkto-about_consortium_data').click().end()
+            cy.get('#menutree-linkto-about_consortium_data').click()
                 .get('#page-title-container .page-title')
                 .should('contain', 'SMaHT Data')
-                .end()
                 // Header hover expands
                 .get('.stackrow-table > thead > tr > th > span')
                 .first()
@@ -193,7 +190,6 @@ function stepDataHover() {
                         .trigger('mouseout', { force: true })
                         .should('have.attr', 'aria-expanded', 'false');
                 })
-                .end()
                 // Cell hover shows popover
                 .get('.stackrow-table .stackrow-table-body > tr.stackrow-row > td.stackrow-item > div.stackrow-item-container > span')
                 .first()
