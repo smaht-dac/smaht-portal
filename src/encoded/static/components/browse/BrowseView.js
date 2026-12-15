@@ -91,7 +91,7 @@ const isBaseBrowseParams = (type, filters) => {
     const DUMMY_URL = 'https://dummy.url';
     const baseBrowseFilters = [
         ...new URL(DUMMY_URL + BROWSE_LINKS[type]).searchParams,
-    ].map(([key, value]) => ({ field: key, term: value }));
+    ].map(([key, value]) => {return { field: key, term: value };});
 
     // Convert filter objects to sets of filters
     const setFiltersFromContext = contextFiltersToSetFilters(filters);
@@ -156,14 +156,19 @@ export const NoResultsBrowseModal = ({
                         alt="SMaHT Logo"
                     />
                     <h4>
-                        SMaHT Donor Data: <br />
-                        Official Release - Coming Soon
+                        SMaHT Production Data: <br />
+                        Data will be available through dbGaP
                     </h4>
                     <span>
-                        Production data are available to the SMaHT Network
-                        members at this time. <br />
-                        Please check back for the official release of the SMaHT
-                        data.
+                        Production data are available to SMaHT Network members{' '}
+                        <br />
+                        who signed the Data Use Agreement at this time. <br />
+                        <br />
+                        Please see data access information{' '}
+                        <a href="/docs/access/data-availability-and-access">
+                            here
+                        </a>
+                        .
                     </span>
                 </div>
             </Modal.Body>
@@ -381,6 +386,7 @@ export const BrowseFileSearchTable = (props) => {
                         placement="top"
                         overlay={renderProtectedAccessPopover()}>
                         <button
+                            type="button"
                             className="download-button btn btn-primary btn-sm me-05 align-items-center"
                             disabled={true}>
                             <i className="icon icon-download fas me-03" />
@@ -573,14 +579,12 @@ export function createBrowseFileColumnExtensionMap({
             hideTooltip: true,
             noSort: true,
             widthMap: { lg: 60, md: 60, sm: 60 },
-            render: (result, parentProps) => {
-                return (
-                    <SelectionItemCheckbox
-                        {...{ selectedItems, onSelectItem, result }}
-                        isMultiSelect={true}
-                    />
-                );
-            },
+            render: (result, parentProps) => (
+                <SelectionItemCheckbox
+                    {...{ selectedItems, onSelectItem, result }}
+                    isMultiSelect={true}
+                />
+            ),
         },
         // Access
         access_status: {
@@ -665,7 +669,7 @@ export function createBrowseFileColumnExtensionMap({
                             protected_donor?.['@id']
                                 ? protected_donor?.['@id']
                                 : donorLink
-                        }>
+                        } rel="noreferrer">
                         {display_title}
                     </a>
                 ) : null;

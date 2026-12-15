@@ -84,7 +84,7 @@ function goto(url = '/', headers = cypressVisitHeaders) {
 
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 
 function logoutIfNeeded(roleKey) {
@@ -135,8 +135,8 @@ function checkNotLoggedInAlert(caps) {
 function stepItemSearchFlow(caps) {
     // 1) Land on /search/?type=Item and ensure there is plenty of data
     cy.visit('/search/', { headers: cypressVisitHeaders });
-    cy.location('search').should('include', 'type=Item').end();
-    cy.get('div.search-result-row.loading').should('not.exist').end();
+    cy.location('search').should('include', 'type=Item');
+    cy.get('div.search-result-row.loading').should('not.exist');
     cy.get('.search-results-container .search-result-row')
         .its('length')
         .should('be.at.least', 10);
@@ -335,7 +335,7 @@ function stepItemSearchFlow(caps) {
  */
 function stepPageSearchFlow(caps) {
     cy.visit('/pages', { headers: cypressVisitHeaders }); // should redirect to ?type=Page
-    cy.location('search').should('include', 'type=Page').end();
+    cy.location('search').should('include', 'type=Page');
     cy.location('pathname').should('include', '/search/');
     cy.get('.search-results-container .search-result-row')
         .its('length')
@@ -347,7 +347,7 @@ function stepPageSearchFlow(caps) {
  */
 function stepFileSearchFlow(caps) {
     cy.visit('/files/', { headers: cypressVisitHeaders });
-    cy.location('search').should('include', 'type=File').end();
+    cy.location('search').should('include', 'type=File');
     cy.location('pathname').should('include', '/search/');
 
     cy.get('.headers-columns-overflow-container .columns .search-headers-column-block[data-field="data_type"]')

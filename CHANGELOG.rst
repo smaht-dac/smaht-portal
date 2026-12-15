@@ -7,6 +7,99 @@ smaht-portal
 Change Log
 ----------
 
+3.2.0
+=====
+
+`PR 814: Upgrade Cypress to 16 so all specs run on Chrome 158 <https://github.com/smaht-dac/smaht-portal/pull/814>`_
+
+* Cypress: upgrade to 16.5.1; Cypress 14 aborted every CI runner on its second spec under Chrome 158
+  ("* is not a valid URL"), so only 5 of the 17 specs ran
+* Run the Cypress workflows on Node 22, which Cypress 16 requires
+* Remove ``cy.end()`` and read ``Auth0Secret``, ``JWT_TOKEN`` and ``LOGIN_AS_USER`` with ``cy.env()``,
+  as Cypress 16 dropped ``cy.end()`` and ``Cypress.env()``
+
+
+3.1.1
+=====
+
+`PR 815: Check the Login button without clicking it in 03a/03b Cypress tests <https://github.com/smaht-dac/smaht-portal/pull/815>`_
+
+* Cypress: for unauthenticated users, check that the Login / Register button is visible and enabled
+  instead of clicking it; with Okta the click leaves the portal for the hosted sign-in page, which
+  failed the remaining unauthenticated 03a/03b tests
+
+
+3.1.0
+=====
+
+`PR 807: Support multiple periods and custom date ranges in Recent Releases <https://github.com/smaht-dac/smaht-portal/pull/807>`_
+
+* Select several weeks or months with checkboxes, or apply a Custom date range; Reset returns to a
+  single period, and Daily stays single-day (consecutive days go through Custom)
+* Keep the selection in the URL (``dates``, ``months``, ``view=range&from&to``); homepage widget
+  links still open the same period
+* Show the selected period in the results heading: the month for a whole-month range, "Week of …"
+  for a single week, and the year when the period falls outside the current year
+* List each week once, under the month it ends in, with its combined file count; switching from
+  Custom back to Weekly keeps the range's week selected
+* Keep the current results while a Custom range is edited, until Apply
+* Remove the unused Data Matrix view from Recent Releases
+* Skip default facets in ``/recent_release_days`` to speed up the calendar
+* Update SPC to 0.1.101 for the compound-search serialization fix
+* Cypress: cover the checkbox selection and Custom range, and check that every month and week count
+  in the list matches the file search total
+
+
+3.0.0
+=====
+
+`PR 786: feat(auth): extract Okta PKCE migration <https://github.com/smaht-dac/smaht-portal/pull/786>`_
+
+* Replace the Auth0 login with Okta login (Authorization Code with PKCE, run in the browser),
+  using the new ``/okta_config`` endpoint and ``/okta/callback`` page
+* Verify Okta ID tokens (RS256) against the issuer's JWKS; legacy HS256 tokens, such as admin
+  impersonation, are verified as before. ``email_verified`` is not enforced yet
+* Add ``okta.*`` settings, filled from the identity's ``ENCODED_OKTA_*`` values at startup, and
+  allow the Okta issuer hosts in the Content Security Policy
+* Enforce the NIH CADR restricted-email check on every request (``base.ini`` now names
+  ``SMAHTAuth0AuthenticationPolicy``), and refuse a restricted address at ``/login`` before the
+  session cookie is saved
+* Let accounts the portal refuses, or whose registration is cancelled, sign out of Okta and log in
+  with a different account
+* Show the portal's login steps in a sign-in card that matches Okta's page
+* Add ``@okta/okta-auth-js``, ``@okta/okta-react`` and ``react-router-dom`` (required by Okta React)
+* Resolve frontend lint errors, and document the setup in ``docs/operations/okta_authentication.md``
+
+
+2.15.32
+=======
+
+`PR 806: feat: update smaht data image on homepage <https://github.com/smaht-dac/smaht-portal/pull/806>`_
+
+* Update image on homepage
+
+
+2.15.31
+=======
+
+`PR 810: feat: update create an account doc <https://github.com/smaht-dac/smaht-portal/pull/810>`_
+
+* Update create an account documentation
+* Upload new screenshot images for okta login
+
+
+2.15.30
+=======
+
+`PR 799: feat: documentation and copy updates <https://github.com/smaht-dac/smaht-portal/pull/799>`_
+
+* Update Data Availability and Access page
+* Update dbGaP Documentation page
+* Correct Privacy Policy link in self registration modal
+* Update Browse View Modal Text
+* Fix documentation banner text overflowing its padding
+
+
 2.15.29
 =======
 
