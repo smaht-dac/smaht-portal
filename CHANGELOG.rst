@@ -10,7 +10,7 @@ Change Log
 3.2.1
 =====
 
-`PR XXX: Wait for the app to mount before the Cypress login uses it <https://github.com/smaht-dac/smaht-portal/pull/XXX>`_
+`PR 816: Wait for the app to mount before the Cypress login uses it <https://github.com/smaht-dac/smaht-portal/pull/816>`_
 
 * Cypress: ``loginSMaHT`` waits for ``window.SMaHT``, which the app sets once it has mounted and
   which can come after the page's load event; reading it at once occasionally failed the login with
