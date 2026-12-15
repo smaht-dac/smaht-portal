@@ -17,7 +17,7 @@
 # BASE_IMAGE is overridable, but defaults to the standard Debian slim Python image
 # (NOT a hardened image) so plain `docker build .` works with no registry auth.
 # Production (buildspec.yml) and CI pass the private Docker Hardened Images base
-# (dhi.io, Debian 13 trixie, pinned by digest) instead; see
+# (dhi.io, Debian 13 trixie, resolved to a digest per build) instead; see
 # docs/operations/ci_private_base.md.
 ARG BASE_IMAGE=python:3.11.16-slim-bookworm
 

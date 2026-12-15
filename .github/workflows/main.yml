@@ -105,10 +105,14 @@ jobs:
       - name: Docker Build (production DHI base)
         if: ${{ matrix.test_type == 'DOCKER' }}
         env:
-          DHI_BASE_IMAGE: dhi.io/python:3.11-debian13-sfw-dev@sha256:c7288562a4492de0c1f1ff851e7eee1f2d0cd4f9e5ae5fef0701188344c7be83
+          # Floating tag, resolved fresh to a digest on every run (as buildspec.yml does).
+          DHI_BASE_IMAGE: dhi.io/python:3.11-debian13-sfw-dev
         run: |
           touch deploy/docker/local/docker_development.ini
-          docker build --build-arg BASE_IMAGE="$DHI_BASE_IMAGE" -t smaht-portal:ci-dhi .
+          DHI_BASE_REF=$(sh deploy/docker/production/dhi_base_image.sh resolve "$DHI_BASE_IMAGE")
+          echo "Production DHI base: \`$DHI_BASE_REF\`" >> "$GITHUB_STEP_SUMMARY"
+          docker build --pull --build-arg BASE_IMAGE="$DHI_BASE_REF" \
+            --label org.opencontainers.image.base.name="$DHI_BASE_REF" -t smaht-portal:ci-dhi .
 
       - name: Non-root nginx request-body smoke test (production DHI base)
         if: ${{ matrix.test_type == 'DOCKER' }}

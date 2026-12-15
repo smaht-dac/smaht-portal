@@ -20,10 +20,11 @@ def _read(rel):
         return fh.read()
 
 
-PRODUCTION_DHI_BASE_IMAGE = (
-    "dhi.io/python:3.11-debian13-sfw-dev"
-    "@sha256:c7288562a4492de0c1f1ff851e7eee1f2d0cd4f9e5ae5fef0701188344c7be83"
-)
+PRODUCTION_DHI_BASE_IMAGE = "dhi.io/python:3.11-debian13-sfw-dev"
+# The digest the CodeBuild projects were previously pinned to; an override still
+# carrying it must not freeze builds.
+STALE_DHI_DIGEST = "sha256:c7288562a4492de0c1f1ff851e7eee1f2d0cd4f9e5ae5fef0701188344c7be83"
+DHI_BASE_SCRIPT = "deploy/docker/production/dhi_base_image.sh"
 NGINX_INSTALL_SCRIPT = "deploy/docker/production/install_nginx_debian.sh"
 
 
@@ -52,7 +53,11 @@ def test_ci_builds_the_production_dhi_base_after_authenticating():
         "password": "${{ secrets.DHI_TOKEN }}",
     }
     assert dhi["env"]["DHI_BASE_IMAGE"] == PRODUCTION_DHI_BASE_IMAGE
-    assert '--build-arg BASE_IMAGE="$DHI_BASE_IMAGE"' in dhi["run"]
+    # Resolve the floating tag fresh, then build on that exact digest.
+    resolve = f'DHI_BASE_REF=$(sh {DHI_BASE_SCRIPT} resolve "$DHI_BASE_IMAGE")'
+    assert resolve in dhi["run"]
+    assert dhi["run"].index(resolve) < dhi["run"].index("docker build --pull")
+    assert '--build-arg BASE_IMAGE="$DHI_BASE_REF"' in dhi["run"]
     assert "smaht-portal:ci-dhi" in dhi["run"] and "smaht-portal:ci-dhi" in dhi_smoke["run"]
 
 
@@ -66,31 +71,138 @@ def test_production_codebuild_ships_the_dhi_base_and_fails_closed():
     }
     pre_build, build = spec["phases"]["pre_build"], spec["phases"]["build"]
     assert pre_build["on-failure"] == build["on-failure"] == "ABORT"
-    guard = next(c for c in pre_build["commands"] if "DHI_BASE_IMAGE" in c and "case" in c)
+    guard = f'sh {DHI_BASE_SCRIPT} validate "$DHI_BASE_IMAGE"'
     login = next(c for c in pre_build["commands"] if "docker login dhi.io" in c)
+    # The image reference is validated before any registry credential is used.
     assert pre_build["commands"].index(guard) < pre_build["commands"].index(login)
     # The token reaches docker on stdin, never on the command line.
     assert "--password-stdin" in login and '"$DHI_TOKEN" |' in login
-    builds = [c for c in build["commands"] if c.startswith("docker build")]
-    assert builds == ['docker build --build-arg BASE_IMAGE="$DHI_BASE_IMAGE" -t $IMAGE_REPO_NAME:$IMAGE_TAG .']
+    builds = [c for c in build["commands"] if "docker build" in c]
+    # One self-contained command: resolve the tag fresh, then build on that exact
+    # digest, so nothing depends on shell state carried between buildspec commands.
+    assert builds == [
+        f'DHI_BASE_REF=$(sh {DHI_BASE_SCRIPT} resolve "$DHI_BASE_IMAGE")'
+        ' && echo "Building the Docker image on $DHI_BASE_REF..."'
+        ' && docker build --pull --build-arg BASE_IMAGE="$DHI_BASE_REF"'
+        ' --label org.opencontainers.image.base.name="$DHI_BASE_REF"'
+        ' -t $IMAGE_REPO_NAME:$IMAGE_TAG .'
+    ]
+
+
+def _run_dhi_base_script(mode, value, tmp_path, pull_output="", pull_status=0, repo_digests="",
+                         log_name="docker.log"):
+    """Run the DHI base script with a fake `docker` that records its arguments."""
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir(exist_ok=True)
+    (tmp_path / "pull.out").write_text(pull_output)
+    (tmp_path / "inspect.out").write_text(repo_digests)
+    docker = fake_bin / "docker"
+    docker.write_text(
+        "#!/bin/sh\n"
+        f'echo "$*" >> "{tmp_path / log_name}"\n'
+        'case "$1" in\n'
+        f'  pull) cat "{tmp_path / "pull.out"}"; exit {pull_status} ;;\n'
+        f'  image) cat "{tmp_path / "inspect.out"}" ;;\n'
+        '  *) exit 99 ;;\n'
+        'esac\n'
+    )
+    docker.chmod(0o755)
+    result = subprocess.run(
+        ["sh", os.path.join(REPO, DHI_BASE_SCRIPT), mode, value],
+        env={"PATH": f"{fake_bin}{os.pathsep}{os.defpath}"},
+        capture_output=True, text=True,
+    )
+    log = tmp_path / log_name
+    calls = log.read_text().splitlines() if log.exists() else []
+    return result, calls
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("value,accepted", [
-    (PRODUCTION_DHI_BASE_IMAGE, True),
-    ("dhi.io/python:3.11-debian13-sfw-dev", False),   # mutable tag, not digest-pinned
-    ("python:3.11.16-slim-bookworm", False),
-    ("docker.io/python@sha256:" + "0" * 64, False),
-    ("dhi.io/python@sha256:", False),
-    ("", False),
+@pytest.mark.parametrize("value,normalized", [
+    (PRODUCTION_DHI_BASE_IMAGE, False),
+    (f"{PRODUCTION_DHI_BASE_IMAGE}@{STALE_DHI_DIGEST}", True),   # old CodeBuild override
+    (f"{PRODUCTION_DHI_BASE_IMAGE}@sha256:{'a' * 64}", True),     # any digest pinned on the tag
 ])
-def test_production_base_image_guard_only_accepts_pinned_dhi(value, accepted):
-    spec = yaml.safe_load(_read("buildspec.yml"))
-    guard = next(c for c in spec["phases"]["pre_build"]["commands"]
-                 if "DHI_BASE_IMAGE" in c and "case" in c)
-    result = subprocess.run(["sh", "-c", guard], env={"DHI_BASE_IMAGE": value, "PATH": os.defpath},
-                            capture_output=True, text=True)
-    assert (result.returncode == 0) is accepted, result.stderr
+def test_dhi_base_guard_accepts_the_floating_tag_and_drops_pinned_digests(value, normalized, tmp_path):
+    result, calls = _run_dhi_base_script("validate", value, tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == PRODUCTION_DHI_BASE_IMAGE + "\n"
+    assert ("ignoring pinned digest" in result.stderr) is normalized
+    assert calls == []  # validation never touches the registry
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", [
+    "",
+    "python:3.11.16-slim-bookworm",
+    "docker.io/python@sha256:" + "0" * 64,
+    "dhi.io/python@sha256:" + "0" * 64,                      # digest without the tag
+    "dhi.io/python:3.12-debian13-sfw-dev",                   # other Python
+    "dhi.io/python:3.11-debian12-sfw-dev",                   # other Debian release
+    "dhi.io/python:3.11-debian13-dev",                       # other variant
+    "dhi.io/python:3.11-debian13-sfw-dev-extra",
+    "dhi.io/node:3.11-debian13-sfw-dev",                     # other repository
+    "evil.example/python:3.11-debian13-sfw-dev",             # other registry
+    "dhi.io.evil.example/python:3.11-debian13-sfw-dev",
+    PRODUCTION_DHI_BASE_IMAGE + " ",
+    PRODUCTION_DHI_BASE_IMAGE + ";id",
+    PRODUCTION_DHI_BASE_IMAGE + "@sha256:",
+    PRODUCTION_DHI_BASE_IMAGE + "@sha256:" + "0" * 63,
+    PRODUCTION_DHI_BASE_IMAGE + "@sha256:" + "0" * 65,
+    PRODUCTION_DHI_BASE_IMAGE + "@sha256:" + "A" * 64,
+    PRODUCTION_DHI_BASE_IMAGE + "@sha256:" + "0" * 63 + "\n",
+    PRODUCTION_DHI_BASE_IMAGE + "@sha512:" + "0" * 64,
+])
+@pytest.mark.parametrize("mode", ["validate", "resolve"])
+def test_dhi_base_guard_rejects_anything_else_before_using_docker(mode, value, tmp_path):
+    result, calls = _run_dhi_base_script(mode, value, tmp_path)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert calls == []
+
+
+FRESH_DIGEST = "f" * 64
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("value", [PRODUCTION_DHI_BASE_IMAGE, f"{PRODUCTION_DHI_BASE_IMAGE}@{STALE_DHI_DIGEST}"])
+def test_dhi_base_resolve_pulls_the_tag_fresh_and_pins_the_pulled_digest(value, tmp_path):
+    pull = (f"3.11-debian13-sfw-dev: Pulling from python\nDigest: sha256:{FRESH_DIGEST}\n"
+            f"Status: Downloaded newer image for {PRODUCTION_DHI_BASE_IMAGE}\n{PRODUCTION_DHI_BASE_IMAGE}\n")
+    # A reused (cached) host still has the stale digest recorded; it must not win.
+    cached = f"dhi.io/python@{STALE_DHI_DIGEST}\n"
+    result, calls = _run_dhi_base_script("resolve", value, tmp_path, pull_output=pull, repo_digests=cached)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"{PRODUCTION_DHI_BASE_IMAGE}@sha256:{FRESH_DIGEST}\n"
+    assert f"resolved {PRODUCTION_DHI_BASE_IMAGE} to sha256:{FRESH_DIGEST}" in result.stderr
+    # Always pulls the floating tag, never the override's stale digest.
+    assert calls == [f"pull {PRODUCTION_DHI_BASE_IMAGE}"]
+
+
+@pytest.mark.unit
+def test_dhi_base_resolve_falls_back_to_an_unambiguous_repo_digest(tmp_path):
+    repo_digests = f"dhi.io/python@sha256:{FRESH_DIGEST}\nother.example/python@{STALE_DHI_DIGEST}\n"
+    result, calls = _run_dhi_base_script("resolve", PRODUCTION_DHI_BASE_IMAGE, tmp_path,
+                                         pull_output="Status: Image is up to date\n", repo_digests=repo_digests)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"{PRODUCTION_DHI_BASE_IMAGE}@sha256:{FRESH_DIGEST}\n"
+    assert calls[0] == f"pull {PRODUCTION_DHI_BASE_IMAGE}"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("pull_output,pull_status,repo_digests", [
+    (f"Digest: sha256:{FRESH_DIGEST}\n", 1, ""),                   # pull failed: no cached fallback
+    ("", 0, ""),                                                    # no digest anywhere
+    ("", 0, f"dhi.io/python@sha256:{FRESH_DIGEST}\ndhi.io/python@{STALE_DHI_DIGEST}\n"),  # ambiguous cache
+    ("", 0, "dhi.io/python@sha256:abc\n"),                         # malformed
+    ("", 0, f"dhiXio/python@sha256:{FRESH_DIGEST}\n"),              # lookalike repository
+    (f"Digest: sha256:{FRESH_DIGEST}\nDigest: {STALE_DHI_DIGEST}\n", 0, ""),  # ambiguous pull output
+])
+def test_dhi_base_resolve_fails_closed(pull_output, pull_status, repo_digests, tmp_path):
+    result, _ = _run_dhi_base_script("resolve", PRODUCTION_DHI_BASE_IMAGE, tmp_path, pull_output=pull_output,
+                                     pull_status=pull_status, repo_digests=repo_digests)
+    assert result.returncode != 0
+    assert result.stdout == ""
 
 
 @pytest.mark.unit
