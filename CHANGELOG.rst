@@ -29,6 +29,23 @@ Change Log
   failed the remaining unauthenticated 03a/03b tests
 
 
+3.1.1
+=====
+
+`PR 812: Speed up Data Matrix loading <https://github.com/smaht-dac/smaht-portal/pull/812>`_
+
+* Data matrix aggregations return one bucket per combination of values instead of nesting every field,
+  so they no longer exceed Elasticsearch's bucket limit as donors are added
+* Data Matrix loads its properties panel separately, so the matrix no longer waits for all facets
+* The Data Matrix page computes only the facets its properties panel shows
+* Benchmarking Data / Production Data tabs use the same style as the matrix's Donor x Assay tabs,
+  so the selected one stands out
+* The matrix's column header stays at the top of the window with CSS ``position: sticky`` instead
+  of being pinned by script on scroll, so it no longer jumps when it starts or stops sticking
+* On narrow screens the column header follows the matrix's horizontal scroll through a CSS
+  scroll-driven animation (script sync as fallback), so its titles no longer trail the cells
+
+
 3.1.0
 =====
 

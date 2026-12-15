@@ -1497,7 +1497,7 @@ body[data-path="/statistics"] {
     position: relative;
     width: 100%;
     height: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
     overflow-y: visible;
     padding-bottom: 20px; // For the bottom padding of the viz.
     padding-right: 0;
@@ -1543,7 +1543,7 @@ body[data-path="/statistics"] {
                 line-height: 1.1;
 
                 .icon {
-                    color: #9fb8ce;
+                    color: inherit;
                     font-size: 0.95em;
                 }
             }
@@ -1552,18 +1552,26 @@ body[data-path="/statistics"] {
                 display: none;
             }
 
+            // Same look as the matrix's own mode tabs (`.matrix-mode-tab`), so the selected
+            // dataset is as easy to spot as the selected Donor x Assay / Tissue x Assay view.
+            transition: background-color 160ms ease, color 160ms ease;
+
             &.is-inactive {
                 opacity: 1;
                 background: #ffffff;
-                color: #1f2f44;
-                border-color: #d4e1ec;
+                color: #4e6781;
+                border-color: #b7c9dc;
+
+                &:hover {
+                    background: #e9f2fb;
+                }
             }
 
             &.is-active {
-                background: #f1f9ff;
-                color: #1f2f44;
-                border-color: #bfd3e4;
-                border-bottom: 1px solid #bfd3e4;
+                background: #3d6a8f;
+                color: #ffffff;
+                border-color: #3d6a8f;
+                border-bottom: 1px solid #3d6a8f;
             }
         }
 
@@ -1594,7 +1602,7 @@ body[data-path="/statistics"] {
 
             .body {
                 position: relative;
-                overflow-x: hidden !important;
+                overflow-x: clip !important;
                 overflow-y: visible;
                 display: flex;
                 min-height: 600px;
@@ -1784,9 +1792,11 @@ body[data-path="/statistics"] {
     .matrix-mode-tabs-row {
         border-bottom: 1px solid #c7d5e4;
         width: 100%;
-        position: sticky;
-        top: 48px;
-        z-index: 8;
+        position: relative;
+        // Above `.matrix-sticky-header` (20), so the Export dropdown opens over the column
+        // header instead of behind it; still below `.matrix-refresh-overlay` (25), which dims
+        // this row too while the matrix reloads.
+        z-index: 21;
         background-color: #ffffff;
         // Fall back to wrapping onto a second line only as a last resort (e.g. extremely narrow
         // phone widths where even the compacted tabs below don't fit) - the container query
@@ -2106,16 +2116,83 @@ body[data-path="/statistics"] {
         overflow: visible;
     }
 
+    // The region doesn't scroll itself: horizontal overflow is handled by the matrix's
+    // header and body boxes below, so the column header can be `position: sticky` against the
+    // window (a scrolling ancestor would capture it). No ancestor up to the page may be a
+    // scroll container either, hence `overflow-x: clip` (not `hidden`) on the wrappers.
     .matrix-visual-scroll-region {
         width: 100%;
         max-width: 100%;
-        overflow-x: auto;
-        overflow-y: visible;
     }
 
     .matrix-visual-scroll-content {
-        display: inline-block;
-        min-width: 100%;
+        width: 100%;
+    }
+
+    // Column header: sticks under the fixed top navbar while the matrix body scrolls by.
+    // Scrolls sideways together with `.matrix-body-scroll` (synced in StackedBlockVisual),
+    // without a scrollbar of its own.
+    .matrix-sticky-header {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: #ffffff;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+            display: none;
+        }
+
+        // Below the top navbar when it's fixed (lg and up); it scrolls away on smaller screens.
+        @include navbar-fixed-position {
+            top: 40px;
+        }
+    }
+
+    .matrix-body-scroll {
+        overflow-x: auto;
+        overflow-y: hidden;
+    }
+
+    // Where supported, the header follows the body's horizontal scroll through a scroll-driven
+    // animation, which the browser runs in the same frame as the scroll itself (a script-synced
+    // header trails the body when the page is busy). `--matrix-scroll-max` is the body's scroll
+    // range in px, set by StackedBlockVisual. Otherwise the script sync in StackedBlockVisual
+    // moves the header.
+    @supports (animation-timeline: scroll()) and (timeline-scope: none) {
+        .matrix-scroll-sync {
+            timeline-scope: --matrix-body-x;
+        }
+
+        .matrix-body-scroll {
+            scroll-timeline: --matrix-body-x x;
+        }
+
+        .matrix-sticky-header {
+            overflow: clip;
+
+            > .stacked-block-viz-container {
+                animation: matrix-header-follow-x linear both;
+                animation-timeline: --matrix-body-x;
+            }
+        }
+    }
+
+    // PNG export captures the full matrix at its natural width, not the scrolled window.
+    .matrix-visual-scroll-content.is-capturing {
+        width: max-content;
+
+        .matrix-sticky-header,
+        .matrix-body-scroll {
+            position: static;
+            overflow: visible;
+        }
+
+        .matrix-sticky-header > .stacked-block-viz-container {
+            animation: none;
+        }
     }
 
     // No left panel: remove the extra left divider on matrix body.
@@ -2125,7 +2202,7 @@ body[data-path="/statistics"] {
     }
 
     // Direct VisualBody layout with body-scroll wrapper (donor / protected donor pages).
-    > .row.matrix-render-surface > .w-100 > .matrix-visual-scroll-region > .matrix-visual-scroll-content > .stacked-block-viz-container {
+    > .row.matrix-render-surface > .w-100 > .matrix-visual-scroll-region > .matrix-visual-scroll-content .stacked-block-viz-container {
         border-left: none !important;
         padding-left: 0 !important;
     }
@@ -2138,6 +2215,11 @@ body[data-path="/statistics"] {
         padding-right: 40px;
         padding-left: 10px;
         border-left: 1px solid #e2e8ef;
+
+        &.is-header {
+            padding-bottom: 0;
+            vertical-align: top;
+        }
 
         &.is-loading {
             display: block;
@@ -3561,5 +3643,15 @@ body[data-pathname="/data-matrix"], body[data-pathname="/recent-releases"] {
             z-index: 1;
             background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), #fff 60%);
         }
+    }
+}
+
+// Moves the data matrix's sticky column header across the body's horizontal scroll range.
+@keyframes matrix-header-follow-x {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(calc(var(--matrix-scroll-max, 0) * -1px));
     }
 }

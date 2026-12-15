@@ -2798,9 +2798,19 @@ File, Donor, and Publication Overview Styles
 
                 &.matrix-tab {
                     flex: 3;
+                    // `clip` rather than `hidden`: the matrix's column header is
+                    // `position: sticky`, which a scroll container ancestor would capture.
+                    // The matrix scrolls sideways on its own.
+                    overflow: clip;
 
                     .body {
                         padding: 20px;
+                        overflow: clip;
+                        min-width: 0;
+
+                        > * {
+                            min-width: 0;
+                        }
 
                         .stacked-block-viz-container {
                             padding-right: 60px;
