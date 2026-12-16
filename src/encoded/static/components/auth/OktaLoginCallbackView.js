@@ -56,8 +56,10 @@ export function CallbackError({ error, onSwitchAccount = null, switchStatus = nu
         // The navbar login button shows a login in progress on this page until told otherwise
         window.dispatchEvent(new Event(OKTA_CALLBACK_FAILED_EVENT));
     }, []);
+    // Only text is shown: other objects stringify as "[object ...]"
     const message =
-        (error && (error.message || error.errorSummary || String(error))) ||
+        (typeof error === 'string' && error) ||
+        (error && (error.message || error.errorSummary)) ||
         'An unknown error occurred.';
     // A failed switch has already cleared the tokens it needs, so it is not offered again
     const switchFailed = switchStatus === 'failed';
