@@ -22,6 +22,8 @@ Change Log
   of being pinned by script on scroll, so it no longer jumps when it starts or stops sticking
 * On narrow screens the column header follows the matrix's horizontal scroll through a CSS
   scroll-driven animation (script sync as fallback), so its titles no longer trail the cells
+* Swiping sideways over the column header with a touchpad scrolls the matrix instead of triggering the
+  browser's back/forward navigation
 
 
 3.2.0

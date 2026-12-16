@@ -1541,6 +1541,7 @@ export class StackedBlockVisual extends React.PureComponent {
         this.setBodyContainerEl = this.setBodyContainerEl.bind(this);
         this.setBodyScrollEl = this.setBodyScrollEl.bind(this);
         this.handleHeaderWheel = this.handleHeaderWheel.bind(this);
+        this.setHeaderScrollEl = this.setHeaderScrollEl.bind(this);
 
         this.state = state;
     }
@@ -1606,12 +1607,25 @@ export class StackedBlockVisual extends React.PureComponent {
     }
 
     // With the CSS-driven header the header box itself can't scroll, so pass horizontal
-    // wheel/trackpad gestures made over it on to the body.
+    // wheel/trackpad gestures made over it on to the body. While the body can still move that
+    // way, cancel the event, or the browser takes the swipe as back/forward page navigation.
     handleHeaderWheel(evt) {
         if (!supportsScrollDrivenHeader() || !this.bodyScrollEl) return;
-        if (Math.abs(evt.deltaX) > Math.abs(evt.deltaY)) {
-            this.bodyScrollEl.scrollLeft += evt.deltaX;
-        }
+        // ctrlKey: pinch zoom
+        if (evt.ctrlKey || Math.abs(evt.deltaX) <= Math.abs(evt.deltaY)) return;
+        const { scrollLeft, scrollWidth, clientWidth } = this.bodyScrollEl;
+        // 1px tolerance: scrollLeft can be fractional
+        const canScroll = evt.deltaX < 0 ? scrollLeft > 0 : scrollLeft < scrollWidth - clientWidth - 1;
+        if (!canScroll) return;
+        if (evt.cancelable) evt.preventDefault();
+        this.bodyScrollEl.scrollLeft += evt.deltaX;
+    }
+
+    // Attached natively because React's `onWheel` is passive, where preventDefault has no effect.
+    setHeaderScrollEl(el) {
+        if (this.headerScrollEl) this.headerScrollEl.removeEventListener('wheel', this.handleHeaderWheel);
+        if (el) el.addEventListener('wheel', this.handleHeaderWheel, { passive: false });
+        this.headerScrollEl = el;
     }
 
     /**
@@ -2128,8 +2142,7 @@ export class StackedBlockVisual extends React.PureComponent {
         return (
             <div className="matrix-scroll-sync" ref={(el) => { this.scrollSyncEl = el; }}>
                 {header ? (
-                    <div className="matrix-sticky-header" ref={(el) => { this.headerScrollEl = el; }}
-                        onScroll={this.syncBodyScroll} onWheel={this.handleHeaderWheel}>
+                    <div className="matrix-sticky-header" ref={this.setHeaderScrollEl} onScroll={this.syncBodyScroll}>
                         <div className={className + ' is-header'} ref={this.setHeaderContainerEl}>
                             {header}
                         </div>
