@@ -232,7 +232,7 @@ prompting the user for confirmation; see the `Uploading Files </docs/user-guide/
 If you belong to multiple consortia and/or submission centers, you can also add the ``--consortium <consortium>`` and ``--submission-center <submission-center>`` options to explicitly specify which consortium or submission center you are submitting on behalf of; if you belong to only one, the command will automatically detect which groups you are a part of (based on your user profile) and use those.
 
 .. TIP::
-   You may wonder: Is it okay to submit the same metadata file more than once? The answer is: Yes. If any changes were made to the file, updates will be applied as expected.
+   You may wonder: Is it okay to submit the same metadata file more than once? The answer is: Yes. If any changes were made to the file, updates will be applied as expected, with one exception: once set, the ``title`` and ``version`` of a ``Software`` item, and the ``target_coverage`` and ``target_read_count`` of a ``Sequencing`` item, can only be changed or removed by a portal administrator. If you need different values, define a new item with a new ``submitted_id`` instead.
 
 Getting Submission Info
 =======================
