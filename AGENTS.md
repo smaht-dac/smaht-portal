@@ -118,6 +118,7 @@ authoritative files over copied details; use `README.rst` for the longer macOS s
   need a real `S3_UPLOAD_ROLE_ARN`.
 - Item classes may declare `immutable_properties` (see `src/encoded/types/immutable_properties.py`): once set, only admins can change them via PUT/PATCH.
   It is deliberately per-property, not a type-wide lock, because loadxl PATCHes freshly created items in its second round.
+  Types with their own edit views (e.g. `File`, `Page`) must add `validate_immutable_properties_on_edit` there for a declaration to take effect.
 - AWS-backed tests generally need usable AWS credentials and `GLOBAL_ENV_BUCKET`. Temporary S3
   upload/download credentials also require `S3_UPLOAD_ROLE_ARN`: production reads it through the
   configured identity, while tests without `IDENTITY` read the environment variable. CI supplies it

@@ -12,7 +12,6 @@ from ..types.immutable_properties import (
     get_changed_immutable_properties,
     get_immutable_properties,
     is_value_set,
-    normalize_value,
     validate_immutable_properties_on_edit,
 )
 from ..types.sequencing import Sequencing
@@ -136,12 +135,6 @@ def test_is_value_set(value: Any, expected: bool) -> None:
     assert is_value_set(value) is expected
 
 
-def test_normalize_value() -> None:
-    assert normalize_value(90) == normalize_value(90.0)
-    assert normalize_value(["b", "a"]) == normalize_value(["a", "b"])
-    assert normalize_value("1.0.0") != normalize_value("1.0")
-
-
 def test_get_changed_immutable_properties() -> None:
     existing = {"version": "1.0.0", "title": "a", "target_coverage": 90}
     properties = ("version", "title", "target_coverage", "target_read_count")
@@ -152,6 +145,12 @@ def test_get_changed_immutable_properties() -> None:
         "target_coverage",
     ]
     assert get_changed_immutable_properties(properties, existing, existing) == []
+    assert (
+        get_changed_immutable_properties(
+            properties, existing, {**existing, "target_coverage": 90.0}
+        )
+        == []
+    )
 
 
 # --- Software, non-admin ---

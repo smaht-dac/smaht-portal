@@ -14,6 +14,11 @@ keeps the `submitted_id` but changes what it stands for (e.g. a Software
 `version`) silently changes the meaning of everything linked to the item.
 Loadxl's second round PATCHes every row, including rows just created, so the
 rule must be per-property rather than a lock on the whole item type.
+
+The declaration is enforced only by `validate_immutable_properties_on_edit`,
+which the default Item and SubmittedItem edit views include. Types registering
+their own PUT/PATCH views with other validators (e.g. File, Page) must add it
+to those views before declaring `immutable_properties`.
 """
 from typing import Any, Dict, Iterable, List, Tuple
 
@@ -35,17 +40,6 @@ def get_immutable_properties(context: Item) -> Tuple[str, ...]:
 def is_value_set(value: Any) -> bool:
     """Treat missing, null, empty string and empty list as unset."""
     return value is not None and value != "" and value != []
-
-
-def normalize_value(value: Any) -> Any:
-    """Make values comparable regardless of JSON round trips (90 vs 90.0)."""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, (int, float)):
-        return float(value)
-    if isinstance(value, list):
-        return sorted((normalize_value(item) for item in value), key=repr)
-    return value
 
 
 def get_final_properties(
@@ -77,7 +71,7 @@ def get_changed_immutable_properties(
         name
         for name in properties
         if is_value_set(existing.get(name))
-        and normalize_value(existing[name]) != normalize_value(final.get(name))
+        and existing[name] != final.get(name)
     ]
 
 
