@@ -219,6 +219,22 @@
                     "None"
                 ]
             }
+        },
+        "run_parameters": {
+            "title": "Software Run Parameters",
+            "description": "Relevant parameters or flags passed to the software when it was run",
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 1,
+            "items": {
+                "type": "string",
+                "description": "a parameter and its value e.g. '-m=5', '--verbose=true'"
+            }
+        },
+        "run_parameters_notes": {
+            "title": "Run Parameters Notes",
+            "description": "Why the listed parameters matter, e.g. how they differ from defaults or affect the output",
+            "type": "string"
         }
     },
     "facets": {

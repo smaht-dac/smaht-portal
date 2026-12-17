@@ -108,6 +108,27 @@
                 "Single-end"
             ]
         },
+        "sequencing_run_settings": {
+            "title": "Settings for the Sequencing Run",
+            "description": "Relevant settings provided to the sequencing machine for sequencing run",
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 1,
+            "items": {
+                "type": "string",
+                "description": "a setting for the sequencing run eg. 'Full Resolution Base Qual: TRUE'",
+                "suggested_enum": [
+                    "Full Resolution Base Qual: TRUE",
+                    "Include Base Kinetics: FALSE",
+                    "Subread To HiFi Pileup: FALSE"
+                ]
+            }
+        },
+        "run_settings_notes": {
+            "title": "Run Settings Notes",
+            "description": "Why the listed settings matter, e.g. how they differ from defaults or affect the output",
+            "type": "string"
+        },
         "on_target_rate": {
             "title": "On Target Rate",
             "description": " An expected ratio, the number of reads with enrichment signals for the targeted element versus the overall reads sequenced. Relevant for target capture sequencing",
