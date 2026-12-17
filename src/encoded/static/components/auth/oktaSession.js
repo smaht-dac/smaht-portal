@@ -83,9 +83,6 @@ async function requestPortalJson(fetchImpl, url, options) {
     } catch (error) {
         if (error instanceof Error || (error && error.code)) throw error;
         const status = error && typeof error.status === 'number' ? error.status : 0;
-        // No `code`: it would read as the portal's answer about the account, so
-        // a gateway's 403 page would offer to switch accounts. The status stays
-        // in the message because users' screenshots are how it reaches support.
         throw new PortalSessionError(
             status
                 ? `Something went wrong while logging you in (error ${status}).`

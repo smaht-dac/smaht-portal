@@ -145,7 +145,6 @@ def email_is_not_restricted(registry, jwt_info, email=None):
     if (email_matches_blocked_country(email) or
             email in restricted_emails or email_domain in restricted_emails or
             email_domain in restricted_domains):
-        # Shown on the login page. It deliberately does not say which addresses are refused.
         raise HTTPForbidden(title=RESTRICTED_EMAIL_MESSAGE)
 
 
