@@ -293,7 +293,7 @@ const PublicDonorView = React.memo(function PublicDonorView(props) {
                         </div>
                         {statisticValues.assays > 0 &&
                         statisticValues.tissues > 0 ? (
-                            <div className="body d-flex justify-content-center overflow-scroll">
+                            <div className="body d-flex justify-content-center">
                                 <DataMatrix
                                     key="data-matrix-donor"
                                     query={{
