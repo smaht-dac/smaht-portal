@@ -74,14 +74,13 @@ function timeoutPromise(ms) {
  * SPC's ajax rejects with the XMLHttpRequest itself when the reply is not JSON,
  * such as a server or gateway error page, and with a ProgressEvent when no
  * reply arrived. Either becomes a PortalSessionError, so callers and the
- * callback page get a message rather than "[object XMLHttpRequest]". Errors
- * and rejections that already carry a portal `code` pass through unchanged.
+ * callback page get a message rather than "[object XMLHttpRequest]".
  */
 async function requestPortalJson(fetchImpl, url, options) {
     try {
         return await fetchImpl(url, options);
     } catch (error) {
-        if (error instanceof Error || (error && error.code)) throw error;
+        if (error instanceof Error) throw error;
         const status = error && typeof error.status === 'number' ? error.status : 0;
         throw new PortalSessionError(
             status
