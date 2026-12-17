@@ -26,6 +26,7 @@ from snovault.validators import (
 from snovault.server_defaults import add_last_modified
 
 from . import acl
+from .immutable_properties import validate_immutable_properties_on_edit
 from .utils import get_item
 from ..local_roles import DEBUG_PERMISSIONS
 from ..schema_formats import is_accession
@@ -136,6 +137,8 @@ class Item(SnovaultItem):
     """
     item_type = 'item'
     AbstractCollection = AbstractCollection
+    # Properties only admins may change once they have a value; see immutable_properties.py
+    immutable_properties = ()
     Collection = SMAHTCollection
     # This value determines the default status mapping of permissions
     # Ie: if an item status = public, then the ACL ALLOW_EVERYONE_VIEW applies to its permissions,
@@ -387,10 +390,12 @@ def collection_add(context, request, render=None):
 
 @view_config(context=Item, permission='edit', request_method='PUT',
              validators=[validate_item_content_put,
-                         validate_user_submission_consistency])
+                         validate_user_submission_consistency,
+                         validate_immutable_properties_on_edit])
 @view_config(context=Item, permission='edit', request_method='PATCH',
              validators=[validate_item_content_patch,
-                         validate_user_submission_consistency])
+                         validate_user_submission_consistency,
+                         validate_immutable_properties_on_edit])
 @view_config(context=Item, permission='edit_unvalidated', request_method='PUT',
              validators=[no_validate_item_content_put,
                          validate_user_submission_consistency],
