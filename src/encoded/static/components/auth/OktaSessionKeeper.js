@@ -133,9 +133,15 @@ export class OktaSessionKeeper extends React.PureComponent {
         recordUserActivity(now);
     }
 
-    /** Another tab logged out or ended the session: show it here too */
+    /**
+     * Another tab logged out or ended the session: show it here too. The
+     * marker is written before that tab removes the shared `user_info`, so the
+     * removal is what lets `updateAppSessionState` see the session gone.
+     */
     onStorage(event) {
-        if (!event || event.key !== SESSION_ENDED_KEY) return;
+        if (!event) return;
+        const userInfoRemoved = event.key === 'user_info' && event.newValue === null;
+        if (event.key !== SESSION_ENDED_KEY && !userInfoRemoved) return;
         const { updateAppSessionState } = this.props;
         updateAppSessionState();
     }

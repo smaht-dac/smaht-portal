@@ -227,7 +227,7 @@ export class OktaLoginController extends React.PureComponent {
      * also what detects an Okta-authenticated user who has no portal account.
      */
     restorePortalSession() {
-        const { session, href, updateAppSessionState } = this.props;
+        const { session, href } = this.props;
         if (this.didAttemptRestore || session || !this.oktaAuth) return;
         // The callback page establishes the session itself; a second attempt
         // here would race it and could clear the in-progress spinner early
@@ -272,7 +272,17 @@ export class OktaLoginController extends React.PureComponent {
         // Its tokens stay, since switching to another account needs them to end
         // Okta's session.
         if (isOktaSignInDeclined(idToken)) return;
+        this.restoreWithIdToken(storedToken);
+    }
 
+    /**
+     * Swap a stored, unexpired ID token for a portal session.
+     *
+     * @param {Object} storedToken The SDK's ID token object.
+     */
+    restoreWithIdToken(storedToken) {
+        const { updateAppSessionState } = this.props;
+        const { idToken } = storedToken;
         this.setState({ isLoading: true }, () => {
             establishPortalSession({ idToken })
                 .then(() => {
@@ -324,6 +334,13 @@ export class OktaLoginController extends React.PureComponent {
                     return;
                 }
                 if (status === 'aborted') return; // a logout owns the tokens
+                // Another tab may have renewed while this one waited for the
+                // lock: its tokens are live, so use them rather than revoke them
+                const { idToken: current } = this.oktaAuth.tokenManager.getTokensSync();
+                if (current && !current.pendingRemove && !this.oktaAuth.tokenManager.hasExpired(current)) {
+                    this.restoreWithIdToken(current);
+                    return;
+                }
                 // A failed restore leaves no half state, as below
                 this.clearOktaTokens();
             });

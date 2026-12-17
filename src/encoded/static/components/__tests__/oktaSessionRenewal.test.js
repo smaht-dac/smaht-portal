@@ -530,6 +530,44 @@ describe('page load and wake', () => {
         expect(controller.props.updateAppSessionState).toHaveBeenCalled();
     });
 
+    it('two tabs restoring after a sleep renew once and both keep the live tokens', async () => {
+        const client = clientForDocument();
+        storeSignInTokens(client, { ageMs: 2 * HOUR });
+        recordUserActivity(Date.now() - 2 * HOUR);
+        const first = restore(client);
+        resetOktaSessionRenewal(); // the second tab has its own in-flight record
+        const second = restore(client);
+        const controllers = await Promise.all([first, second]);
+        expect(tokenRequests()).toHaveLength(1);
+        expect(revokedTokens()).toEqual([]);
+        expect(client.tokenManager.getTokensSync().refreshToken.refreshToken).toBe('synthetic-refresh-2');
+        // One tab renewed; the other restored the cookie from the renewed ID token
+        const logins = portalCalls().filter(({ url }) => url === '/login');
+        expect(logins).toHaveLength(2);
+        expect(new Set(logins.map(({ body }) => body)).size).toBe(1);
+        controllers.forEach((controller) => {
+            expect(controller.props.updateAppSessionState).toHaveBeenCalled();
+        });
+    });
+
+    it('a keeper renewal racing a restore leaves the rotated refresh token alive', async () => {
+        const client = clientForDocument();
+        storeSignInTokens(client, { ageMs: HOUR + 60000 });
+        recordUserActivity(Date.now() - 60000);
+        signedInPortalUser();
+        const keeperTab = new OktaSessionKeeper({ updateAppSessionState: jest.fn() });
+        keeperTab.oktaAuth = client;
+        keeperTab.policy = POLICY;
+        const ticking = keeperTab.tick();
+        resetOktaSessionRenewal();
+        JWT.getUserInfo.mockImplementation(() => null); // the restoring tab has no session yet
+        const restoring = restore(client);
+        await Promise.all([ticking, restoring]);
+        expect(tokenRequests()).toHaveLength(1);
+        expect(revokedTokens()).toEqual([]);
+        expect(client.tokenManager.getTokensSync().refreshToken.refreshToken).toBe('synthetic-refresh-2');
+    });
+
     it('after a sleep past the idle limit, revokes instead of renewing', async () => {
         const client = clientForDocument();
         storeSignInTokens(client, { ageMs: 9 * HOUR });
@@ -655,8 +693,13 @@ describe('OktaSessionKeeper', () => {
         const instance = keeper(clientForDocument());
         instance.onStorage({ key: LAST_ACTIVITY_KEY });
         expect(instance.props.updateAppSessionState).not.toHaveBeenCalled();
+        instance.onStorage({ key: 'user_info', newValue: '{}' });
+        expect(instance.props.updateAppSessionState).not.toHaveBeenCalled();
         instance.onStorage({ key: SESSION_ENDED_KEY });
-        expect(instance.props.updateAppSessionState).toHaveBeenCalled();
+        expect(instance.props.updateAppSessionState).toHaveBeenCalledTimes(1);
+        // The other tab removes the shared user info just after the marker
+        instance.onStorage({ key: 'user_info', newValue: null });
+        expect(instance.props.updateAppSessionState).toHaveBeenCalledTimes(2);
     });
 
     it('stays inert when no idle policy is published', async () => {

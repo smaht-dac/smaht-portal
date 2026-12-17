@@ -172,18 +172,26 @@ so the identity decides:
 An identity that already sets `ENCODED_OKTA_SCOPES` keeps exactly that value:
 to enable renewal there, change it to `openid email profile offline_access`
 once the Okta administrators have enabled the grant. According to Okta's
-documentation, an app without the Refresh Token grant returns no refresh token
-even when `offline_access` is requested, so sign-in keeps working; confirm that
-in the test tenant before relying on the absent-value default. The inactivity
-limit comes from `base.ini` and needs no identity key.
+support documentation, an app without the Refresh Token grant returns no refresh
+token even when `offline_access` is requested, so sign-in keeps working. That
+has not been confirmed against these tenants, and a custom authorization server
+whose access-policy rule restricts scopes may refuse the request outright. Until
+the Okta administrators confirm it in the test tenant, every identity not yet
+enabled for refresh tokens should set `ENCODED_OKTA_SCOPES` to
+`openid email profile` explicitly rather than rely on the absent-value default.
+The inactivity limit comes from `base.ini` and needs no identity key.
 
 The Okta administrators own the Okta side: on the SPA app, enable the
 **Refresh Token** grant with **refresh token rotation** (Okta's default grace
 period for reuse is fine; tabs do not reuse a token); on a custom authorization
 server, allow the Refresh Token grant and `offline_access` in the access policy
-rule; set refresh-token lifetime and idle values no longer than the portal's
-needs. Refresh tokens live in the browser's localStorage with the other Okta
-tokens, which is why rotation matters.
+rule; set the refresh token's **"expire if not used every"** to 8 hours or less.
+The inactivity limit is enforced by the browser: a refresh token taken from
+localStorage could otherwise mint ID tokens that `/login` accepts. Because the
+SPA stops using the refresh token once the user is idle, that Okta setting is
+what backstops the 8-hour limit at the server. Refresh tokens live in the
+browser's localStorage with the other Okta tokens, which is also why rotation
+matters.
 
 ## Registering the application in Okta
 
