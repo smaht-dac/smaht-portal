@@ -289,8 +289,8 @@ describe('oktaSession - establishing the portal session', () => {
 
     it('reports why /login refused the token', async () => {
         const restrictedTitle =
-            'According to NIH cybersecurity guidelines, you must log in to the SMaHT Data Portal ' +
-            'with your institutional/organizational email address.';
+            'In accordance with NIH cybersecurity guidelines, users must use an institutional/organizational ' +
+            'email address to log in to the SMaHT Data Portal.';
         const { calls, fetchImpl } = fetchStub({
             '/login': { code: 403, title: restrictedTitle },
         });
@@ -734,7 +734,7 @@ describe('OktaLoginCallbackView - rendering', () => {
                 error: new Error('state parameter did not match'),
             })
         );
-        expect(markup).toContain('Login failed');
+        expect(markup).toContain('Login Failed');
         expect(markup).toContain('state parameter did not match');
     });
 
@@ -826,8 +826,8 @@ describe('OktaLoginCallbackView - rendering', () => {
 
 const portalUtil = require('@hms-dbmi-bgm/shared-portal-components/es/components/util');
 const refusedTitle =
-    'According to NIH cybersecurity guidelines, you must log in to the SMaHT Data Portal ' +
-    'with your institutional/organizational email address.';
+    'In accordance with NIH cybersecurity guidelines, users must use an institutional/organizational ' +
+    'email address to log in to the SMaHT Data Portal.';
 
 function makeView(oktaAuth) {
     const view = new OktaLoginCallbackView({ context: {} });

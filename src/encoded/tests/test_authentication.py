@@ -192,8 +192,8 @@ def test_restricted_email_message():
     with pytest.raises(HTTPForbidden) as excinfo:
         email_is_not_restricted(registry, None, 'person@gmail.com')
     assert excinfo.value.title == (
-        'According to NIH cybersecurity guidelines, you must log in to the SMaHT Data Portal '
-        'with your institutional/organizational email address.'
+        'In accordance with NIH cybersecurity guidelines, users must use an '
+        'institutional/organizational email address to log in to the SMaHT Data Portal.'
     )
 
 

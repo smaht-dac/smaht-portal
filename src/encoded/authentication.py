@@ -42,8 +42,8 @@ COUNTRY_DOMAIN_PATTERN = re.compile(
     r'@(?:[A-Za-z0-9-]+\.)+(?:' + "|".join(BLOCKED_TLDS) + r')$',
     re.IGNORECASE
 )
-RESTRICTED_EMAIL_MESSAGE = ("According to NIH cybersecurity guidelines, you must log in to the SMaHT Data Portal "
-                            "with your institutional/organizational email address.")
+RESTRICTED_EMAIL_MESSAGE = ("In accordance with NIH cybersecurity guidelines, users must use an "
+                            "institutional/organizational email address to log in to the SMaHT Data Portal.")
 
 
 def includeme(config):
