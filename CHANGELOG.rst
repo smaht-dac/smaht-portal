@@ -7,6 +7,17 @@ smaht-portal
 Change Log
 ----------
 
+3.2.4
+=====
+
+`PR 821: Add run parameters to Software and run settings to Sequencing <https://github.com/smaht-dac/smaht-portal/pull/821>`_
+
+* Add ``run_parameters`` and ``run_parameters_notes`` to Software schema to record the parameters or flags
+  a tool was run with and why they matter
+* Add ``sequencing_run_settings`` and ``run_settings_notes`` to Sequencing schema to record the settings
+  given to the sequencing instrument (e.g. PacBio HiFi kinetics/base-quality options) and why they matter
+
+
 3.2.3
 =====
 

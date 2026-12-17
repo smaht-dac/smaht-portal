@@ -111,18 +111,18 @@
         "sequencing_run_settings": {
             "title": "Settings for the Sequencing Run",
             "description": "Relevant settings provided to the sequencing machine for sequencing run",
-            "type": "array", 
+            "type": "array",
             "uniqueItems": true,
             "minItems": 1,
             "items": {
                 "type": "string",
-                "description": "a setting for the sequencing run eg. 'Full Resolution Base Qual: TRUE"
-            },
-            "suggested_enum": [
-                "Full Resolution Base Qual: TRUE",
-                "Include Base Kinetics: FALSE",
-                "Subread To HiFi Pileup: FALSE"
-            ]
+                "description": "a setting for the sequencing run eg. 'Full Resolution Base Qual: TRUE'",
+                "suggested_enum": [
+                    "Full Resolution Base Qual: TRUE",
+                    "Include Base Kinetics: FALSE",
+                    "Subread To HiFi Pileup: FALSE"
+                ]
+            }
         },
         "run_settings_notes": {
             "title": "Run Settings Notes",
