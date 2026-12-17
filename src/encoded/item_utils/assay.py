@@ -20,3 +20,7 @@ def get_category(properties: Dict[str, Any]) -> str:
     """Get assay category from properties."""
     return properties.get("category","")
 
+
+def is_rna_integrity_number_exempt(properties: Dict[str, Any]) -> bool:
+    """Check if RNA analytes used with the assay are exempt from requiring RIN."""
+    return properties.get("rna_integrity_number_exempt", False) is True

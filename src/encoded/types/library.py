@@ -133,9 +133,55 @@ def check_assay_specific_properties(request, assay: str, properties: List[str]):
     return request.validated.update({})
 
 
+# NOTE: Do not add a POST (add) version of this validator. RIN on linked Analytes is only
+# reliable after loadxl's second pass. loadxl (used for submissions and inserts) first
+# POSTs each item with only its required and identifying fields, so an Analyte created in
+# the same load has no `rna_integrity_number` yet when its Library is POSTed, and a POST
+# check would reject valid submissions. loadxl then PATCHes every item with its full
+# contents (Analytes before Libraries), and this validator runs on that PATCH.
+@link_related_validator
+def validate_rna_integrity_number_on_edit(context, request):
+    """Check that RNA analytes have `rna_integrity_number` unless the assay is exempt on edit."""
+    if 'force_pass' in request.query_string:
+        return
+    existing_properties = get_properties(context)
+    properties_to_update = get_properties(request)
+    analytes = get_property_for_validation('analytes', existing_properties, properties_to_update)
+    assay = get_property_for_validation('assay', existing_properties, properties_to_update)
+    return check_rna_integrity_number(request, analytes or [], assay)
+
+
+def check_rna_integrity_number(request, analytes: List[str], assay: str):
+    """Check that all RNA analytes linked to the library have `rna_integrity_number`.
+
+    RIN lives on Analyte, but the assay lives on Library, so this is enforced here.
+    Assays with `rna_integrity_number_exempt` set (e.g. single-cell ResolveOME RNA) are exempt.
+    """
+    assay_item = get_item_or_none(request, assay, 'assays') or {}
+    if assay_utils.is_rna_integrity_number_exempt(assay_item):
+        return request.validated.update({})
+    assay_id = item_utils.get_identifier(assay_item)
+
+    missing = []
+    for analyte in analytes:
+        analyte_item = get_item_or_none(request, analyte, 'analytes') or {}
+        if (
+            "RNA" in analyte_utils.get_molecule(analyte_item)
+            and analyte_utils.get_rna_integrity_number(analyte_item) is None
+        ):
+            missing.append(item_utils.get_submitted_id(analyte_item) or analyte)
+    if missing:
+        msg = (
+            f"Property rna_integrity_number is required for RNA analytes used with"
+            f" assay {assay_id}: {', '.join(missing)}"
+        )
+        return request.errors.add('body', 'Library: invalid links', msg)
+    return request.validated.update({})
+
+
 LIBRARY_ADD_VALIDATORS = SUBMITTED_ITEM_ADD_VALIDATORS + [
     validate_molecule_specific_assay_on_add,
-    validate_assay_specific_properties_on_add
+    validate_assay_specific_properties_on_add,
 ]
 
 @view_config(
@@ -151,12 +197,14 @@ def library_add(context, request, render=None):
 
 LIBRARY_EDIT_PATCH_VALIDATORS = SUBMITTED_ITEM_EDIT_PATCH_VALIDATORS + [
     validate_molecule_specific_assay_on_edit,
-    validate_assay_specific_properties_on_edit
+    validate_assay_specific_properties_on_edit,
+    validate_rna_integrity_number_on_edit,
 ]
 
 LIBRARY_EDIT_PUT_VALIDATORS = SUBMITTED_ITEM_EDIT_PUT_VALIDATORS + [
     validate_molecule_specific_assay_on_edit,
-    validate_assay_specific_properties_on_edit
+    validate_assay_specific_properties_on_edit,
+    validate_rna_integrity_number_on_edit,
 ]
 
 @view_config(
