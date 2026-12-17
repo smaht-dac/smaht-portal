@@ -73,7 +73,7 @@ export function CallbackError({ error, onSwitchAccount = null, switchStatus = nu
         <OktaSignInCard id="okta-login-callback-error">
             <div className="okta-sign-in-callout is-error" role="alert">
                 <strong className="okta-sign-in-callout-heading">
-                    <i className="icon icon-exclamation-circle fas" aria-hidden="true" />
+                    <i className="icon icon-shield-halved fas" aria-hidden="true" />
                     Login failed
                 </strong>
                 <p>{message}</p>
