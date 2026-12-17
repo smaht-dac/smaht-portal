@@ -78,7 +78,7 @@ export function CallbackError({ error, onSwitchAccount = null, switchStatus = nu
                 {isRefusedSignIn(error) ? (
                     <p>
                         If you have any questions, please contact the{' '}
-                        <a href={HELPDESK_MAILTO}>SMaHT Helpdesk</a>.
+                        <a href={HELPDESK_MAILTO}>SMaHT&nbsp;Helpdesk</a>.
                     </p>
                 ) : null}
             </div>

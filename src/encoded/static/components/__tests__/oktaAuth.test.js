@@ -786,7 +786,7 @@ describe('OktaLoginCallbackView - rendering', () => {
         );
         expect(markup).toContain('If you have any questions, please contact the');
         expect(markup).toContain('href="mailto:smhelp@hms-dbmi.atlassian.net?');
-        expect(markup).toContain('>SMaHT Helpdesk</a>');
+        expect(markup).toContain('>SMaHT\u00a0Helpdesk</a>');
     });
 
     it('leaves the Helpdesk out of failures that another try can fix', () => {
