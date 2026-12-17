@@ -5,7 +5,6 @@ import PropTypes from 'prop-types';
 import Modal from 'react-bootstrap/esm/Modal';
 
 import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
-import { HELPDESK_MAILTO } from '../../util/helpdesk';
 
 export const DATA_RELEASE_NOTIFICATION_ENROLLED =
     'data_release_notification_enrolled';
@@ -166,7 +165,9 @@ export function DataReleaseNotificationEnrollment({ user, onChange }) {
                                     If you are not receiving emails after
                                     subscribing, please contact the SMaHT Data
                                     Analysis Center through the{' '}
-                                    <a role="button" href={HELPDESK_MAILTO}>
+                                    <a
+                                        role="button"
+                                        href="mailto:smhelp@hms-dbmi.atlassian.net?subject=Helpdesk%20Inquiry%20from%20data.smaht.org&body=Name%3A%0D%0AContact%20Information%20(so%20we%20can%20get%20back%20to%20you!)%3A%0D%0A%0D%0AQuestions%2FComments%3A%0D%0A%0D%0A">
                                         <span>HelpDesk</span>
                                     </a>
                                     .

@@ -76,11 +76,7 @@ const {
     switchOktaAccount,
     takeLoginAfterSignOut,
 } = require('../auth/OktaLogoutController');
-const {
-    LOGIN_FAILED_ALERT,
-    LOGIN_UNAVAILABLE_ALERT,
-    OktaLoginController,
-} = require('../auth/OktaLoginController');
+const { OktaLoginController } = require('../auth/OktaLoginController');
 const {
     default: OktaLoginCallbackView,
     CallbackError,
@@ -1265,7 +1261,6 @@ describe('OktaLoginController - switching accounts', () => {
         withBrowserStorage(async () => {
             const oktaAuth = signedInClient();
             const controller = makeController({ href: 'https://portal.example.org/', session: false }, oktaAuth);
-            const alertCount = alertsQueued.length;
             const calls = await withPortal({ '/login': { code: 403, title: refusedTitle } }, async () => {
                 controller.restorePortalSession();
                 await flushPromises();
@@ -1275,41 +1270,17 @@ describe('OktaLoginController - switching accounts', () => {
             expect(oktaAuth.tokenManager.clear).not.toHaveBeenCalled();
             expect(isOktaSignInDeclined(REFUSED_ID_TOKEN)).toBe(true);
             expect(controller.state.isLoading).toBe(false);
-            // The user may not have been logging in on this page, so the alert says why they are logged out
-            const queued = alertsQueued.slice(alertCount);
-            expect(queued.map(({ title, style }) => ({ title, style }))).toStrictEqual([
-                { title: LOGIN_FAILED_ALERT.title, style: LOGIN_FAILED_ALERT.style },
-            ]);
-            const message = renderToStaticMarkup(queued[0].message);
-            expect(message).toContain(refusedTitle);
-            expect(message).toContain('If you have any questions, please contact the');
-            expect(message).toContain('href="mailto:smhelp@hms-dbmi.atlassian.net?');
         }));
 
-    it('still drops the tokens when a page load fails for another reason, and says so', () =>
+    it('still drops the tokens when a page load fails for another reason', () =>
         withBrowserStorage(async () => {
             const oktaAuth = signedInClient();
             const controller = makeController({ href: 'https://portal.example.org/', session: false }, oktaAuth);
-            const alertCount = alertsQueued.length;
             await withPortal({ '/login': { code: 500, title: 'Server Error' } }, async () => {
                 controller.restorePortalSession();
                 await flushPromises();
             });
             expect(oktaAuth.tokenManager.clear).toHaveBeenCalled();
-            expect(alertsQueued.slice(alertCount)).toStrictEqual([LOGIN_FAILED_ALERT]);
-        }));
-
-    it('shows the generic alert when a page load gets an error page instead of JSON', () =>
-        withBrowserStorage(async () => {
-            const oktaAuth = signedInClient();
-            const controller = makeController({ href: 'https://portal.example.org/', session: false }, oktaAuth);
-            const alertCount = alertsQueued.length;
-            await withPortal({ '/login': { reject: { status: 502, responseText: '<html></html>' } } }, async () => {
-                controller.restorePortalSession();
-                await flushPromises();
-            });
-            expect(oktaAuth.tokenManager.clear).toHaveBeenCalled();
-            expect(alertsQueued.slice(alertCount)).toStrictEqual([LOGIN_FAILED_ALERT]);
         }));
 
     it('keeps the homepage covered while the waiting login leaves for Okta', () =>
@@ -1357,58 +1328,6 @@ describe('OktaLoginController - switching accounts', () => {
                 ajax.promise = priorPromise;
             }
             expect(controller.state.configError).toBeTruthy();
-            expect(overlay.state.isShown).toBe(false);
-            overlay.componentWillUnmount();
-        }));
-
-    /** Mount a controller on `href` whose /okta_config request `answerConfig` answers */
-    async function mountWithConfig(answerConfig, href = 'https://portal.example.org/') {
-        const { isServerSide, ajax } = portalUtil;
-        const priorPromise = ajax.promise;
-        portalUtil.isServerSide = () => false;
-        ajax.promise = answerConfig;
-        const controller = makeController({ href, session: false }, null);
-        try {
-            controller.componentDidMount();
-            await flushPromises();
-        } finally {
-            controller.componentWillUnmount();
-            portalUtil.isServerSide = isServerSide;
-            ajax.promise = priorPromise;
-        }
-        return controller;
-    }
-
-    it('keeps Login clickable and explains when the Okta settings fail to load', () =>
-        withBrowserStorage(async () => {
-            // SPC's ajax rejects with the XMLHttpRequest for an error page
-            const controller = await mountWithConfig(() =>
-                Promise.reject({ status: 502, responseText: '<html></html>' })
-            );
-            // A configuration error would disable the button with no way to explain
-            expect(controller.state.configError).toBeNull();
-            expect(controller.state.configLoadFailed).toBe(true);
-            const alertCount = alertsQueued.length;
-            controller.showLock();
-            expect(alertsQueued.slice(alertCount)).toStrictEqual([LOGIN_UNAVAILABLE_ALERT]);
-        }));
-
-    it('takes an error reply from /okta_config for a failed request, not missing configuration', () =>
-        withBrowserStorage(async () => {
-            const controller = await mountWithConfig(() =>
-                Promise.resolve({ status: 'error', code: 500, title: 'Server Error' })
-            );
-            expect(controller.state.configError).toBeNull();
-            expect(controller.state.configLoadFailed).toBe(true);
-        }));
-
-    it('says no login can start when the settings fail to load while a login waits for sign-out', () =>
-        withBrowserStorage(async () => {
-            await leaveLoginWaiting();
-            const overlay = mountSignOutReturnOverlay();
-            const alertCount = alertsQueued.length;
-            await mountWithConfig(() => Promise.reject({ type: 'error' }), SIGN_OUT_RETURN_HREF);
-            expect(alertsQueued.slice(alertCount)).toStrictEqual([LOGIN_UNAVAILABLE_ALERT]);
             expect(overlay.state.isShown).toBe(false);
             overlay.componentWillUnmount();
         }));

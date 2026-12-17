@@ -32,27 +32,9 @@ import {
 } from './oktaSession';
 import {
     forgetLoginAfterSignOut,
-    hasLoginAfterSignOut,
     switchOktaAccount,
     takeLoginAfterSignOut,
 } from './OktaLogoutController';
-import { HELPDESK_MAILTO } from '../util/helpdesk';
-
-/** Shown when a login fails for a reason the portal has no better message for */
-export const LOGIN_FAILED_ALERT = {
-    title: 'Login Failed',
-    message: 'Something went wrong while logging you in. Please try logging in again.',
-    style: 'danger',
-    navigateDisappearThreshold: 1,
-};
-
-/** Shown when login cannot start because its settings failed to load */
-export const LOGIN_UNAVAILABLE_ALERT = {
-    title: 'Login Unavailable',
-    message: 'Login could not be started. Please reload the page and try again.',
-    style: 'danger',
-    navigateDisappearThreshold: 1,
-};
 
 /**
  * Re-render the current view now that a session cookie exists, preserving any
@@ -129,8 +111,6 @@ export class OktaLoginController extends React.PureComponent {
             unverifiedUserEmail: null,
             /** Developer-facing configuration failure, if any. */
             configError: null,
-            /** Set when the Okta settings failed to load for another reason, e.g. a server error */
-            configLoadFailed: false,
         };
         this.oktaAuth = null;
         this.didAttemptRestore = false;
@@ -149,12 +129,6 @@ export class OktaLoginController extends React.PureComponent {
         );
         ajax.promise(OKTA_CONFIG_ENDPOINT)
             .then((rawConfig) => {
-                // An error reply is a failed request, not a missing configuration
-                if (rawConfig && rawConfig.code) {
-                    throw new Error(
-                        OKTA_CONFIG_ENDPOINT + ' failed with HTTP ' + rawConfig.code
-                    );
-                }
                 if (!isOktaConfigured(rawConfig)) {
                     throw new OktaConfigError(
                         'Okta is not configured for this environment (' +
@@ -168,21 +142,13 @@ export class OktaLoginController extends React.PureComponent {
                 });
             })
             .catch((error) => {
-                // SPC's ajax rejects with the XMLHttpRequest itself for a reply that is not JSON
-                const reason =
-                    (error && error.message) ||
-                    (error && error.status ? 'HTTP ' + error.status : 'no reply');
-                logger.error('Could not initialize Okta login: ' + reason);
-                if (error instanceof OktaConfigError) {
-                    // Leave login disabled and say why, rather than presenting a
-                    // button that builds a broken client when clicked.
-                    this.setState({ configError: reason, isLoginLibraryLoaded: false });
-                } else {
-                    // Likely temporary, so Login stays clickable and explains
-                    this.setState({ configLoadFailed: true, isLoginLibraryLoaded: false });
-                    // A login waiting for Okta's sign-out cannot start either
-                    if (hasLoginAfterSignOut()) Alerts.queue(LOGIN_UNAVAILABLE_ALERT);
-                }
+                // Leave login disabled and say why, rather than presenting a
+                // button that builds a broken client when clicked.
+                logger.error('Could not initialize Okta login: ' + error.message);
+                this.setState({
+                    configError: error.message || String(error),
+                    isLoginLibraryLoaded: false,
+                });
                 reportLoginStartFailed();
             });
     }
@@ -291,29 +257,16 @@ export class OktaLoginController extends React.PureComponent {
                         return;
                     }
                     if (isRefusedSignIn(error)) {
-                        // Tokens kept, as above, for switching to another
-                        // account. The server's title says why it was refused.
-                        Alerts.queue({
-                            ...LOGIN_FAILED_ALERT,
-                            message: (
-                                <React.Fragment>
-                                    {error.message || LOGIN_FAILED_ALERT.message} If you
-                                    have any questions, please contact the{' '}
-                                    <a href={HELPDESK_MAILTO}>SMaHT Helpdesk</a>.
-                                </React.Fragment>
-                            ),
-                        });
+                        // Kept, as above, for switching to another account
                         return;
                     }
-                    // A restore that fails must not leave a half state, so the
-                    // Okta tokens go and the user stays logged out. That also
-                    // keeps the alert from repeating on later pages.
+                    // A silent restore that fails must not leave a half state
+                    // or nag the user; drop the Okta tokens and stay logged out.
                     logger.error(
                         'Could not restore portal session from Okta tokens: ' +
                             error.message
                     );
                     this.clearOktaTokens();
-                    Alerts.queue(LOGIN_FAILED_ALERT);
                 });
         });
     }
@@ -352,7 +305,7 @@ export class OktaLoginController extends React.PureComponent {
     /** Log in, returning the user to the page they are on */
     showLock() {
         const { href } = this.props;
-        const { configError, configLoadFailed } = this.state;
+        const { configError } = this.state;
         if (configError) {
             Alerts.queue({
                 title: 'Login Unavailable',
@@ -362,11 +315,7 @@ export class OktaLoginController extends React.PureComponent {
             });
             return;
         }
-        if (!this.oktaAuth) {
-            // Still loading needs no message; a failed load needs a reload
-            if (configLoadFailed) Alerts.queue(LOGIN_UNAVAILABLE_ALERT);
-            return;
-        }
+        if (!this.oktaAuth) return; // Not initialized yet; button is disabled.
         // A second click would find the tokens already cleared and log in
         // directly, racing the sign-out and getting the same account back
         if (this.isSwitchingAccount) return;
