@@ -12,25 +12,30 @@ from ..item_utils import (
 )
 
 
+# RNA analyte with no RIN or instrument (other workbook RNA analytes have both, as
+# required for RNA analytes linked to non-exempt libraries)
+RNA_ANALYTE_NO_RIN = "&submitted_id=TEST_ANALYTE_HELA-RNA-UNLINKED"
+
+
 @pytest.mark.workbook
 @pytest.mark.parametrize(
-    "molecule,patch_body,expected_status",
+    "search_add_on,patch_body,expected_status",
     [
-        ("RNA", {"rna_integrity_number": 6}, 422),
-        ("RNA", {"rna_integrity_number_instrument": "Agilent Bioanalyzer"}, 422),
-        ("RNA",
+        (RNA_ANALYTE_NO_RIN, {"rna_integrity_number": 6}, 422),
+        (RNA_ANALYTE_NO_RIN, {"rna_integrity_number_instrument": "Agilent Bioanalyzer"}, 422),
+        (RNA_ANALYTE_NO_RIN,
             {
                 "rna_integrity_number_instrument": "Agilent Bioanalyzer",
                 "rna_integrity_number": 6,
             },
             200,
         ),
-        ("DNA", {"rna_integrity_number_instrument": "Agilent Bioanalyzer"}, 422),
+        ("&molecule=DNA", {"rna_integrity_number_instrument": "Agilent Bioanalyzer"}, 422),
 
     ],
 )
 def test_rna_integrity_requirements(
-    molecule: str,
+    search_add_on: str,
     patch_body: Dict[str, Any],
     expected_status: int,
     es_testapp: TestApp,
@@ -41,7 +46,7 @@ def test_rna_integrity_requirements(
         get_item_from_search(
             es_testapp,
             "Analyte",
-            add_on=f"&molecule={molecule}"
+            add_on=search_add_on
         )
     )
     patch_item(
