@@ -679,6 +679,8 @@ div.navbar-fixed-top {
 $okta-sign-in-blue: #3473ce;
 $okta-sign-in-blue-dark: #2a5fae;
 $okta-sign-in-ink: #1f2937;
+// The registration form's error text color
+$okta-sign-in-error-red: #923333;
 
 .okta-sign-in-overlay {
     position: fixed;
@@ -751,10 +753,16 @@ $okta-sign-in-ink: #1f2937;
             background-color: rgba($danger, 0.07);
             border-color: rgba($danger, 0.25);
             border-left-color: $danger;
+
+            .okta-sign-in-callout-heading {
+                color: $okta-sign-in-error-red;
+            }
         }
 
         .okta-sign-in-callout-heading {
-            display: block;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
             margin-bottom: 0.25rem;
             color: $okta-sign-in-ink;
             font-weight: 600;

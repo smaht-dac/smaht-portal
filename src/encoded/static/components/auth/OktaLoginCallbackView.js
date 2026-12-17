@@ -72,7 +72,10 @@ export function CallbackError({ error, onSwitchAccount = null, switchStatus = nu
     return (
         <OktaSignInCard id="okta-login-callback-error">
             <div className="okta-sign-in-callout is-error" role="alert">
-                <strong className="okta-sign-in-callout-heading">Login failed</strong>
+                <strong className="okta-sign-in-callout-heading">
+                    <i className="icon icon-exclamation-circle fas" aria-hidden="true" />
+                    Login failed
+                </strong>
                 <p>{message}</p>
                 {/* The portal refused the account, e.g. a restricted email address */}
                 {isRefusedSignIn(error) ? (
