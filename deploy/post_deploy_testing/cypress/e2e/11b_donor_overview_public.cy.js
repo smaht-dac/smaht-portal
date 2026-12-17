@@ -77,7 +77,7 @@ function goto(url = "/", headers = cypressVisitHeaders) {
 }
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 function logoutIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];

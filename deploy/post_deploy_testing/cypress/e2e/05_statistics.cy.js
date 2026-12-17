@@ -6,8 +6,7 @@ describe('Statistics Page Validation (Submissions and Usage)', function () {
 
     before(function () {
         cy.visit('/', { headers: cypressVisitHeaders });
-        cy.loginSMaHT(ROLE_TYPES.SMAHT_DBGAP)
-            .end();
+        cy.loginSMaHT(ROLE_TYPES.SMAHT_DBGAP);
     });
 
     after(function () {
@@ -16,16 +15,16 @@ describe('Statistics Page Validation (Submissions and Usage)', function () {
 
     it('Has correct title & tabs', function () {
 
-        cy.visit('/statistics', { headers: cypressVisitHeaders }).end()
-            .title().should('include', 'Portal Statistics').end()
-            .get('.chart-section-control-wrapper.row a.select-section-btn[href="#submissions"]').should('contain', 'Data Submissions Statistics').end()
-            .get('.chart-section-control-wrapper.row a.select-section-btn[href="#usage"]').should('contain', 'Portal Usage Statistics').end();
+        cy.visit('/statistics', { headers: cypressVisitHeaders })
+            .title().should('include', 'Portal Statistics')
+            .get('.chart-section-control-wrapper.row a.select-section-btn[href="#submissions"]').should('contain', 'Data Submissions Statistics')
+            .get('.chart-section-control-wrapper.row a.select-section-btn[href="#usage"]').should('contain', 'Portal Usage Statistics');
     });
 
     // TODO: enable this test once the usage statistics is revised
     it.skip('Usage statistics tab displays the File Downloads, Top File Set Downloads, File Overview Page Views and Page Views charts', function () {
         cy.get('.chart-section-control-wrapper.row a.select-section-btn[href="#usage"]').then(function ($tabBtn) {
-            cy.wrap($tabBtn).click({ force: true }).end();
+            cy.wrap($tabBtn).click({ force: true });
             cy.get('#usage.stats-charts-container .chart-group h3.charts-group-title').each(($el, index, $list) => {
                 switch (index) {
                     case 0:
@@ -48,8 +47,8 @@ describe('Statistics Page Validation (Submissions and Usage)', function () {
     // TODO: enable this test once the submissions statistics is available for non-admins
     it.skip('Submission statistics tab displays the Metadata submitted, Data submitted and Data released to the portal charts', function () {
         cy.get('.chart-section-control-wrapper.row a.select-section-btn[href="#submissions"]').then(function ($tabBtn) {
-            cy.wrap($tabBtn).click({ force: true }).end();
-            cy.get('#submissions.stats-charts-container .legend').should('contain', 'HMS DAC').end();
+            cy.wrap($tabBtn).click({ force: true });
+            cy.get('#submissions.stats-charts-container .legend').should('contain', 'HMS DAC');
             cy.get('#submissions.stats-charts-container .chart-group h3.charts-group-title').each(($el, index, $list) => {
                 switch (index) {
                     case 0:

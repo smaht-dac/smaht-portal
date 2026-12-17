@@ -15,6 +15,18 @@ import { roundLargeNumber } from '@hms-dbmi-bgm/shared-portal-components/es/comp
 import { isPrimitive } from '@hms-dbmi-bgm/shared-portal-components/es/components/util/misc';
 
 const FALLBACK_GROUP_NAME = 'N/A';
+
+// Whether the browser can move the sticky column header with the body's horizontal scroll by
+// itself (CSS scroll-driven animation); same condition as the `@supports` in _charts.scss.
+let scrollDrivenHeaderSupport = null;
+function supportsScrollDrivenHeader() {
+    if (scrollDrivenHeaderSupport === null) {
+        scrollDrivenHeaderSupport = typeof window !== 'undefined' && typeof window.CSS !== 'undefined' &&
+            typeof window.CSS.supports === 'function' &&
+            window.CSS.supports('(animation-timeline: scroll()) and (timeline-scope: none)');
+    }
+    return scrollDrivenHeaderSupport;
+}
 const DEFAULT_MATRIX_BLOCK_WIDTH = 35;
 const DEFAULT_MATRIX_BLOCK_HORIZONTAL_EXTEND = 5;
 
@@ -1515,47 +1527,39 @@ export class StackedBlockVisual extends React.PureComponent {
             sortBlock: memoize(StackedBlockGroupedRow.sortBlock)
         };
 
-        this.containerRef = null;
-        this.headerUpperEl = null;
-        this.headerUpperOriginalStyle = null;
-        this.headerPinned = false;
-        this.scrollContainerEl = null;
-        this.scrollRaf = null;
-        this.syncStickyHeaderOnScroll = this.syncStickyHeaderOnScroll.bind(this);
-        this.requestStickySync = this.requestStickySync.bind(this);
-        this.resetStickyHeaderStyles = this.resetStickyHeaderStyles.bind(this);
+        this.scrollSyncEl = null;
+        this.headerScrollEl = null;
+        this.bodyScrollEl = null;
+        this.headerContainerEl = null;
+        this.bodyContainerEl = null;
+        this.widthObserver = null;
+        this.widthSyncFrame = null;
+        this.syncHeaderScroll = this.syncHeaderScroll.bind(this);
+        this.syncBodyScroll = this.syncBodyScroll.bind(this);
+        this.syncContainerWidths = this.syncContainerWidths.bind(this);
+        this.setHeaderContainerEl = this.setHeaderContainerEl.bind(this);
+        this.setBodyContainerEl = this.setBodyContainerEl.bind(this);
+        this.setBodyScrollEl = this.setBodyScrollEl.bind(this);
+        this.handleHeaderWheel = this.handleHeaderWheel.bind(this);
+        this.setHeaderScrollEl = this.setHeaderScrollEl.bind(this);
 
         this.state = state;
     }
 
     componentDidMount(){
         this.setState({ 'mounted' : true });
-        this.headerUpperEl = this.containerRef ? this.containerRef.querySelector('.grouping.header-section-upper') : null;
-        this.scrollContainerEl = this.containerRef
-            ? (this.containerRef.closest('.matrix-visual-scroll-region') || this.containerRef.closest('.matrix-mode-scroll-region'))
-            : null;
-        if (this.headerUpperEl) {
-            this.headerUpperOriginalStyle = this.headerUpperEl.getAttribute('style');
-        }
-        this.requestStickySync();
-        window.addEventListener('scroll', this.requestStickySync, { passive: true });
-        window.addEventListener('resize', this.requestStickySync);
-        if (this.scrollContainerEl) {
-            this.scrollContainerEl.addEventListener('scroll', this.requestStickySync, { passive: true });
-        }
+        this.startObservingWidths();
     }
 
     componentWillUnmount(){
-        window.removeEventListener('scroll', this.requestStickySync);
-        window.removeEventListener('resize', this.requestStickySync);
-        if (this.scrollContainerEl) {
-            this.scrollContainerEl.removeEventListener('scroll', this.requestStickySync);
+        if (this.widthObserver) {
+            this.widthObserver.disconnect();
+            this.widthObserver = null;
         }
-        if (this.scrollRaf) {
-            window.cancelAnimationFrame(this.scrollRaf);
-            this.scrollRaf = null;
+        if (this.widthSyncFrame !== null) {
+            window.cancelAnimationFrame(this.widthSyncFrame);
+            this.widthSyncFrame = null;
         }
-        this.resetStickyHeaderStyles();
         this.setState({ 'mounted' : false });
     }
 
@@ -1575,113 +1579,118 @@ export class StackedBlockVisual extends React.PureComponent {
             return;
         }
 
-        const nextScrollContainerEl = this.containerRef
-            ? (this.containerRef.closest('.matrix-visual-scroll-region') || this.containerRef.closest('.matrix-mode-scroll-region'))
-            : null;
-        if (nextScrollContainerEl !== this.scrollContainerEl) {
-            if (this.scrollContainerEl) {
-                this.scrollContainerEl.removeEventListener('scroll', this.requestStickySync);
-            }
-            this.scrollContainerEl = nextScrollContainerEl;
-            if (this.scrollContainerEl) {
-                this.scrollContainerEl.addEventListener('scroll', this.requestStickySync, { passive: true });
-            }
-        }
-        this.requestStickySync();
+        this.syncHeaderScroll();
     }
 
-    getStickyTopOffset() {
-        let topOffset = 40; // sticky top navbar offset
-        if (!this.containerRef) return topOffset;
-        const tabsRow = this.containerRef.closest('.matrix-panel-content')?.querySelector('.matrix-mode-tabs-row');
-        if (!tabsRow) return topOffset;
-        const tabsRect = tabsRow.getBoundingClientRect();
-        // If mode tabs are in/near sticky zone, pin matrix header below them.
-        if (tabsRect.bottom > topOffset && tabsRect.top <= topOffset + 1) {
-            topOffset = Math.max(topOffset, Math.round(tabsRect.bottom));
-        }
-        return topOffset;
-    }
-
-    requestStickySync() {
-        if (this.scrollRaf) return;
-        this.scrollRaf = window.requestAnimationFrame(this.syncStickyHeaderOnScroll);
-    }
-
-    resetStickyHeaderStyles() {
-        if (!this.headerUpperEl) return;
-        const headerUpperRowEl = this.headerUpperEl.querySelector('.row.grouping-row');
-        this.headerUpperEl.style.position = '';
-        this.headerUpperEl.style.top = '';
-        this.headerUpperEl.style.left = '';
-        this.headerUpperEl.style.width = '';
-        this.headerUpperEl.style.zIndex = '';
-        this.headerUpperEl.style.background = '';
-        this.headerUpperEl.style.overflow = '';
-        if (headerUpperRowEl) {
-            headerUpperRowEl.style.transform = '';
-        }
-        if (this.headerPinned) {
-            this.containerRef.style.paddingTop = '';
-            this.headerPinned = false;
-        }
-        this.headerPinnedBaseHorizontalOffset = null;
-        if (this.headerUpperOriginalStyle) {
-            this.headerUpperEl.setAttribute('style', this.headerUpperOriginalStyle);
-        } else {
-            this.headerUpperEl.removeAttribute('style');
+    /**
+     * The column header sits in its own `position: sticky` box, outside the body's
+     * horizontal scroller (a sticky element can't stick to the window from inside an
+     * `overflow-x: auto` ancestor), so it has to be moved sideways along with the body.
+     *
+     * Where scroll-driven animations are supported, CSS does that (see `.matrix-scroll-sync`
+     * in _charts.scss): the browser moves the header in the same frame as the body, even when
+     * the page's scripts are busy. Elsewhere (e.g. Firefox), copy the scroll position over on
+     * each scroll event, in both directions so the header can be scrolled sideways directly.
+     */
+    syncHeaderScroll() {
+        if (supportsScrollDrivenHeader()) return;
+        if (this.headerScrollEl && this.bodyScrollEl && this.headerScrollEl.scrollLeft !== this.bodyScrollEl.scrollLeft) {
+            this.headerScrollEl.scrollLeft = this.bodyScrollEl.scrollLeft;
         }
     }
 
-    syncStickyHeaderOnScroll() {
-        this.scrollRaf = null;
-        if (!this.containerRef) return;
-        if (!this.headerUpperEl || !this.containerRef.contains(this.headerUpperEl)) {
-            this.headerUpperEl = this.containerRef.querySelector('.grouping.header-section-upper');
+    syncBodyScroll() {
+        if (supportsScrollDrivenHeader()) return;
+        if (this.headerScrollEl && this.bodyScrollEl && this.bodyScrollEl.scrollLeft !== this.headerScrollEl.scrollLeft) {
+            this.bodyScrollEl.scrollLeft = this.headerScrollEl.scrollLeft;
         }
-        if (!this.headerUpperEl) return;
-        const headerUpperRowEl = this.headerUpperEl.querySelector('.row.grouping-row');
+    }
 
-        const containerRect = this.containerRef.getBoundingClientRect();
-        const headerRect = this.headerUpperEl.getBoundingClientRect();
-        const topOffset = this.getStickyTopOffset();
-        const scrollViewportRect = this.scrollContainerEl
-            ? this.scrollContainerEl.getBoundingClientRect()
-            : containerRect;
-        const scrollViewportWidth = this.scrollContainerEl
-            ? this.scrollContainerEl.clientWidth
-            : Math.round(scrollViewportRect.width);
-        const scrollLeft = this.scrollContainerEl ? this.scrollContainerEl.scrollLeft : 0;
-        const pinnedLeft = Math.round(scrollViewportRect.left);
-        const pinnedWidth = Math.max(0, Math.round(scrollViewportWidth));
-        const initialHorizontalOffset = Math.round(headerRect.left - scrollViewportRect.left);
-        if (!this.headerPinned || this.headerPinnedBaseHorizontalOffset == null) {
-            this.headerPinnedBaseHorizontalOffset = initialHorizontalOffset;
+    // With the CSS-driven header the header box itself can't scroll, so pass horizontal
+    // wheel/trackpad gestures made over it on to the body. While the body can still move that
+    // way, cancel the event, or the browser takes the swipe as back/forward page navigation.
+    handleHeaderWheel(evt) {
+        if (!supportsScrollDrivenHeader() || !this.bodyScrollEl) return;
+        // ctrlKey: pinch zoom
+        if (evt.ctrlKey || Math.abs(evt.deltaX) <= Math.abs(evt.deltaY)) return;
+        const { scrollLeft, scrollWidth, clientWidth } = this.bodyScrollEl;
+        // 1px tolerance: scrollLeft can be fractional
+        const canScroll = evt.deltaX < 0 ? scrollLeft > 0 : scrollLeft < scrollWidth - clientWidth - 1;
+        if (!canScroll) return;
+        if (evt.cancelable) evt.preventDefault();
+        this.bodyScrollEl.scrollLeft += evt.deltaX;
+    }
+
+    // Attached natively because React's `onWheel` is passive, where preventDefault has no effect.
+    setHeaderScrollEl(el) {
+        if (this.headerScrollEl) this.headerScrollEl.removeEventListener('wheel', this.handleHeaderWheel);
+        if (el) el.addEventListener('wheel', this.handleHeaderWheel, { passive: false });
+        this.headerScrollEl = el;
+    }
+
+    /**
+     * Header and body are sized by their own contents (e.g. the body has a totals column, the
+     * header has rotated labels running past the last column), so give both the wider of the
+     * two widths: otherwise one box runs out of horizontal scroll range before the other and
+     * the columns drift apart at the far right.
+     */
+    syncContainerWidths() {
+        const { headerContainerEl: headerEl, bodyContainerEl: bodyEl } = this;
+        if (!headerEl || !bodyEl) return;
+        headerEl.style.minWidth = '';
+        bodyEl.style.minWidth = '';
+        const width = Math.max(headerEl.offsetWidth, bodyEl.offsetWidth);
+        headerEl.style.minWidth = `${width}px`;
+        bodyEl.style.minWidth = `${width}px`;
+        if (this.scrollSyncEl && this.bodyScrollEl) {
+            // How far the CSS-driven header travels over the body's full scroll range.
+            const maxScroll = Math.max(0, this.bodyScrollEl.scrollWidth - this.bodyScrollEl.clientWidth);
+            this.scrollSyncEl.style.setProperty('--matrix-scroll-max', String(maxScroll));
         }
-        const horizontalOffset = Math.round(this.headerPinnedBaseHorizontalOffset - scrollLeft);
+        this.syncHeaderScroll();
+    }
 
-        // Keep header fixed only while the matrix container intersects viewport and
-        // there is enough remaining room for header to stay visible.
-        const shouldPin = containerRect.top <= topOffset && (containerRect.bottom - headerRect.height) > topOffset;
+    // Created on mount (not from the ref callbacks) so it is recreated if React unmounts and
+    // remounts the instance without re-attaching refs (as StrictMode does in development).
+    // syncContainerWidths resizes the very boxes being observed, so it runs in the next frame
+    // rather than inside the observer callback: resizing them there makes the browser report
+    // "ResizeObserver loop completed with undelivered notifications" (seen on the screenshot
+    // export, which switches the matrix to its full width). Several notifications in one frame
+    // share a single sync.
+    startObservingWidths() {
+        if (this.widthObserver || typeof window === 'undefined' || typeof window.ResizeObserver !== 'function') return;
+        this.widthObserver = new window.ResizeObserver(() => {
+            if (this.widthSyncFrame !== null) return;
+            this.widthSyncFrame = window.requestAnimationFrame(() => {
+                this.widthSyncFrame = null;
+                this.syncContainerWidths();
+            });
+        });
+        [this.headerContainerEl, this.bodyContainerEl, this.bodyScrollEl].forEach((el) => {
+            if (el) this.widthObserver.observe(el);
+        });
+    }
 
-        if (shouldPin) {
-            this.headerUpperEl.style.position = 'fixed';
-            this.headerUpperEl.style.top = `${topOffset}px`;
-            this.headerUpperEl.style.left = `${pinnedLeft}px`;
-            this.headerUpperEl.style.width = `${pinnedWidth}px`;
-            this.headerUpperEl.style.zIndex = '20';
-            this.headerUpperEl.style.background = '#ffffff';
-            this.headerUpperEl.style.overflow = 'hidden';
-            if (headerUpperRowEl) {
-                headerUpperRowEl.style.transform = `translateX(${horizontalOffset}px)`;
-            }
-            if (!this.headerPinned) {
-                this.containerRef.style.paddingTop = `${Math.round(headerRect.height)}px`;
-                this.headerPinned = true;
-            }
-        } else {
-            this.resetStickyHeaderStyles();
-        }
+    observeContainerWidth(prevEl, nextEl) {
+        if (!this.widthObserver || prevEl === nextEl) return;
+        if (prevEl) this.widthObserver.unobserve(prevEl);
+        if (nextEl) this.widthObserver.observe(nextEl);
+    }
+
+    setHeaderContainerEl(el) {
+        this.observeContainerWidth(this.headerContainerEl, el);
+        this.headerContainerEl = el;
+    }
+
+    setBodyContainerEl(el) {
+        this.observeContainerWidth(this.bodyContainerEl, el);
+        this.bodyContainerEl = el;
+    }
+
+    // Also observed: the scroll range changes when the window (not the matrix) is resized.
+    setBodyScrollEl(el) {
+        this.observeContainerWidth(this.bodyScrollEl, el);
+        this.bodyScrollEl = el;
     }
 
     handleSorterClick(evt){
@@ -1819,9 +1828,10 @@ export class StackedBlockVisual extends React.PureComponent {
         };
 
         let outerIdx = -1;
-        return (
+        const header = StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps);
+        const body = (
             <React.Fragment>
-                {StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps)}
+                {StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps, 'summary')}
                 {
                     _.map(rowGroupsKeys, (groupKey, groupKeyIdx) => {
                         const { values, backgroundColor, textColor } = rowGroups[groupKey] || { values: [], backgroundColor: '#ffffff', textColor: '#000000' };
@@ -1882,12 +1892,13 @@ export class StackedBlockVisual extends React.PureComponent {
                 }
             </React.Fragment>
         );
+        return { header, body };
     }
 
     renderContents(){
         const { data : propData, rowTotals: propRowTotals, columnTotals: propColumnTotals, groupingProperties, columnGrouping, columnGroups, showColumnGroups, rowGroups, showRowGroups, rowGroupsExtended, showRowGroupsExtended, showColumnSummary, blockHeight, blockVerticalSpacing, shrinkEmptyColumns = true, hideFallbackRowGroupHeader = false } = this.props;
         const { mounted, sorting, sortField, activeBlock, openBlock } = this.state;
-        if (!mounted) return null;
+        if (!mounted) return { header: null, body: null };
         // prepare data
         const data = extendListObjectsWithIndex([].concat(propData));
         const nestedData = groupByMultiple(data, groupingProperties); // { 'Grant1' : { Lab1: { PI1: [...], PI2: [...] }, Lab2: {} } }
@@ -1909,7 +1920,7 @@ export class StackedBlockVisual extends React.PureComponent {
         }
 
         if (Array.isArray(nestedData) || !nestedData) {
-            return null;
+            return { header: null, body: null };
         }
 
         const sortLeftAxisKeys = (keys) => {
@@ -2009,13 +2020,19 @@ export class StackedBlockVisual extends React.PureComponent {
             columnTotals: propColumnTotals,
         };
 
+        const header = StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps);
+        const columnSummary = StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps, 'summary');
+
         if(groupedDataIndices && _.keys(groupedDataIndices).length === 0){
-            return (
-                <React.Fragment>
-                    {StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps)}
-                    <div className="p-3 text-center text-muted no-data-available"><em>No data available</em></div>
-                </React.Fragment>
-            );
+            return {
+                header,
+                body: (
+                    <React.Fragment>
+                        {columnSummary}
+                        <div className="p-3 text-center text-muted no-data-available"><em>No data available</em></div>
+                    </React.Fragment>
+                )
+            };
         }
 
         if (rowGroupsExtendedKeys) {
@@ -2027,9 +2044,9 @@ export class StackedBlockVisual extends React.PureComponent {
             }, {});
             let outerIdx = -1;
 
-            return (
+            const body = (
                 <React.Fragment>
-                    {StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps)}
+                    {columnSummary}
                     <div className="grouping depth-0 open">
                         <div className="child-blocks">
                             {renderVerticalRowGroupsExtended({
@@ -2057,6 +2074,7 @@ export class StackedBlockVisual extends React.PureComponent {
                     </div>
                 </React.Fragment>
             );
+            return { header, body };
         }
 
         if (rowGroupsKeys) {
@@ -2073,9 +2091,9 @@ export class StackedBlockVisual extends React.PureComponent {
                 columnToRowsMappingFunc
             });
         } else {
-            return (
+            const body = (
                 <React.Fragment>
-                    {StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps)}
+                    {columnSummary}
                     {
                         _.map(leftAxisKeys, (k, idx) =>
                             <StackedBlockGroupedRow
@@ -2091,6 +2109,7 @@ export class StackedBlockVisual extends React.PureComponent {
                     }
                 </React.Fragment>
             );
+            return { header, body };
         }
 
     }
@@ -2117,11 +2136,23 @@ export class StackedBlockVisual extends React.PureComponent {
         if (isGridRefreshing) {
             className += ' is-refreshing-grid';
         }
+        const { header, body } = this.renderContents();
+        // Header and body each get a copy of the container class so the shared paddings,
+        // borders and state classes (active block, refreshing) apply to both.
         return (
-            <div
-                className={className}
-                ref={(el) => { this.containerRef = el; }}>
-                {this.renderContents()}
+            <div className="matrix-scroll-sync" ref={(el) => { this.scrollSyncEl = el; }}>
+                {header ? (
+                    <div className="matrix-sticky-header" ref={this.setHeaderScrollEl} onScroll={this.syncBodyScroll}>
+                        <div className={className + ' is-header'} ref={this.setHeaderContainerEl}>
+                            {header}
+                        </div>
+                    </div>
+                ) : null}
+                <div className="matrix-body-scroll" ref={this.setBodyScrollEl} onScroll={this.syncHeaderScroll}>
+                    <div className={className} ref={this.setBodyContainerEl}>
+                        {body}
+                    </div>
+                </div>
             </div>
         );
     }
@@ -2696,7 +2727,7 @@ export class StackedBlockGroupedRow extends React.PureComponent {
      * @param {*} props
      * @returns
      */
-    static columnsAndHeader(props) {
+    static columnsAndHeader(props, part = 'upper') {
         const {
             blockWidth, blockHeight, blockHorizontalSpacing, blockVerticalSpacing, blockHorizontalExtend, headerPadding,
             sorting, sortField, onSorterClick, groupedDataIndices, openBlock, activeBlock,
@@ -2901,25 +2932,28 @@ export class StackedBlockGroupedRow extends React.PureComponent {
 
         const headerUpperClassName = "grouping header-section-upper";
 
+        // `part` lets StackedBlockVisual render the column header ("upper") in its sticky
+        // header box and the column summary band ("summary") at the top of the scrolling body.
+        if (part === 'summary') {
+            return (columnKeys.length > 0 && showColumnSummary) ? StackedBlockGroupedRow.rowGroupsSummary(rowGroupsSummaryProps) : null;
+        }
+
         return (
-            <React.Fragment>
-                <div className={headerUpperClassName}>
-                    <div className="row grouping-row">
-                        <div className="label-section d-flex flex-column" style={labelSectionStyle}>
-                            {renderAxisLabels()}
-                        </div>
-                        {columnKeys.length > 0 && (
-                            <div className="col list-section has-header header-for-viz" style={listSectionStyle}>
-                                {renderColumnHeaders()}
-                                {renderColumnGroupHeaders()}
-                                {renderExtendedColumnGroupHeaders()}
-                                {renderSortingHeaders()}
-                            </div>
-                        )}
+            <div className={headerUpperClassName}>
+                <div className="row grouping-row">
+                    <div className="label-section d-flex flex-column" style={labelSectionStyle}>
+                        {renderAxisLabels()}
                     </div>
+                    {columnKeys.length > 0 && (
+                        <div className="col list-section has-header header-for-viz" style={listSectionStyle}>
+                            {renderColumnHeaders()}
+                            {renderColumnGroupHeaders()}
+                            {renderExtendedColumnGroupHeaders()}
+                            {renderSortingHeaders()}
+                        </div>
+                    )}
                 </div>
-                {columnKeys.length > 0 && showColumnSummary && StackedBlockGroupedRow.rowGroupsSummary(rowGroupsSummaryProps)}
-            </React.Fragment>
+            </div>
         );
     }
 

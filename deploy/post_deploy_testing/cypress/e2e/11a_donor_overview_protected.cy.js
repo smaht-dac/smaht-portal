@@ -62,8 +62,6 @@ const BASE_BROWSE_URL =
 const BASE_PROTECTED_DONOR_SEARCH_URL = "/search/?type=ProtectedDonor";
 const BROWSE_BY_PROTECTED_DONOR_URL = `/browse/?type=ProtectedDonor&study=Production&tags=has_released_files&${BROWSE_STATUS_PARAMS}`;
 
-const getBaseUrl = () => Cypress.env("BASE_BROWSE_URL") ?? BASE_BROWSE_URL;
-
 // Safe query appender that works for both bare and existing query strings
 const appendParam = (base, key, value) =>
     `${base}${base.includes("?") ? "&" : "?"}${key}=${encodeURIComponent(value)}`;
@@ -84,7 +82,7 @@ function goto(url = "/", headers = cypressVisitHeaders) {
 }
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 function logoutIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];

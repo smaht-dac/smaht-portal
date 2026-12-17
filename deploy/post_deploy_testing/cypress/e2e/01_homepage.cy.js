@@ -104,7 +104,7 @@ const ROLE_MATRIX = {
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
     if (caps.isAuthenticated) {
-        cy.loginSMaHT(roleKey).end();
+        cy.loginSMaHT(roleKey);
     }
 }
 
@@ -125,8 +125,7 @@ function stepHeaderChecks(caps) {
         caps.expectedHeaderH1
     );
     cy.get('.homepage-wrapper > .homepage-contents h2')
-        .contains(caps.expectedHeaderH2)
-        .end();
+        .contains(caps.expectedHeaderH2);
 }
 
 // Timeline accordion behavior (detached DOM safe)
@@ -200,8 +199,7 @@ function stepTimelineAccordionChecks(caps) {
             { headers: cypressVisitHeaders, failOnStatusCode: false }
         );
         cy.get('#slow-load-container')
-            .should('not.have.class', 'visible')
-            .end();
+            .should('not.have.class', 'visible');
         cy.searchPageTotalResultCount().then((browseCount) => {
             // TEMPORARY WORKAROUND (REMOVE AFTER HOMEPAGE COUNT FIX):
             // Current homepage timeline count is known to be inconsistent with

@@ -83,7 +83,7 @@ function goto({ url = "/", headers = cypressVisitHeaders, failOnStatusCode = tru
 /** Login/Logout wrappers per role */
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 function logoutIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
@@ -454,8 +454,7 @@ function stepSubmissionDataDictionary() {
                         expect(text.toLowerCase()).to.include(selectedOptionText.toLowerCase());
                     });
             });
-        })
-        .end();
+        });
 }
 
 /** E) Submission FAQ: expand each detail and ensure an answer exists */
@@ -689,7 +688,7 @@ function stepDonorMetadataDictionary() {
 
                 cy.get(itemSelector).should("contain.text", matchText);
             });
-        }).end();
+        });
 }
 
 /* ----------------------------- Role-based suite ----------------------------- */

@@ -42,6 +42,8 @@
             "RNA"
         ], 
         "a260_a280_ratio": 3.2,
+        "rna_integrity_number": 8.5,
+        "rna_integrity_number_instrument": "Agilent Bioanalyzer",
         "concentration": 6.2,
         "concentration_unit": "ng/uL",
         "samples": [
@@ -62,10 +64,29 @@
             "RNA"
         ],
         "a260_a280_ratio": 3.2,
+        "rna_integrity_number": 8.5,
+        "rna_integrity_number_instrument": "Agilent Bioanalyzer",
         "concentration": 6.2,
         "concentration_unit": "ng/uL",
         "volume": 10,
         "volume_unit": "uL",
+        "samples": [
+            "TEST_CELL-CULTURE-SAMPLE_HELA"
+        ]
+    },
+    {
+        "uuid": "b2b692ce-ba49-4f9e-92f3-9189f8d300cd",
+        "submission_centers": [
+            "smaht"
+        ],
+        "submitted_id": "TEST_ANALYTE_HELA-RNA-UNLINKED",
+        "description": "RNA analyte without RIN and not linked to any library (allowed until a non-exempt library links it)",
+        "molecule_detail": [
+            "Total RNA"
+        ],
+        "molecule": [
+            "RNA"
+        ],
         "samples": [
             "TEST_CELL-CULTURE-SAMPLE_HELA"
         ]

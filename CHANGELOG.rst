@@ -7,6 +7,47 @@ smaht-portal
 Change Log
 ----------
 
+3.2.3
+=====
+
+`PR 811: WF Schema validation for RIN <https://github.com/smaht-dac/smaht-portal/pull/811>`_
+
+* Add Library edit validator requiring ``rna_integrity_number`` on linked RNA analytes, unless the
+  assay is exempt (e.g. ResolveOME RNA). Not run on POST, as loadxl posts Analytes without RIN first
+* Add ``rna_integrity_number_exempt`` to Assay schema to mark exempt assays
+
+
+3.2.2
+=====
+
+`PR 812: Speed up Data Matrix loading <https://github.com/smaht-dac/smaht-portal/pull/812>`_
+
+* Data matrix aggregations return one bucket per combination of values instead of nesting every field,
+  so they no longer exceed Elasticsearch's bucket limit as donors are added
+* Data Matrix loads its properties panel separately, so the matrix no longer waits for all facets
+* The Data Matrix page computes only the facets its properties panel shows
+* Benchmarking Data / Production Data tabs use the same style as the matrix's Donor x Assay tabs,
+  so the selected one stands out
+* The matrix's column header stays at the top of the window with CSS ``position: sticky`` instead
+  of being pinned by script on scroll, so it no longer jumps when it starts or stops sticking
+* On narrow screens the column header follows the matrix's horizontal scroll through a CSS
+  scroll-driven animation (script sync as fallback), so its titles no longer trail the cells
+* Swiping sideways over the column header with a touchpad scrolls the matrix instead of triggering the
+  browser's back/forward navigation
+
+
+3.2.0
+=====
+
+`PR 814: Upgrade Cypress to 16 so all specs run on Chrome 158 <https://github.com/smaht-dac/smaht-portal/pull/814>`_
+
+* Cypress: upgrade to 16.5.1; Cypress 14 aborted every CI runner on its second spec under Chrome 158
+  ("* is not a valid URL"), so only 5 of the 17 specs ran
+* Run the Cypress workflows on Node 22, which Cypress 16 requires
+* Remove ``cy.end()`` and read ``Auth0Secret``, ``JWT_TOKEN`` and ``LOGIN_AS_USER`` with ``cy.env()``,
+  as Cypress 16 dropped ``cy.end()`` and ``Cypress.env()``
+
+
 3.1.1
 =====
 
