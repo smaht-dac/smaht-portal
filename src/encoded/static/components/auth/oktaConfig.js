@@ -99,6 +99,36 @@ export function normalizeScopes(scopes) {
 }
 
 /**
+ * A positive whole number of seconds as milliseconds, or null.
+ * @param {*} value
+ * @returns {number|null}
+ */
+function positiveSecondsAsMs(value) {
+    return typeof value === 'number' && Number.isInteger(value) && value > 0
+        ? value * 1000
+        : null;
+}
+
+/**
+ * The portal session policy published by `/okta_config`.
+ *
+ * `idleTimeoutMs` is required for renewal: when it is null the SPA never
+ * renews and never enforces inactivity, which is the behavior from before
+ * renewal existed (the session ends when the ID token expires).
+ * `maxLifetimeMs` is an optional absolute cap measured from sign-in.
+ *
+ * @param {Object} raw Response from `/okta_config`.
+ * @returns {{idleTimeoutMs: (number|null), maxLifetimeMs: (number|null)}}
+ */
+export function parseSessionPolicy(raw) {
+    const { sessionIdleTimeoutSeconds, sessionMaxLifetimeSeconds } = raw || {};
+    return {
+        idleTimeoutMs: positiveSecondsAsMs(sessionIdleTimeoutSeconds),
+        maxLifetimeMs: positiveSecondsAsMs(sessionMaxLifetimeSeconds),
+    };
+}
+
+/**
  * Whether `raw` looks complete enough to attempt building a client.
  * Used to decide whether to offer Okta login at all, without throwing.
  */
@@ -182,7 +212,13 @@ export function buildOktaAuthConfig(raw, options) {
         // The SDK's own state/nonce handling and its transaction storage
         // (which holds the PKCE verifier) live in sessionStorage by default,
         // which is what we want: per-tab, cleared when the tab closes.
-        tokenManager: { storage: 'localStorage' },
+        //
+        // autoRenew is off: the SDK's renewal ignores user inactivity, and
+        // without a refresh token it falls back to a hidden-iframe
+        // re-authentication. Renewal is owned by oktaSessionRenewal.js, which
+        // checks the inactivity policy first. Stated explicitly so that
+        // starting SDK services (the callback page does) can never renew.
+        tokenManager: { storage: 'localStorage', autoRenew: false },
     };
     if (postLogoutRedirectUri) {
         config.postLogoutRedirectUri = postLogoutRedirectUri;

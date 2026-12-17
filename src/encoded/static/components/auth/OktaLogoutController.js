@@ -16,8 +16,9 @@ import {
     OKTA_SWITCH_ACCOUNT_STATE,
     isOktaConfigured,
 } from './oktaConfig';
-import { clearBrowserOktaTokens, getOktaAuthClient } from './oktaClient';
+import { clearBrowserOktaTokens, getOktaAuthClient, revokeOktaTokens } from './oktaClient';
 import { performPortalLogout } from './oktaSession';
+import { markOktaSessionEnded } from './oktaSessionRenewal';
 
 /**
  * Logout for both halves of the session, and the Okta sign-out that lets a
@@ -31,6 +32,11 @@ import { performPortalLogout } from './oktaSession';
 /**
  * Clear the portal session and then Okta's.
  *
+ * The refresh token is always revoked: by Okta's `signOut`, which revokes the
+ * refresh token and then the access token before it redirects, or directly
+ * when the portal logout failed and there is no redirect. A renewal running
+ * in any tab sees the logout start and discards what it obtained.
+ *
  * @param {Object} [args]
  * @param {Object} [args.oktaAuth] Okta client, when one is available.
  * @param {function} [args.fetchImpl]
@@ -42,14 +48,17 @@ import { performPortalLogout } from './oktaSession';
  */
 export async function performFullLogout(args) {
     const { oktaAuth = null, fetchImpl, state = null } = args || {};
+    markOktaSessionEnded();
     const tokens = oktaAuth ? oktaAuth.tokenManager.getTokensSync() : {};
     clearBrowserOktaTokens(oktaAuth);
+    let signOutAttempted = false;
     try {
         await performPortalLogout(fetchImpl ? { fetchImpl } : undefined);
 
         if (!oktaAuth) {
             return { portalLoggedOut: true, oktaSignOutStarted: false };
         }
+        signOutAttempted = true;
         try {
             await oktaAuth.signOut({
                 ...tokens,
@@ -67,7 +76,9 @@ export async function performFullLogout(args) {
     } finally {
         // Includes /logout failure and a click while /okta_config is pending.
         // Retain the portal error (and do not redirect), but never leave tokens
-        // that the login controller could use to restore the portal session.
+        // that the login controller could use to restore the portal session,
+        // nor a refresh token Okta would still honor.
+        if (!signOutAttempted) await revokeOktaTokens(oktaAuth, tokens);
         clearBrowserOktaTokens(oktaAuth);
     }
 }

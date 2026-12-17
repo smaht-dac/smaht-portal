@@ -14,6 +14,7 @@ import {
 import { Alerts } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/Alerts';
 import { OktaLoginController } from './../../auth/OktaLoginController';
 import { OktaLogoutController } from './../../auth/OktaLogoutController';
+import { OktaSessionKeeper } from './../../auth/OktaSessionKeeper';
 
 import { LoginNavItem } from './LoginNavItem';
 import {
@@ -90,6 +91,7 @@ export const AccountNav = React.memo(function AccountNav(props) {
     // `navItemProps` contains: href, windowHeight, windowWidth, isFullscreen, testWarning, mounted, overlaysContainer
     return (
         <div className="navbar-nav navbar-acct">
+            <OktaSessionKeeper updateAppSessionState={updateAppSessionState} />
             <HelpdeskButton />
             <BigDropdownNavItem
                 {...passProps}

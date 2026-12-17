@@ -31,6 +31,7 @@ from ..okta import (
     okta_is_configured,
     okta_login_callback_view,
     okta_public_config,
+    okta_session_policy,
     resolve_okta_jwks_uri,
     set_okta_config,
     token_is_asymmetrically_signed,
@@ -146,6 +147,71 @@ class TestSettings:
         assert "okta.require_email_verified = false" in rendered
         assert "OKTA_SECRET" not in rendered and "okta.secret" not in rendered
 
+    @staticmethod
+    def render_production_settings(scopes):
+        """Render the real production template offline and apply it over base.ini.
+
+        Mirrors what Paste does with production.ini's `use = config:base.ini#app`:
+        the rendered [app:app] values override base.ini's. `scopes` is the
+        identity's ENCODED_OKTA_SCOPES, or None when the identity has no such key.
+        """
+        import configparser
+
+        from deploy.docker.production.assume_identity import SMAHTDockerIniFileManager
+        from dcicutils.misc_utils import override_environ
+
+        root = pathlib.Path(__file__).resolve().parents[3]
+        template = root / "deploy/docker/production/smaht_any_alpha.ini"
+
+        class TestIniManager(SMAHTDockerIniFileManager):
+            TEMPLATE_DIR = str(root / "deploy/ini_files")
+            PYPROJECT_FILE_NAME = str(root / "pyproject.toml")
+
+        output = io.StringIO()
+        env = {"ENCODED_OKTA_ISSUER": ISSUER, "ENCODED_OKTA_CLIENT": CLIENT_ID,
+               "ENCODED_OKTA_SCOPES": scopes}
+        with override_environ(**env):
+            TestIniManager.build_ini_stream_from_template(str(template), output)
+        rendered = output.getvalue()
+
+        def app_section(text):
+            parser = configparser.ConfigParser(interpolation=None)
+            parser.read_string(text)
+            return dict(parser["app:app"])
+
+        production = app_section(rendered)
+        assert production.pop("use") == "config:base.ini#app"
+        base = app_section((root / "base.ini").read_text(encoding="utf-8"))
+        return rendered, set_okta_config({**base, **production})
+
+    @pytest.mark.parametrize("scopes", [None, ""])
+    def test_identity_without_scopes_gets_the_renewal_rollout(self, scopes):
+        """No ENCODED_OKTA_SCOPES: the line is omitted and base.ini's pair applies."""
+        rendered, settings = self.render_production_settings(scopes)
+        assert "okta.scopes" not in rendered
+        assert "okta.session_idle_timeout_seconds" not in rendered
+        config = okta_public_config(settings, "https://portal.example.org")
+        assert config["scopes"] == ["openid", "email", "profile", "offline_access"]
+        assert config["sessionIdleTimeoutSeconds"] == 28800
+        assert config["sessionMaxLifetimeSeconds"] is None
+
+    def test_identity_with_legacy_scopes_keeps_them(self):
+        """An environment whose Okta app lacks the Refresh Token grant stays as it was."""
+        rendered, settings = self.render_production_settings("openid email profile")
+        assert "okta.scopes = openid email profile\n" in rendered
+        config = okta_public_config(settings, "https://portal.example.org")
+        assert config["scopes"] == ["openid", "email", "profile"]
+        # The idle bound still comes from base.ini; without a refresh token it never renews
+        assert config["sessionIdleTimeoutSeconds"] == 28800
+
+    def test_identity_with_new_scopes_requests_a_refresh_token(self):
+        rendered, settings = self.render_production_settings(
+            "openid email profile offline_access")
+        assert "okta.scopes = openid email profile offline_access" in rendered
+        config = okta_public_config(settings, "https://portal.example.org")
+        assert config["scopes"] == ["openid", "email", "profile", "offline_access"]
+        assert config["sessionIdleTimeoutSeconds"] == 28800
+
     def test_configured_only_when_issuer_and_client_present(self):
         assert okta_is_configured({"okta.issuer": ISSUER, "okta.client": CLIENT_ID})
         assert not okta_is_configured({"okta.issuer": ISSUER})
@@ -238,6 +304,45 @@ class TestSettings:
         assert set_okta_config(ini_settings)["okta.require_email_verified"] is True
 
 
+class TestSessionPolicySettings:
+
+    @pytest.mark.parametrize("value,expected", [
+        ("28800", 28800), (" 28800 ", 28800), (28800, 28800),
+        (None, None), ("", None), ("  ", None),
+        ("8h", None), ("28800.5", None), ("0", None), ("-1", None), (0, None), (True, None),
+    ])
+    def test_durations_are_positive_whole_seconds_or_unset(self, value, expected):
+        settings = set_okta_config({
+            "okta.session_idle_timeout_seconds": value,
+            "okta.session_max_lifetime_seconds": value,
+        })
+        assert settings["okta.session_idle_timeout_seconds"] == expected
+        assert settings["okta.session_max_lifetime_seconds"] == expected
+        assert okta_session_policy(settings) == (expected, expected)
+
+    def test_absent_policy_is_unset(self):
+        settings = set_okta_config({"okta.issuer": ISSUER, "okta.client": CLIENT_ID})
+        assert okta_session_policy(settings) == (None, None)
+        assert settings["okta.scopes"] == "openid email profile"
+
+    def test_base_ini_sets_offline_access_and_the_idle_limit_together(self):
+        """The intended rollout lives in repository configuration, not code defaults."""
+        import configparser
+
+        base_ini = pathlib.Path(__file__).resolve().parents[3] / "base.ini"
+        parser = configparser.ConfigParser(interpolation=None)
+        parser.read(base_ini, encoding="utf-8")
+        app = parser["app:app"]
+        assert app["okta.scopes"].split() == ["openid", "email", "profile", "offline_access"]
+        assert app["okta.session_idle_timeout_seconds"] == "28800"
+        # The absolute cap is a separate, optional policy left to each deployment
+        assert "okta.session_max_lifetime_seconds" not in app
+        settings = set_okta_config({**app, "okta.issuer": ISSUER, "okta.client": CLIENT_ID})
+        config = okta_public_config(settings, "https://portal.example.org")
+        assert "offline_access" in config["scopes"]
+        assert config["sessionIdleTimeoutSeconds"] == 8 * 60 * 60
+
+
 class TestValidation:
 
     def test_valid_settings(self, okta_settings):
@@ -272,7 +377,35 @@ class TestPublicConfig:
             "redirectUri": f"https://portal.example.org{OKTA_CALLBACK_PATH}",
             "postLogoutRedirectUri": "https://portal.example.org/",
             "scopes": ["openid", "email", "profile"],
+            "sessionIdleTimeoutSeconds": None,
+            "sessionMaxLifetimeSeconds": None,
         }
+
+    def test_publishes_the_session_policy_and_offline_access(self, okta_settings):
+        okta_settings["okta.scopes"] = "openid email profile offline_access"
+        okta_settings["okta.session_idle_timeout_seconds"] = "28800"
+        okta_settings["okta.session_max_lifetime_seconds"] = "43200"
+        config = okta_public_config(set_okta_config(okta_settings), "https://portal.example.org")
+        assert config["scopes"] == ["openid", "email", "profile", "offline_access"]
+        assert config["sessionIdleTimeoutSeconds"] == 28800
+        assert config["sessionMaxLifetimeSeconds"] == 43200
+
+    @pytest.mark.parametrize("idle", [None, "", "8h", "0", "-60"])
+    def test_offline_access_is_withheld_without_an_idle_limit(self, okta_settings, idle):
+        """Fail closed: no inactivity limit means no refresh token is ever requested."""
+        okta_settings["okta.scopes"] = "openid email profile offline_access"
+        if idle is not None:
+            okta_settings["okta.session_idle_timeout_seconds"] = idle
+        config = okta_public_config(set_okta_config(okta_settings), "https://portal.example.org")
+        assert config["scopes"] == ["openid", "email", "profile"]
+        assert config["sessionIdleTimeoutSeconds"] is None
+
+    def test_explicit_legacy_scopes_are_kept_with_an_idle_limit(self, okta_settings):
+        """An identity without the Refresh Token grant keeps its explicit scopes."""
+        okta_settings["okta.session_idle_timeout_seconds"] = "28800"
+        config = okta_public_config(set_okta_config(okta_settings), "https://portal.example.org")
+        assert config["scopes"] == ["openid", "email", "profile"]
+        assert config["sessionIdleTimeoutSeconds"] == 28800
 
     def test_no_secret_reaches_the_browser(self, okta_settings):
         """The public config must never carry the legacy Auth0 secret or any other."""
@@ -519,6 +652,42 @@ class TestTokenVerification:
         token = sign_id_token(rsa_key, {"email_verified": False})
         payload = decode_with_stubbed_jwks(token, rsa_key, okta_settings)
         assert payload["email"] == "someone@example.org"
+
+    def test_max_lifetime_is_not_enforced_when_unset(self, rsa_key, okta_settings):
+        token = sign_id_token(rsa_key, {"auth_time": 0})
+        payload = decode_with_stubbed_jwks(token, rsa_key, okta_settings)
+        assert payload["auth_time"] == 0
+        token = sign_id_token(rsa_key)
+        assert "auth_time" not in decode_with_stubbed_jwks(token, rsa_key, okta_settings)
+
+    def test_max_lifetime_accepts_a_recent_sign_in(self, rsa_key, okta_settings):
+        okta_settings["okta.session_max_lifetime_seconds"] = 3600
+        now = datetime.datetime.now(datetime.timezone.utc)
+        token = sign_id_token(rsa_key, {
+            "auth_time": int((now - datetime.timedelta(minutes=59)).timestamp()),
+        })
+        assert decode_with_stubbed_jwks(token, rsa_key, okta_settings)["email"]
+
+    def test_max_lifetime_refuses_a_renewed_token_from_an_old_sign_in(self, rsa_key,
+                                                                     okta_settings):
+        """A freshly renewed token still carries its original sign-in's auth_time."""
+        okta_settings["okta.session_max_lifetime_seconds"] = 3600
+        now = datetime.datetime.now(datetime.timezone.utc)
+        token = sign_id_token(rsa_key, {
+            "iat": int(now.timestamp()),
+            "auth_time": int((now - datetime.timedelta(minutes=62)).timestamp()),
+        })
+        with pytest.raises(jwt.exceptions.ExpiredSignatureError):
+            decode_with_stubbed_jwks(token, rsa_key, okta_settings)
+
+    @pytest.mark.parametrize("auth_time", [None, "yesterday", True])
+    def test_max_lifetime_refuses_a_token_without_a_usable_auth_time(self, rsa_key,
+                                                                    okta_settings,
+                                                                    auth_time):
+        okta_settings["okta.session_max_lifetime_seconds"] = 3600
+        token = sign_id_token(rsa_key, {"auth_time": auth_time})
+        with pytest.raises(jwt.exceptions.ExpiredSignatureError):
+            decode_with_stubbed_jwks(token, rsa_key, okta_settings)
 
     def test_tolerates_small_clock_drift(self, rsa_key, okta_settings):
         now = datetime.datetime.now(datetime.timezone.utc)

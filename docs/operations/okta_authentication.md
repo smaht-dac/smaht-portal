@@ -27,11 +27,18 @@ source, in `/okta_config`, in the bundle, or in this repository.
 
 Logout deletes the portal cookie first, then calls Okta `signOut` with
 `clearTokensBeforeRedirect: true`. This preserves the ID-token logout hint while
-removing local tokens before navigation. Homepage restoration also rejects and
+removing local tokens before navigation. `signOut` revokes the refresh token and
+then the access token before it redirects; when the portal `/logout` fails and
+there is no redirect, `performFullLogout` revokes them itself. A logout clicked
+before `/okta_config` has answered has no client to revoke with: the tokens are
+still deleted from the browser, and Okta expires the refresh token under its own
+policy. Homepage restoration also rejects and
 clears `pendingRemove` tokens left by an older page; it must never exchange them
 for a new portal cookie.
 
-Constructing the shared browser client does not start background SDK services.
+Constructing the shared browser client does not start background SDK services,
+and the SDK's own token renewal is switched off (`autoRenew: false`) even where
+services do run; renewal is the portal's (see *Session renewal and inactivity*).
 The callback page's `OktaCallbackSecurity` boundary owns that lifetime: its nested
 Okta `Security` starts services, and the boundary stops them on exit or when a
 portal-session error replaces the callback.
@@ -84,16 +91,110 @@ unregistered account gets the registration form again. An upstream identity
 provider's own session, such as Google's, survives Okta's sign-out and can still
 pick the same account.
 
+## Session renewal and inactivity
+
+Before renewal, the portal session ended when its Okta ID token expired (Okta
+issues them for one hour; the server verifies `exp` with 30 seconds of leeway,
+and the `jwtToken` cookie itself has no `Max-Age`). There was no
+portal-side inactivity limit and no absolute session cap. Okta's own sign-on and
+refresh-token policies are configured by the Okta administrators and are not
+visible in this repository.
+
+With renewal, `OktaSessionKeeper` (mounted in the navigation bar for a
+logged-in user) does the following in every open portal tab:
+
+- **Records activity** from trusted user input only (`pointerdown`, `keydown`,
+  `wheel`, `touchstart`, `mousemove`), shared across tabs in localStorage.
+  Timers, network requests, page loads, session restoration and renewal itself
+  never count. An interactive sign-in starts the clock.
+- **Renews** five minutes before the ID token expires: the SDK's
+  refresh-token grant (`token.renewTokensWithRefresh`, never the hidden-iframe
+  fallback) returns a new ID token and a rotated refresh token, and only the ID
+  token is POSTed to `/login`, which re-verifies it exactly as for a login and
+  replaces the cookie. `/session-properties` must then report the same user, or
+  the session is ended. The refresh token is never sent to the portal.
+- **Ends the session** at the inactivity limit (or the absolute limit): it deletes
+  the portal cookie, revokes the refresh and access tokens, and tells the user.
+  Okta's own sign-on session is left to Okta's session policy; the explicit
+  **Log Out** also ends that.
+
+The limits hold even with every tab closed: a renewal is never made if the new
+token would outlive the inactivity deadline (last activity + limit) or the
+absolute deadline, so an abandoned cookie stops working by the deadline. A page
+loaded after the ID token expired (for example after a sleep) restores the
+session by renewal only within those limits; past them the tokens are revoked
+and nothing is restored, even an unexpired ID token. Input after the deadline
+cannot revive a session.
+
+Tabs coordinate through the Web Locks API, so one refresh token is spent once;
+a browser without Web Locks does not renew (its session ends at ID-token expiry,
+as before). A logout in any tab during a renewal makes the renewal revoke and
+discard what it obtained, and undo a cookie it had just set. A renewed token for
+a different subject or email is refused. A portal session for another account
+than the Okta tokens' (an administrator impersonating a user) is never renewed.
+If Okta rejects the refresh token (`invalid_grant`), the SDK drops it and the
+session ends at ID-token expiry. If the cookie update fails, page restoration
+retries it with the renewed token.
+
+| Setting | Required | Notes |
+| --- | --- | --- |
+| `okta.session_idle_timeout_seconds` | for renewal | positive whole seconds; `base.ini` sets `28800` (8 hours) |
+| `okta.session_max_lifetime_seconds` | no | optional absolute cap from sign-in (`auth_time`); unset in `base.ini` |
+
+Fail closed: without a valid inactivity limit (absent, blank, `0`, negative or
+not whole seconds) the SPA never renews or enforces inactivity, and the server
+withholds `offline_access` from the published scopes, so no refresh token is
+issued. When the absolute cap is set, the server also refuses any Okta ID token
+whose `auth_time` is older than the cap (or that has no `auth_time`), and clears
+the cookie as for an expired one; the two limits are separate and whichever is
+reached first applies. These settings implement the configured policy; whether
+they satisfy a given compliance control is for the system's security
+documentation, not this code.
+
+### Rollout
+
+`base.ini` sets the two together:
+
+```ini
+okta.scopes = openid email profile offline_access
+okta.session_idle_timeout_seconds = 28800
+```
+
+`deploy/docker/production/smaht_any_alpha.ini` renders `okta.scopes` from the
+identity's `ENCODED_OKTA_SCOPES`, and an empty or absent value omits the line,
+so the identity decides:
+
+| Environment | `ENCODED_OKTA_SCOPES` | Result |
+| --- | --- | --- |
+| Okta app has the Refresh Token grant (rotating) | absent, or `openid email profile offline_access` | refresh token issued; sessions renew within 8 hours of inactivity |
+| Okta app without the Refresh Token grant | `openid email profile` | today's behavior: no refresh token, session ends at ID-token expiry |
+
+An identity that already sets `ENCODED_OKTA_SCOPES` keeps exactly that value:
+to enable renewal there, change it to `openid email profile offline_access`
+once the Okta administrators have enabled the grant. According to Okta's
+documentation, an app without the Refresh Token grant returns no refresh token
+even when `offline_access` is requested, so sign-in keeps working; confirm that
+in the test tenant before relying on the absent-value default. The inactivity
+limit comes from `base.ini` and needs no identity key.
+
+The Okta administrators own the Okta side: on the SPA app, enable the
+**Refresh Token** grant with **refresh token rotation** (Okta's default grace
+period for reuse is fine; tabs do not reuse a token); on a custom authorization
+server, allow the Refresh Token grant and `offline_access` in the access policy
+rule; set refresh-token lifetime and idle values no longer than the portal's
+needs. Refresh tokens live in the browser's localStorage with the other Okta
+tokens, which is why rotation matters.
+
 ## Registering the application in Okta
 
 Create an **OIDC → Single-Page Application** with:
 
 | Setting | Value |
 | --- | --- |
-| Grant types | Authorization Code, Refresh Token (optional) |
+| Grant types | Authorization Code; Refresh Token with rotation for session renewal |
 | Sign-in redirect URIs | `https://<portal-host>/okta/callback` |
 | Sign-out redirect URIs | `https://<portal-host>/` |
-| Scopes | `openid`, `email`, `profile` |
+| Scopes | `openid`, `email`, `profile`; `offline_access` for session renewal |
 | Client authentication | **None** (PKCE required) |
 
 One redirect and one sign-out URI is needed **per origin** the portal is served
@@ -121,9 +222,11 @@ Secrets Manager or process-environment lookup at runtime.
 | --- | --- | --- | --- | --- |
 | `okta.issuer` | `${OKTA_ISSUER}` | `ENCODED_OKTA_ISSUER` | yes | `https://…`, **no** trailing slash |
 | `okta.client` | `${OKTA_CLIENT}` | `ENCODED_OKTA_CLIENT` | yes | public SPA client ID |
-| `okta.scopes` | `${OKTA_SCOPES}` | `ENCODED_OKTA_SCOPES` | no | default `openid email profile`; must include `openid` and `email` |
+| `okta.scopes` | `${OKTA_SCOPES}` | `ENCODED_OKTA_SCOPES` | no | `base.ini`: `openid email profile offline_access` (code fallback without an ini value: `openid email profile`); must include `openid` and `email` |
 | `okta.require_email_verified` | `${OKTA_REQUIRE_EMAIL_VERIFIED}` | `ENCODED_OKTA_REQUIRE_EMAIL_VERIFIED` | no | intended default `true`; temporarily not enforced (see exception above) |
 | `okta.jwks_uri` | — | — | no | overrides OIDC discovery |
+| `okta.session_idle_timeout_seconds` | — | — | for renewal | `base.ini`: `28800`; see *Session renewal and inactivity* |
+| `okta.session_max_lifetime_seconds` | — | — | no | optional absolute cap; unset |
 
 There is deliberately **no** Okta client secret: the browser is a public client
 running Authorization Code with PKCE, so there is nothing to configure or leak.
@@ -133,8 +236,9 @@ Example (synthetic) for `development.ini`:
 ```ini
 okta.issuer = https://example.okta.com/oauth2/default
 okta.client = 0oa1example2client3id
-okta.scopes = openid email profile
 ```
+
+`development.ini` inherits the scopes and the inactivity limit from `base.ini`.
 
 ### How the container gets them
 
@@ -257,12 +361,17 @@ registered client IDs and callback-origin allowlists.
 | `static/components/auth/OktaLoginCallbackView.js` | `/okta/callback` page (`@okta/okta-react`); switching accounts after a refusal |
 | `static/components/auth/OktaLogoutController.js` | portal-then-Okta logout; the sign-out that switches accounts |
 | `static/components/auth/OktaSignInCard.js` | sign-in card for the callback page and the sign-out return overlay |
+| `static/components/auth/oktaSessionRenewal.js` | inactivity/absolute policy, cross-tab renewal, session end |
+| `static/components/auth/OktaSessionKeeper.js` | runs that policy on every logged-in page |
 
 `react-router-dom` is installed only because `@okta/okta-react` imports it at
 module scope for its (unused) `SecureRoute`; the portal wires no router.
 
 Tests: `src/encoded/tests/test_okta.py`,
 `src/encoded/tests/test_authentication.py`,
-`src/encoded/static/components/__tests__/oktaAuth.test.js`, and
+`src/encoded/static/components/__tests__/oktaAuth.test.js`,
 `src/encoded/static/components/__tests__/oktaLogoutLifecycle.test.js` (real locked
-SDK, persistent storage across simulated logout/reload, no IdP/network).
+SDK, persistent storage across simulated logout/reload, no IdP/network), and
+`src/encoded/static/components/__tests__/oktaSessionRenewal.test.js` (real locked
+SDK against a synthetic in-process IdP and signing key: rotation, revocation,
+inactivity, reload/wake, cross-tab and logout races).

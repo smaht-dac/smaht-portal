@@ -429,6 +429,22 @@ def test_expired_okta_token_marks_the_request_expired(policy_rsa_key):
     assert request.set_property.called
 
 
+def test_renewed_token_past_the_absolute_limit_marks_the_request_expired(policy_rsa_key):
+    """A freshly renewed token from an old sign-in clears the cookie like an expired one."""
+    now = _datetime.datetime.now(_datetime.timezone.utc)
+    request = _policy_request(_okta_settings(**{"okta.session_max_lifetime_seconds": 3600}))
+    token = _rs256_token(
+        policy_rsa_key,
+        auth_time=int((now - _datetime.timedelta(hours=2)).timestamp()),
+    )
+    with patch("encoded.okta.get_okta_jwks_client",
+               return_value=_stubbed_jwks(policy_rsa_key)):
+        assert SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) is None
+    expired_flags = [call.args[0](request) for call in request.set_property.call_args_list
+                     if call.args[1] == 'auth0_expired']
+    assert expired_flags == [True]
+
+
 def test_asymmetric_token_is_refused_when_okta_is_not_configured(policy_rsa_key):
     """Without an issuer there is nothing to verify against, so refuse."""
     request = _policy_request({"auth0.client": _OKTA_CLIENT, "auth0.secret": _LEGACY_SECRET})

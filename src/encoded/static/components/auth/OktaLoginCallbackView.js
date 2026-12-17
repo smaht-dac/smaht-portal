@@ -18,6 +18,7 @@ import {
 } from './oktaConfig';
 import { getOktaAuthClient } from './oktaClient';
 import { establishPortalSession, isRefusedSignIn } from './oktaSession';
+import { recordUserActivity } from './oktaSessionRenewal';
 import { switchOktaAccount } from './OktaLogoutController';
 import { OktaSignInCard, OktaSignInProgress } from './OktaSignInCard';
 
@@ -140,6 +141,7 @@ export default class OktaLoginCallbackView extends React.PureComponent {
     constructor(props) {
         super(props);
         this.restoreOriginalUri = this.restoreOriginalUri.bind(this);
+        this.restoreAfterSignIn = this.restoreAfterSignIn.bind(this);
         this.switchAccount = this.switchAccount.bind(this);
         this.state = {
             oktaAuth: null,
@@ -218,15 +220,29 @@ export default class OktaLoginCallbackView extends React.PureComponent {
     }
 
     /**
-     * Called by the SDK once the code exchange has succeeded and tokens are stored.
+     * Called by the SDK once the code exchange has succeeded and tokens are
+     * stored. The user has just signed in interactively, which starts the
+     * inactivity clock (see `oktaSessionRenewal.js`).
      *
      * @param {Object} oktaAuth
      * @param {string} originalUri Where the user was when they clicked login.
      */
-    async restoreOriginalUri(oktaAuth, originalUri) {
+    restoreAfterSignIn(oktaAuth, originalUri) {
+        return this.restoreOriginalUri(oktaAuth, originalUri, true);
+    }
+
+    /**
+     * Swap the stored ID token for a portal session and return to `originalUri`.
+     *
+     * @param {Object} oktaAuth
+     * @param {string} originalUri
+     * @param {boolean} [signedIn] Whether this follows an interactive sign-in.
+     */
+    async restoreOriginalUri(oktaAuth, originalUri, signedIn = false) {
         const idToken = oktaAuth.getIdToken();
         try {
             await establishPortalSession({ idToken });
+            if (signedIn) recordUserActivity();
         } catch (error) {
             if (error.code === 401) {
                 // Okta knows this person, the portal does not. Continue to the
@@ -289,7 +305,7 @@ export default class OktaLoginCallbackView extends React.PureComponent {
             return <CallbackPending />;
         }
         return (
-            <OktaCallbackSecurity oktaAuth={oktaAuth} restoreOriginalUri={this.restoreOriginalUri}>
+            <OktaCallbackSecurity oktaAuth={oktaAuth} restoreOriginalUri={this.restoreAfterSignIn}>
                 <LoginCallback
                     errorComponent={CallbackError}
                     loadingElement={<CallbackPending />}

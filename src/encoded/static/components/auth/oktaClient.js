@@ -119,6 +119,48 @@ export function clearBrowserOktaTokens(client = null) {
     }
 }
 
+/** How long one Okta revocation request may take before logout moves on */
+export const REVOKE_TIMEOUT_MS = 10000;
+
+function withTimeout(promise, ms, message) {
+    let timer = null;
+    const timeout = new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), ms);
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Revoke `tokens`' refresh token, then its access token, at Okta. Best effort:
+ * a failure is logged (never the token) and the next token is still tried, so
+ * callers must already have removed the tokens from browser storage. ID tokens
+ * cannot be revoked; the portal cookie holding one is deleted by `/logout`.
+ *
+ * @param {Object|null} oktaAuth
+ * @param {Object} tokens A `tokenManager.getTokensSync()` snapshot.
+ * @returns {Promise<void>}
+ */
+export async function revokeOktaTokens(oktaAuth, tokens) {
+    if (!oktaAuth) return;
+    const { refreshToken = null, accessToken = null } = tokens || {};
+    // In this order, as the SDK's signOut does: the refresh token matters most
+    await revokeOne(oktaAuth, 'revokeRefreshToken', refreshToken, 'refresh token');
+    await revokeOne(oktaAuth, 'revokeAccessToken', accessToken, 'access token');
+}
+
+async function revokeOne(oktaAuth, method, token, kind) {
+    if (!token) return;
+    try {
+        await withTimeout(
+            oktaAuth[method](token),
+            REVOKE_TIMEOUT_MS,
+            'Timed out revoking the Okta ' + kind
+        );
+    } catch (error) {
+        logger.error('Could not revoke the Okta ' + kind + ': ' + error.message);
+    }
+}
+
 /** Discard the memoized client. Exported for tests. */
 export function resetOktaAuthClient() {
     cachedClient = null;

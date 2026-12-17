@@ -203,14 +203,48 @@ export async function establishPortalSession(args) {
 }
 
 /**
- * The requests behind `establishPortalSession`
+ * Replace the portal cookie with a renewed ID token for the same user.
  *
- * @param {Object} args See `establishPortalSession`
+ * Only the ID token is sent; the refresh token never leaves the browser's
+ * Okta storage. The server verifies the new token exactly as for a login, and
+ * `/session-properties` must then report the same email as before, so a
+ * renewal can never move the portal session to a different account.
+ *
+ * @param {Object}   args
+ * @param {string}   args.idToken        Renewed Okta ID token.
+ * @param {string}   args.expectedEmail  The account the session belongs to.
+ * @param {function} [args.fetchImpl]
+ * @param {number}   [args.timeoutMs]
+ * @returns {Promise<Object>} The `/session-properties` payload.
+ * @throws {PortalSessionError} `type === 'account-mismatch'` when the server
+ *   reports a different user; the caller must then end the session.
+ */
+export async function refreshPortalSession(args) {
+    const { expectedEmail = null } = args || {};
+    if (typeof expectedEmail !== 'string' || !expectedEmail) {
+        throw new PortalSessionError('No account to renew the portal session for', {
+            type: 'account-mismatch',
+        });
+    }
+    return requestPortalSession(args);
+}
+
+/** Lower-cased email, or null */
+function normalizedEmail(email) {
+    return typeof email === 'string' && email ? email.trim().toLowerCase() : null;
+}
+
+/**
+ * The requests behind `establishPortalSession` and `refreshPortalSession`
+ *
+ * @param {Object} args See `establishPortalSession`; `expectedEmail`, when
+ *   given, must match the user `/session-properties` reports
  * @returns {Promise<Object>} The `/session-properties` payload
  */
 async function requestPortalSession(args) {
     const {
         idToken,
+        expectedEmail = null,
         fetchImpl = ajax.fetch,
         timeoutMs = LOGIN_TIMEOUT_MS,
     } = args || {};
@@ -260,6 +294,12 @@ async function requestPortalSession(args) {
             'Did not receive user details from /session-properties, login failed.',
             { type: 'no-user-details' }
         );
+    }
+    if (expectedEmail !== null && normalizedEmail(email) !== normalizedEmail(expectedEmail)) {
+        // Not saved: the caller ends the session rather than switch accounts
+        throw new PortalSessionError('The renewed session belongs to a different account', {
+            type: 'account-mismatch',
+        });
     }
 
     JWT.saveUserInfoLocalStorage(userInfo);
