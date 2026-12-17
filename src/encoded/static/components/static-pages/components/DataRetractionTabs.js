@@ -1,6 +1,6 @@
 'use strict';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import {
     DotRouter,
@@ -57,19 +57,38 @@ const DATA_RETRACTION_TABS = [
 ];
 
 /**
+ * Returns the selected tab's dotPath from the URL hash (e.g.
+ * `#data-retraction.renamed`). Falls back to the first tab, which DotRouter
+ * shows by default when the hash has no valid dotPath.
+ */
+const getSelectedDotPath = (href) => {
+    const dotPath = DotRouter.getDotPath(href || '');
+    return DATA_RETRACTION_TABS.some((tab) => tab.dotPath === dotPath)
+        ? dotPath
+        : DATA_RETRACTION_TABS[0].dotPath;
+};
+
+/**
  * Retracted and renamed files tables, each in its own tab. The selected tab
  * is kept in the URL hash (e.g. `#data-retraction.renamed`) so each table can
- * be linked to directly.
- *
- * Only the selected tab's table is mounted. The tables scroll with the page,
- * so a hidden one would keep loading rows as the user scrolls the other.
- * Each table's last search (filters and sort) is saved instead, and it starts
- * from that search when its tab is opened again.
+ * be linked to directly. A tab's table is mounted the first time the tab is
+ * opened and kept mounted after, so its filters and loaded rows are still
+ * there when the user switches back. Only the selected tab's table scrolls
+ * with the page, so a hidden one doesn't load rows as the user scrolls.
  */
 export function DataRetractionTabs({ href, schemas, session }) {
-    // Saved searches by tab dotPath. A ref, since saving a search shouldn't
-    // re-render the table that ran it.
-    const savedSearchHrefs = useRef({});
+    const selectedDotPath = getSelectedDotPath(href);
+    const [openedDotPaths, setOpenedDotPaths] = useState(
+        () => new Set([selectedDotPath])
+    );
+
+    useEffect(() => {
+        setOpenedDotPaths((prev) =>
+            prev.has(selectedDotPath)
+                ? prev
+                : new Set(prev).add(selectedDotPath)
+        );
+    }, [selectedDotPath]);
 
     return (
         <DotRouter
@@ -100,6 +119,7 @@ export function DataRetractionTabs({ href, schemas, session }) {
                             </>
                         }
                         arrowTabs={false}
+                        cache={openedDotPaths.has(dotPath)}
                         default={index === 0}>
                         <div className="data-retraction-panel">
                             <h2 className="data-retraction-panel-title">
@@ -112,13 +132,7 @@ export function DataRetractionTabs({ href, schemas, session }) {
                                 <FilesTableComponent
                                     schemas={schemas}
                                     session={session}
-                                    savedSearchHref={
-                                        savedSearchHrefs.current[dotPath]
-                                    }
-                                    onSearchChange={(searchHref) => {
-                                        savedSearchHrefs.current[dotPath] =
-                                            searchHref;
-                                    }}
+                                    isActive={dotPath === selectedDotPath}
                                 />
                             </div>
                         </div>

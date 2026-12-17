@@ -1,6 +1,6 @@
 'use strict';
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
     EmbeddedItemSearchTable,
     SearchTableTitle,
@@ -38,49 +38,19 @@ const filterRenamedFilesFacets = (facet) =>
 export const ROW_HEIGHT = 31;
 
 /**
- * Lets a files table start from a saved search (its filters and sort) and
- * report each new search, so the Data Retraction tabs can restore it when the
- * table is mounted again. Returns props for EmbeddedItemSearchTable.
+ * Props for EmbeddedItemSearchTable that make a files table scroll with the
+ * page and load more rows near the bottom, like the search view (`isOwnPage`).
+ * That needs GET searches (`allowPostRequest={false}`), because
+ * shared-portal-components' analytics parses the table's href after loading
+ * more rows and POST searches leave it null.
  *
- * The tables scroll with the page and load more rows near the bottom, like
- * the search view (`isOwnPage`). That needs GET searches
- * (`allowPostRequest={false}`), because shared-portal-components' analytics
- * parses the table's href after loading more rows and POST searches leave it
- * null.
+ * A table in a hidden tab stays mounted, so it scrolls on its own instead.
+ * Otherwise it would also load rows as the user scrolls the visible one.
  *
- * @param {string} defaultSearchHref - The table's unfiltered search
- * @param {string} [savedSearchHref] - Search to start from instead of the default
- * @param {function} [onSearchChange] - Called with the search href after each load
+ * @param {boolean} isActive - Whether the table's tab is the selected one
  */
-export function useSavedSearch(
-    defaultSearchHref,
-    savedSearchHref,
-    onSearchChange
-) {
-    // Read once on mount, since a new searchHref reloads the table
-    const [searchHref] = useState(savedSearchHref || defaultSearchHref);
-
-    // The response's @id is the search that was run, with the current
-    // filters and sort
-    const onLoad = (context) => {
-        if (typeof onSearchChange === 'function' && context?.['@id']) {
-            onSearchChange(context['@id']);
-        }
-    };
-
-    // "Clear All" goes back to the default search instead of the saved one
-    // the table started from
-    const onClearFiltersVirtual = (virtualNavigate, callback) => {
-        virtualNavigate(defaultSearchHref, {}, callback);
-    };
-
-    return {
-        searchHref,
-        onLoad,
-        onClearFiltersVirtual,
-        isOwnPage: true,
-        allowPostRequest: false,
-    };
+export function getPageScrollProps(isActive = true) {
+    return { isOwnPage: isActive, allowPostRequest: false };
 }
 
 // Renamed Files header component containing total count
@@ -248,17 +218,13 @@ const RenamedFilesColumns = {
 };
 
 export default function RenamedFilesTable(props) {
-    const { session, schemas, savedSearchHref, onSearchChange } = props;
-    const savedSearchProps = useSavedSearch(
-        RENAMED_FILES_QUERY,
-        savedSearchHref,
-        onSearchChange
-    );
+    const { session, schemas, isActive } = props;
 
     return (
         <div className="renamed-files-table">
             <EmbeddedItemSearchTable
-                {...savedSearchProps}
+                {...getPageScrollProps(isActive)}
+                searchHref={RENAMED_FILES_QUERY}
                 schemas={schemas}
                 session={session}
                 filterFacetFxn={filterRenamedFilesFacets}

@@ -10,7 +10,7 @@ import { capitalizeSentence } from '@hms-dbmi-bgm/shared-portal-components/es/co
 import {
     RENAMED_FILES_FACET_FIELDS,
     ROW_HEIGHT,
-    useSavedSearch,
+    getPageScrollProps,
 } from './RenamedFilesTable';
 
 // Hidden by default in the File schema, so it is requested with `additional_facet`
@@ -47,18 +47,8 @@ function RetractedFilesTableHeader({ context, href }) {
 }
 
 export default function RetractedFilesTable(props) {
-    const {
-        schemas,
-        session,
-        searchHref: propSearchHref,
-        savedSearchHref,
-        onSearchChange,
-    } = props;
-    const savedSearchProps = useSavedSearch(
-        propSearchHref || RETRACTED_FILES_QUERY,
-        savedSearchHref,
-        onSearchChange
-    );
+    const { schemas, session, searchHref: propSearchHref, isActive } = props;
+    const searchHref = propSearchHref || RETRACTED_FILES_QUERY;
 
     const columnExtensionMap = {
         access_status: {
@@ -260,7 +250,8 @@ export default function RetractedFilesTable(props) {
     return (
         <div className="retracted-files-table">
             <EmbeddedItemSearchTable
-                {...savedSearchProps}
+                {...getPageScrollProps(isActive)}
+                searchHref={searchHref}
                 schemas={schemas}
                 session={session}
                 filterFacetFxn={filterRetractedFilesFacets}
