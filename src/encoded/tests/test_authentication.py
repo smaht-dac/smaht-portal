@@ -183,6 +183,20 @@ def test_restricted_email_still_forbidden_without_fixtures():
             email_is_not_restricted(registry, None, restricted)
 
 
+def test_restricted_email_message():
+    """ A restricted email address is refused with the message shown on the login page """
+    registry = {
+        'RESTRICTED_DOMAINS': {'gmail.com'},
+        'RESTRICTED_EMAILS': set(),
+    }
+    with pytest.raises(HTTPForbidden) as excinfo:
+        email_is_not_restricted(registry, None, 'person@gmail.com')
+    assert excinfo.value.title == (
+        'In accordance with NIH cybersecurity guidelines, users must use an '
+        'institutional/organizational email address to log in to the SMaHT Data Portal.'
+    )
+
+
 ATTACKER_EMAIL = 'attacker-self-registration@example.com'
 
 

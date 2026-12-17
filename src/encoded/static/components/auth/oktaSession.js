@@ -69,6 +69,29 @@ function timeoutPromise(ms) {
 }
 
 /**
+ * Request `url` through `fetchImpl`, which resolves with the parsed JSON reply.
+ *
+ * SPC's ajax rejects with the XMLHttpRequest itself when the reply is not JSON,
+ * such as a server or gateway error page, and with a ProgressEvent when no
+ * reply arrived. Either becomes a PortalSessionError, so callers and the
+ * callback page get a message rather than "[object XMLHttpRequest]".
+ */
+async function requestPortalJson(fetchImpl, url, options) {
+    try {
+        return await fetchImpl(url, options);
+    } catch (error) {
+        if (error instanceof Error) throw error;
+        const status = error && typeof error.status === 'number' ? error.status : 0;
+        throw new PortalSessionError(
+            status
+                ? `Something went wrong while logging you in (error ${status}).`
+                : 'Could not reach the portal to log you in.',
+            { type: 'no-portal-response' }
+        );
+    }
+}
+
+/**
  * Read the email claim from an ID token **without verifying it**.
  *
  * Only ever used to prefill the registration form for a user the server has
@@ -225,7 +248,7 @@ async function requestPortalSession(args) {
     let loginResponse;
     try {
         loginResponse = await Promise.race([
-            fetchImpl('/login', {
+            requestPortalJson(fetchImpl, '/login', {
                 method: 'POST',
                 body: JSON.stringify({ id_token: idToken }),
             }),
@@ -246,7 +269,7 @@ async function requestPortalSession(args) {
 
     // Returns 401 for an Okta-authenticated user with no portal account, which
     // is the signal to offer self-registration rather than an error.
-    const userInfo = await fetchImpl('/session-properties');
+    const userInfo = await requestPortalJson(fetchImpl, '/session-properties');
     if (userInfo && (userInfo.code || userInfo.status)) {
         throw new PortalSessionError(
             userInfo.title || 'Could not read session properties',

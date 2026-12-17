@@ -21,6 +21,10 @@ import { establishPortalSession, isRefusedSignIn } from './oktaSession';
 import { switchOktaAccount } from './OktaLogoutController';
 import { OktaSignInCard, OktaSignInProgress } from './OktaSignInCard';
 
+/** Same link as the navbar's Helpdesk button, with a subject and a body for the user to fill in */
+const HELPDESK_MAILTO =
+    'mailto:smhelp@hms-dbmi.atlassian.net?subject=Helpdesk%20Inquiry%20from%20data.smaht.org&body=Name%3A%0D%0AContact%20Information%20(so%20we%20can%20get%20back%20to%20you!)%3A%0D%0A%0D%0AQuestions%2FComments%3A%0D%0A%0D%0A';
+
 /**
  * Page rendered at `/okta/callback`, the Okta redirect URI.
  *
@@ -56,8 +60,10 @@ export function CallbackError({ error, onSwitchAccount = null, switchStatus = nu
         // The navbar login button shows a login in progress on this page until told otherwise
         window.dispatchEvent(new Event(OKTA_CALLBACK_FAILED_EVENT));
     }, []);
+    // Only text is shown: other objects stringify as "[object ...]"
     const message =
-        (error && (error.message || error.errorSummary || String(error))) ||
+        (typeof error === 'string' && error) ||
+        (error && (error.message || error.errorSummary)) ||
         'An unknown error occurred.';
     // A failed switch has already cleared the tokens it needs, so it is not offered again
     const switchFailed = switchStatus === 'failed';
@@ -66,8 +72,18 @@ export function CallbackError({ error, onSwitchAccount = null, switchStatus = nu
     return (
         <OktaSignInCard id="okta-login-callback-error">
             <div className="okta-sign-in-callout is-error" role="alert">
-                <strong className="okta-sign-in-callout-heading">Login failed</strong>
+                <strong className="okta-sign-in-callout-heading">
+                    <i className="icon icon-shield-halved fas" aria-hidden="true" />
+                    Login Failed
+                </strong>
                 <p>{message}</p>
+                {/* The portal refused the account, e.g. a restricted email address */}
+                {isRefusedSignIn(error) ? (
+                    <p>
+                        If you have any questions, please contact the{' '}
+                        <a href={HELPDESK_MAILTO}>SMaHT&nbsp;Helpdesk</a>
+                    </p>
+                ) : null}
             </div>
             {canSwitchAccount ? (
                 <button
