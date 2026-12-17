@@ -294,7 +294,7 @@ describe('oktaSession - establishing the portal session', () => {
     it('reports why /login refused the token', async () => {
         const restrictedTitle =
             'According to NIH cybersecurity guidelines, you must log in to the SMaHT Data Portal ' +
-            'with your institutional email address. @gmail.com accounts will not be accepted.';
+            'with your institutional/organizational email address.';
         const { calls, fetchImpl } = fetchStub({
             '/login': { code: 403, title: restrictedTitle },
         });
@@ -781,6 +781,27 @@ describe('OktaLoginCallbackView - rendering', () => {
         expect(markup).not.toContain('try logging in again');
     });
 
+    it('points a refused account to the Helpdesk for questions', () => {
+        const markup = renderToStaticMarkup(
+            React.createElement(CallbackError, {
+                error: Object.assign(new Error('Restricted email address'), { code: 403 }),
+                onSwitchAccount: () => {},
+            })
+        );
+        expect(markup).toContain('If you have any questions, please contact the');
+        expect(markup).toContain('href="mailto:smhelp@hms-dbmi.atlassian.net?');
+        expect(markup).toContain('>SMaHT Helpdesk</a>');
+    });
+
+    it('leaves the Helpdesk out of failures that another try can fix', () => {
+        const markup = renderToStaticMarkup(
+            React.createElement(CallbackError, {
+                error: new Error('Something went wrong while logging you in (error 502).'),
+            })
+        );
+        expect(markup).not.toContain('Helpdesk');
+    });
+
     it('disables the button while signing out of Okta', () => {
         const markup = renderToStaticMarkup(
             React.createElement(CallbackError, {
@@ -810,7 +831,7 @@ describe('OktaLoginCallbackView - rendering', () => {
 const portalUtil = require('@hms-dbmi-bgm/shared-portal-components/es/components/util');
 const refusedTitle =
     'According to NIH cybersecurity guidelines, you must log in to the SMaHT Data Portal ' +
-    'with your institutional email address. @gmail.com accounts will not be accepted.';
+    'with your institutional/organizational email address.';
 
 function makeView(oktaAuth) {
     const view = new OktaLoginCallbackView({ context: {} });
@@ -1255,9 +1276,14 @@ describe('OktaLoginController - switching accounts', () => {
             expect(isOktaSignInDeclined(REFUSED_ID_TOKEN)).toBe(true);
             expect(controller.state.isLoading).toBe(false);
             // The user may not have been logging in on this page, so the alert says why they are logged out
-            expect(alertsQueued.slice(alertCount)).toStrictEqual([
-                { ...LOGIN_FAILED_ALERT, message: refusedTitle },
+            const queued = alertsQueued.slice(alertCount);
+            expect(queued.map(({ title, style }) => ({ title, style }))).toStrictEqual([
+                { title: LOGIN_FAILED_ALERT.title, style: LOGIN_FAILED_ALERT.style },
             ]);
+            const message = renderToStaticMarkup(queued[0].message);
+            expect(message).toContain(refusedTitle);
+            expect(message).toContain('If you have any questions, please contact the');
+            expect(message).toContain('href="mailto:smhelp@hms-dbmi.atlassian.net?');
         }));
 
     it('still drops the tokens when a page load fails for another reason, and says so', () =>

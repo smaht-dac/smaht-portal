@@ -42,6 +42,8 @@ COUNTRY_DOMAIN_PATTERN = re.compile(
     r'@(?:[A-Za-z0-9-]+\.)+(?:' + "|".join(BLOCKED_TLDS) + r')$',
     re.IGNORECASE
 )
+RESTRICTED_EMAIL_MESSAGE = ("According to NIH cybersecurity guidelines, you must log in to the SMaHT Data Portal "
+                            "with your institutional/organizational email address.")
 
 
 def includeme(config):
@@ -140,22 +142,11 @@ def email_is_not_restricted(registry, jwt_info, email=None):
     if len(email_parts) != 2 or not all(email_parts):
         raise HTTPForbidden(title=f"Cannot determine email domain from {email}")
     email_domain = email_parts[1]
-    # The message names what was refused, so a user whose identity provider picked the wrong
-    # account can tell which one it used
-    if email in restricted_emails:
-        refusal = f"the email address {email} will not be accepted."
-    elif email_domain in restricted_emails:
-        refusal = f"@{email_domain} accounts will not be accepted."
-    elif email_matches_blocked_country(email):
-        country_tld = email_domain.rsplit('.', 1)[-1].lower()
-        refusal = f"email addresses ending in .{country_tld} will not be accepted."
-    elif email_domain in restricted_domains:
-        # restricted_domains lists free and personal email providers
-        refusal = ("you must log in to the SMaHT Data Portal with your institutional email address. "
-                   f"@{email_domain} accounts will not be accepted.")
-    else:
-        return
-    raise HTTPForbidden(title=f"According to NIH cybersecurity guidelines, {refusal}")
+    if (email_matches_blocked_country(email) or
+            email in restricted_emails or email_domain in restricted_emails or
+            email_domain in restricted_domains):
+        # Shown on the login page. It deliberately does not say which addresses are refused.
+        raise HTTPForbidden(title=RESTRICTED_EMAIL_MESSAGE)
 
 
 class SMAHTAuth0AuthenticationPolicy(Auth0AuthenticationPolicy):

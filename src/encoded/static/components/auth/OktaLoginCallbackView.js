@@ -20,6 +20,7 @@ import { getOktaAuthClient } from './oktaClient';
 import { establishPortalSession, isRefusedSignIn } from './oktaSession';
 import { switchOktaAccount } from './OktaLogoutController';
 import { OktaSignInCard, OktaSignInProgress } from './OktaSignInCard';
+import { HELPDESK_MAILTO } from '../util/helpdesk';
 
 /**
  * Page rendered at `/okta/callback`, the Okta redirect URI.
@@ -70,6 +71,13 @@ export function CallbackError({ error, onSwitchAccount = null, switchStatus = nu
             <div className="okta-sign-in-callout is-error" role="alert">
                 <strong className="okta-sign-in-callout-heading">Login failed</strong>
                 <p>{message}</p>
+                {/* The portal refused the account, e.g. a restricted email address */}
+                {isRefusedSignIn(error) ? (
+                    <p>
+                        If you have any questions, please contact the{' '}
+                        <a href={HELPDESK_MAILTO}>SMaHT Helpdesk</a>.
+                    </p>
+                ) : null}
             </div>
             {canSwitchAccount ? (
                 <button

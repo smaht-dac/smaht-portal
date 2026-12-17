@@ -36,6 +36,7 @@ import {
     switchOktaAccount,
     takeLoginAfterSignOut,
 } from './OktaLogoutController';
+import { HELPDESK_MAILTO } from '../util/helpdesk';
 
 /** Shown when a login fails for a reason the portal has no better message for */
 export const LOGIN_FAILED_ALERT = {
@@ -294,7 +295,13 @@ export class OktaLoginController extends React.PureComponent {
                         // account. The server's title says why it was refused.
                         Alerts.queue({
                             ...LOGIN_FAILED_ALERT,
-                            message: error.message || LOGIN_FAILED_ALERT.message,
+                            message: (
+                                <React.Fragment>
+                                    {error.message || LOGIN_FAILED_ALERT.message} If you
+                                    have any questions, please contact the{' '}
+                                    <a href={HELPDESK_MAILTO}>SMaHT Helpdesk</a>.
+                                </React.Fragment>
+                            ),
                         });
                         return;
                     }
