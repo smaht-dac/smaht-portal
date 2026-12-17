@@ -59,6 +59,8 @@ export function EmbeddedItemSearchTable({
         toggleIcons,
         renderResultRow,
         isOwnPage = false,
+        // Sends searches as POST requests, which leaves the table's `href` null
+        allowPostRequest = true,
         termTransformFxn = Term.toName,
         facetListSortFxns,
     } = props;
@@ -112,7 +114,7 @@ export function EmbeddedItemSearchTable({
         termTransformFxn,
         facetListSortFxns,
         separateSingleTermFacets: false,
-        allowPostRequest: true,
+        allowPostRequest,
         defaultColAlignment: ' ',
         // Will only be present if wrapped in SelectedItemsController and passed in
         selectedItems,

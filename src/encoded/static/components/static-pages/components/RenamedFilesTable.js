@@ -1,6 +1,6 @@
 'use strict';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React from 'react';
 import {
     EmbeddedItemSearchTable,
     SearchTableTitle,
@@ -36,66 +36,21 @@ const filterRenamedFilesFacets = (facet) =>
     RENAMED_FILES_FACET_FIELDS.includes(facet?.field);
 
 export const ROW_HEIGHT = 31;
-export const RESULTS_BODY_HEIGHT = ROW_HEIGHT * 17;
-
-// The facet column's header/padding is ~36px taller than the results header
-// row, so the facets body is shorter to make both columns end at the same line
-export const FACETS_BODY_HEIGHT = RESULTS_BODY_HEIGHT - 36;
 
 /**
- * Shows a shadow at the bottom of the results while there are more rows to
- * scroll to. Attach `outerRef` to the table wrapper and add the
- * `show-scroll-shadow` class to it while `showShadow` is true.
+ * Props for EmbeddedItemSearchTable that make a files table scroll with the
+ * page and load more rows near the bottom, like the search view (`isOwnPage`).
+ * That needs GET searches (`allowPostRequest={false}`), because
+ * shared-portal-components' analytics parses the table's href after loading
+ * more rows and POST searches leave it null.
+ *
+ * A table in a hidden tab stays mounted, so it scrolls on its own instead.
+ * Otherwise it would also load rows as the user scrolls the visible one.
+ *
+ * @param {boolean} isActive - Whether the table's tab is the selected one
  */
-export function useScrollShadow() {
-    const outerRef = useRef(null);
-    const [showShadow, setShowShadow] = useState(false);
-
-    // Tracks scroll container to show shadow whenever there is more content
-    // below the visible area
-    useEffect(() => {
-        const outer = outerRef.current;
-        if (!outer) return;
-
-        const updateShadow = ({ scrollTop, clientHeight, scrollHeight }) => {
-            setShowShadow(scrollTop + clientHeight < scrollHeight - 2);
-        };
-
-        // Capture-phase listener on the outer scroll container to update the shadow
-        // state whenever the scroll position changes
-        const onScroll = (e) => {
-            if (e.target?.classList?.contains('react-infinite-container')) {
-                updateShadow(e.target);
-            }
-        };
-        outer.addEventListener('scroll', onScroll, {
-            passive: true,
-            capture: true,
-        });
-
-        // Observer recomputes shadow state whenever the results change.
-        // Checks are batched to one per frame.
-        let frameId = null;
-        const observer = new MutationObserver(() => {
-            if (frameId !== null) return;
-            frameId = window.requestAnimationFrame(() => {
-                frameId = null;
-                const scrollContainer = outer.querySelector(
-                    '.react-infinite-container'
-                );
-                if (scrollContainer) updateShadow(scrollContainer);
-            });
-        });
-        observer.observe(outer, { childList: true, subtree: true });
-
-        return () => {
-            outer.removeEventListener('scroll', onScroll, { capture: true });
-            observer.disconnect();
-            if (frameId !== null) window.cancelAnimationFrame(frameId);
-        };
-    }, []);
-
-    return { outerRef, showShadow };
+export function getPageScrollProps(isActive = true) {
+    return { isOwnPage: isActive, allowPostRequest: false };
 }
 
 // Renamed Files header component containing total count
@@ -106,6 +61,7 @@ function RenamedFilesTableHeader({ context, href }) {
             href={href}
             title="Renamed File"
             headerElement="h4"
+            externalSearchLinkVisible={false}
         />
     ) : null;
 }
@@ -262,24 +218,17 @@ const RenamedFilesColumns = {
 };
 
 export default function RenamedFilesTable(props) {
-    const { session, schemas } = props;
-    const { outerRef, showShadow } = useScrollShadow();
+    const { session, schemas, isActive } = props;
 
     return (
-        <div
-            className={
-                'renamed-files-table' +
-                (showShadow ? ' show-scroll-shadow' : '')
-            }
-            ref={outerRef}>
+        <div className="renamed-files-table">
             <EmbeddedItemSearchTable
+                {...getPageScrollProps(isActive)}
                 searchHref={RENAMED_FILES_QUERY}
                 schemas={schemas}
                 session={session}
                 filterFacetFxn={filterRenamedFilesFacets}
                 rowHeight={ROW_HEIGHT}
-                maxFacetsBodyHeight={FACETS_BODY_HEIGHT}
-                maxResultsBodyHeight={RESULTS_BODY_HEIGHT}
                 columns={RenamedFilesColumns}
                 columnExtensionMap={RenamedFilesColumnExtensionMap}
                 embeddedTableHeader={<RenamedFilesTableHeader />}

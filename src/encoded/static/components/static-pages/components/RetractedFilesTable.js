@@ -10,9 +10,7 @@ import { capitalizeSentence } from '@hms-dbmi-bgm/shared-portal-components/es/co
 import {
     RENAMED_FILES_FACET_FIELDS,
     ROW_HEIGHT,
-    FACETS_BODY_HEIGHT,
-    RESULTS_BODY_HEIGHT,
-    useScrollShadow,
+    getPageScrollProps,
 } from './RenamedFilesTable';
 
 // Hidden by default in the File schema, so it is requested with `additional_facet`
@@ -23,7 +21,7 @@ const RETRACTION_DATE_FACET_FIELD =
 // breaks ties between files retracted at the same time; without it pages can
 // overlap, which makes the table reload when loading more results
 const RETRACTED_FILES_QUERY =
-    '/search/?type=File&status=retracted&file_status_tracking.release_dates.initial_release_date!=No+value&sort=-file_status_tracking.status_tracking.retracted&sort=accession' +
+    '/search/?type=File&status=retracted&sort=-file_status_tracking.status_tracking.retracted&file_status_tracking.release_dates.initial_release_date!=No+value&sort=accession' +
     `&additional_facet=${RETRACTION_DATE_FACET_FIELD}`;
 
 // Same facets as the renamed files table, plus the retraction date
@@ -43,15 +41,14 @@ function RetractedFilesTableHeader({ context, href }) {
             href={href}
             title="Retracted File"
             headerElement="h4"
+            externalSearchLinkVisible={false}
         />
     ) : null;
 }
 
 export default function RetractedFilesTable(props) {
-    const { schemas, session, searchHref: propSearchHref } = props;
+    const { schemas, session, searchHref: propSearchHref, isActive } = props;
     const searchHref = propSearchHref || RETRACTED_FILES_QUERY;
-
-    const { outerRef, showShadow } = useScrollShadow();
 
     const columnExtensionMap = {
         access_status: {
@@ -173,8 +170,8 @@ export default function RetractedFilesTable(props) {
                 const assayString =
                     result?.assays?.length > 0
                         ? result.assays
-                            .map((assay) => assay?.display_title)
-                            .join(', ')
+                              .map((assay) => assay?.display_title)
+                              .join(', ')
                         : null;
                 if (!assayString) return null;
                 return <span className="value text-start">{assayString}</span>;
@@ -203,8 +200,8 @@ export default function RetractedFilesTable(props) {
                     sample_summary?.sample_names?.length > 0
                         ? sample_summary.sample_names
                         : sample_sources?.map(
-                            (source) => source.display_title
-                        ) || null;
+                              (source) => source.display_title
+                          ) || null;
 
                 const sampleNames = samplesList?.join(', ');
                 return sampleNames ? (
@@ -251,20 +248,14 @@ export default function RetractedFilesTable(props) {
     };
 
     return (
-        <div
-            className={
-                'retracted-files-table' +
-                (showShadow ? ' show-scroll-shadow' : '')
-            }
-            ref={outerRef}>
+        <div className="retracted-files-table">
             <EmbeddedItemSearchTable
+                {...getPageScrollProps(isActive)}
                 searchHref={searchHref}
                 schemas={schemas}
                 session={session}
                 filterFacetFxn={filterRetractedFilesFacets}
                 rowHeight={ROW_HEIGHT}
-                maxFacetsBodyHeight={FACETS_BODY_HEIGHT}
-                maxResultsBodyHeight={RESULTS_BODY_HEIGHT}
                 columns={columns}
                 columnExtensionMap={columnExtensionMap}
                 embeddedTableHeader={<RetractedFilesTableHeader />}
