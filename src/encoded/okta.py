@@ -17,6 +17,7 @@ request is authenticated by decoding that cookie. See
 """
 
 import threading
+import time
 from urllib.parse import urlsplit
 
 import jwt
@@ -52,7 +53,21 @@ OKTA_LEEWAY_SECONDS = 30
 OKTA_CALLBACK_PATH = "/okta/callback"
 OKTA_CONFIG_PATH = "/okta_config"
 
+# The code-level fallback when no ini file names `okta.scopes`. It stays the
+# legacy set: a refresh token is only requested where the ini file also sets the
+# inactivity policy below (`base.ini` sets the two together).
 DEFAULT_OKTA_SCOPES = "openid email profile"
+
+# Requests a refresh token, which is what lets the SPA renew the portal session.
+OFFLINE_ACCESS_SCOPE = "offline_access"
+
+# Session-lifetime settings, both in whole seconds. The idle limit is required
+# for renewal: without a valid one the SPA never renews and `offline_access` is
+# withheld from the published scopes (fail closed). The absolute limit is
+# optional and independent; when set, the server also refuses any Okta ID token
+# whose original `auth_time` is older than it, however recently it was renewed.
+SESSION_IDLE_TIMEOUT_SETTING = "okta.session_idle_timeout_seconds"
+SESSION_MAX_LIFETIME_SETTING = "okta.session_max_lifetime_seconds"
 
 # Any setting or config key whose name looks like this must never reach the
 # browser. `assert_no_client_secret` enforces it on the way out.
@@ -103,7 +118,50 @@ def set_okta_config(settings):
     settings["okta.require_email_verified"] = _as_bool(
         settings.get("okta.require_email_verified"), default=True
     )
+    for setting in (SESSION_IDLE_TIMEOUT_SETTING, SESSION_MAX_LIFETIME_SETTING):
+        settings[setting] = _as_positive_seconds(settings.get(setting), setting)
+    if settings[SESSION_IDLE_TIMEOUT_SETTING] is None and OFFLINE_ACCESS_SCOPE in _scope_list(settings["okta.scopes"]):
+        # Said once at startup; `okta_public_config` withholds the scope.
+        log.warning("okta.scopes requests offline_access but okta.session_idle_timeout_seconds"
+                    " is not configured; the scope is withheld and sessions are not renewed")
     return settings
+
+
+def _scope_list(scopes):
+    return [s for s in (scopes or "").replace(",", " ").split() if s]
+
+
+def _as_positive_seconds(value, name):
+    """Interpret an ini-sourced duration as a positive whole number of seconds.
+
+    Absent or blank means "not configured" and yields None. Anything else that
+    is not a positive integer also yields None, with a warning, so a typo turns
+    renewal off rather than inventing a policy.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        seconds = value
+    else:
+        text = str(value).strip()
+        if not text:
+            return None
+        if not text.isdigit():
+            log.warning("Ignoring an Okta session setting that is not whole seconds", setting=name)
+            return None
+        seconds = int(text)
+    if seconds <= 0:
+        log.warning("Ignoring an Okta session setting that is not positive", setting=name)
+        return None
+    return seconds
+
+
+def okta_session_policy(settings):
+    """Return `(idle_timeout_seconds, max_lifetime_seconds)`, each an int or None."""
+    return (
+        _as_positive_seconds(settings.get(SESSION_IDLE_TIMEOUT_SETTING), SESSION_IDLE_TIMEOUT_SETTING),
+        _as_positive_seconds(settings.get(SESSION_MAX_LIFETIME_SETTING), SESSION_MAX_LIFETIME_SETTING),
+    )
 
 
 def _as_bool(value, default=False):
@@ -144,7 +202,7 @@ def validate_okta_settings(settings):
     if not client_id:
         raise OktaConfigurationError("okta.client is not configured")
 
-    scope_list = [s for s in scopes.replace(",", " ").split() if s]
+    scope_list = _scope_list(scopes)
     if "openid" not in scope_list:
         raise OktaConfigurationError(f"okta.scopes must include 'openid', got {scopes!r}")
     if "email" not in scope_list:
@@ -181,12 +239,19 @@ def okta_public_config(settings, host_url):
     host_url = (host_url or "").rstrip("/")
     if not host_url:
         raise OktaConfigurationError("Cannot build Okta redirect URI without a host URL")
+    idle_timeout, max_lifetime = okta_session_policy(settings)
+    if idle_timeout is None and OFFLINE_ACCESS_SCOPE in scope_list:
+        # A refresh token without an inactivity limit would let a session be
+        # renewed indefinitely, so it is not requested at all.
+        scope_list = [scope for scope in scope_list if scope != OFFLINE_ACCESS_SCOPE]
     return assert_no_client_secret({
         "issuer": issuer,
         "clientId": client_id,
         "redirectUri": f"{host_url}{OKTA_CALLBACK_PATH}",
         "postLogoutRedirectUri": f"{host_url}/",
         "scopes": scope_list,
+        "sessionIdleTimeoutSeconds": idle_timeout,
+        "sessionMaxLifetimeSeconds": max_lifetime,
     })
 
 
@@ -304,7 +369,30 @@ def decode_okta_id_token(token, registry):
             "Okta ID token email is not verified (set okta.require_email_verified = false "
             "only if the Okta org intentionally does not assert this claim)"
         )
+    _check_session_max_lifetime(payload, settings)
     return payload
+
+
+def _check_session_max_lifetime(payload, settings):
+    """Refuse a token whose sign-in is older than the configured absolute limit.
+
+    A renewed ID token keeps the `auth_time` of the sign-in it descends from,
+    so this bounds the portal session no matter how often it was renewed. When
+    the limit is configured, a token without a usable `auth_time` is refused.
+    Raised as an expiry, so the cookie is cleared like any expired session.
+    """
+    _idle_timeout, max_lifetime = okta_session_policy(settings)
+    if max_lifetime is None:
+        return
+    auth_time = payload.get("auth_time")
+    if isinstance(auth_time, bool) or not isinstance(auth_time, (int, float)):
+        raise jwt.exceptions.ExpiredSignatureError(
+            "Okta ID token has no auth_time, required by okta.session_max_lifetime_seconds"
+        )
+    if time.time() > auth_time + max_lifetime + OKTA_LEEWAY_SECONDS:
+        raise jwt.exceptions.ExpiredSignatureError(
+            "Okta sign-in is older than okta.session_max_lifetime_seconds"
+        )
 
 
 def includeme(config):

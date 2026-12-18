@@ -660,6 +660,7 @@ describe('OktaLoginController - restoring the session on page load', () => {
             { session: false },
             {
                 tokenManager: {
+                    getTokensSync: () => ({}),
                     clear: () => {
                         cleared = true;
                     },

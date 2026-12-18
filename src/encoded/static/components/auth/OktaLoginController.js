@@ -20,8 +20,16 @@ import {
     OKTA_LOGIN_START_FAILED_EVENT,
     OktaConfigError,
     isOktaConfigured,
+    parseSessionPolicy,
 } from './oktaConfig';
 import { getOktaAuthClient } from './oktaClient';
+import {
+    discardOktaTokens,
+    evaluateOktaSession,
+    readLastActivity,
+    recordUserActivity,
+    renewOktaSession,
+} from './oktaSessionRenewal';
 import {
     declineOktaSignIn,
     establishPortalSession,
@@ -113,6 +121,8 @@ export class OktaLoginController extends React.PureComponent {
             configError: null,
         };
         this.oktaAuth = null;
+        /** Inactivity/absolute policy from `/okta_config` (see `parseSessionPolicy`) */
+        this.sessionPolicy = parseSessionPolicy(null);
         this.didAttemptRestore = false;
         /** True once `showLock` starts the Okta redirect, until it is abandoned or fails */
         this.isRedirectingToOkta = false;
@@ -137,6 +147,7 @@ export class OktaLoginController extends React.PureComponent {
                     );
                 }
                 this.oktaAuth = getOktaAuthClient(rawConfig);
+                this.sessionPolicy = parseSessionPolicy(rawConfig);
                 this.setState({ isLoginLibraryLoaded: true }, () => {
                     this.onClientReady();
                 });
@@ -216,7 +227,7 @@ export class OktaLoginController extends React.PureComponent {
      * also what detects an Okta-authenticated user who has no portal account.
      */
     restorePortalSession() {
-        const { session, href, updateAppSessionState } = this.props;
+        const { session, href } = this.props;
         if (this.didAttemptRestore || session || !this.oktaAuth) return;
         // The callback page establishes the session itself; a second attempt
         // here would race it and could clear the in-progress spinner early
@@ -226,11 +237,32 @@ export class OktaLoginController extends React.PureComponent {
         // Read the token object, not getIdToken()'s bare string: older pages
         // and other tabs can leave a pendingRemove credential after logout.
         // Restoration must be safe even before any SDK services have started.
-        const { idToken: storedToken } = this.oktaAuth.tokenManager.getTokensSync();
-        if (storedToken && (
-            storedToken.pendingRemove || this.oktaAuth.tokenManager.hasExpired(storedToken)
-        )) {
+        const tokens = this.oktaAuth.tokenManager.getTokensSync();
+        const { idToken: storedToken } = tokens;
+        if (storedToken && storedToken.pendingRemove) {
             this.clearOktaTokens();
+            return;
+        }
+        const decision = evaluateOktaSession({
+            policy: this.sessionPolicy,
+            tokens,
+            now: Date.now(),
+            lastActivity: readLastActivity(),
+            restoring: true,
+        });
+        if (decision.action === 'end-idle' || decision.action === 'end-absolute') {
+            // Past the inactivity or absolute limit: never restored, and the
+            // refresh token is revoked rather than left for later
+            this.clearOktaTokens();
+            return;
+        }
+        if (storedToken && this.oktaAuth.tokenManager.hasExpired(storedToken)) {
+            if (decision.action === 'renew' && !JWT.getUserInfo() &&
+                !isOktaSignInDeclined(storedToken.idToken)) {
+                this.restoreByRenewal();
+            } else {
+                this.clearOktaTokens();
+            }
             return;
         }
         const idToken = storedToken && storedToken.idToken;
@@ -240,7 +272,17 @@ export class OktaLoginController extends React.PureComponent {
         // Its tokens stay, since switching to another account needs them to end
         // Okta's session.
         if (isOktaSignInDeclined(idToken)) return;
+        this.restoreWithIdToken(storedToken);
+    }
 
+    /**
+     * Swap a stored, unexpired ID token for a portal session.
+     *
+     * @param {Object} storedToken The SDK's ID token object.
+     */
+    restoreWithIdToken(storedToken) {
+        const { updateAppSessionState } = this.props;
+        const { idToken } = storedToken;
         this.setState({ isLoading: true }, () => {
             establishPortalSession({ idToken })
                 .then(() => {
@@ -271,6 +313,40 @@ export class OktaLoginController extends React.PureComponent {
         });
     }
 
+    /**
+     * The ID token expired while no page renewed it (e.g. the computer slept),
+     * but the refresh token and the inactivity policy still allow a renewal.
+     * Restoration does not count as activity, so this only succeeds within the
+     * inactivity limit of the user's last input.
+     */
+    restoreByRenewal() {
+        const { updateAppSessionState } = this.props;
+        this.setState({ isLoading: true }, () => {
+            renewOktaSession({
+                oktaAuth: this.oktaAuth,
+                policy: this.sessionPolicy,
+                restoring: true,
+            }).then(({ status }) => {
+                this.setState({ isLoading: false });
+                if (status === 'renewed') {
+                    updateAppSessionState();
+                    reloadCurrentView();
+                    return;
+                }
+                if (status === 'aborted') return; // a logout owns the tokens
+                // Another tab may have renewed while this one waited for the
+                // lock: its tokens are live, so use them rather than revoke them
+                const { idToken: current } = this.oktaAuth.tokenManager.getTokensSync();
+                if (current && !current.pendingRemove && !this.oktaAuth.tokenManager.hasExpired(current)) {
+                    this.restoreWithIdToken(current);
+                    return;
+                }
+                // A failed restore leaves no half state, as below
+                this.clearOktaTokens();
+            });
+        });
+    }
+
     /** Show the registration modal for `idToken`'s (unverified) email. */
     beginRegistration(idToken) {
         const unverifiedUserEmail = unverifiedEmailFromIdToken(idToken);
@@ -293,8 +369,16 @@ export class OktaLoginController extends React.PureComponent {
         this.setState({ unverifiedUserEmail });
     }
 
+    /** Drop the browser's Okta tokens, revoking any refresh token at Okta */
     clearOktaTokens() {
         if (!this.oktaAuth) return;
+        const { refreshToken = null } = this.oktaAuth.tokenManager.getTokensSync();
+        if (refreshToken) {
+            discardOktaTokens(this.oktaAuth).catch((e) => {
+                logger.error('Could not discard Okta tokens: ' + e.message);
+            });
+            return;
+        }
         try {
             this.oktaAuth.tokenManager.clear();
         } catch (e) {
@@ -405,6 +489,8 @@ export class OktaLoginController extends React.PureComponent {
         this.setState({ isLoading: true }, () => {
             establishPortalSession({ idToken })
                 .then((userInfo) => {
+                    // Completing the registration form is interactive sign-in
+                    recordUserActivity();
                     const userDetails = JWT.getUserDetails() || {};
                     const {
                         uuid: userUUID,
