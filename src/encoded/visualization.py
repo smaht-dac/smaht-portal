@@ -309,6 +309,10 @@ def bar_plot_chart(context, request):
                 "field": "embedded.file_size"
             }
         },
+        # Exact match count, since search 'total' caps at 10000 when default facets are skipped
+        "total_files": {
+            "filter": {"match_all": {}}
+        },
         "all_donors_ids": {
             "terms": {
                 "field": "embedded.donors.display_title.raw",
@@ -396,12 +400,13 @@ def bar_plot_chart(context, request):
             continue
         del search_result[field_to_delete]
 
+    total_doc_count = search_result['aggregations']['total_files']['doc_count']
     ret_result = {  # We will fill up the "terms" here from our search_result buckets and then return this dictionary.
         "field": fields_to_aggregate_for[0],
         "terms": {},
         "total": {
-            "doc_count": search_result['total'],
-            "files": search_result['total'] if isFileTypeSearch else 0,
+            "doc_count": total_doc_count,
+            "files": total_doc_count if isFileTypeSearch else 0,
             "donors": search_result['aggregations']['total_donors']['value'],
             "assays": search_result['aggregations']['total_assays']['value'],
             "tissues": search_result['aggregations']['total_tissues']['value'],

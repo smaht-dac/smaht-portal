@@ -67,6 +67,7 @@ def test_bar_plot_chart_formats_nested_buckets_in_a_single_pass(monkeypatch) -> 
     search_result = {
         "total": 42,
         "aggregations": {
+            "total_files": {"doc_count": 42},
             "total_donors": {"value": 10},
             "total_assays": {"value": 3},
             "total_tissues": {"value": 5},
@@ -159,6 +160,7 @@ def test_bar_plot_chart_tissue_category_meta_matches_pre_merge_behavior(monkeypa
     search_result = {
         "total": 15,
         "aggregations": {
+            "total_files": {"doc_count": 15},
             "total_donors": {"value": 5},
             "total_assays": {"value": 2},
             "total_tissues": {"value": 2},
@@ -283,6 +285,7 @@ def _bar_plot_search_result():
     return {
         "total": 100,
         "aggregations": {
+            "total_files": {"doc_count": 100},
             **sum_aggs(10, 3, 4, 5000, ["D1", "D2", "D3"]),
             "field_0": {
                 "sum_other_doc_count": 2,
@@ -378,6 +381,7 @@ def test_bar_plot_chart_tissue_categories():
     search_result = {
         "total": 50,
         "aggregations": {
+            "total_files": {"doc_count": 50},
             **sum_aggs(5, ["D1", "D2"]),
             "field_0": {
                 "sum_other_doc_count": 0,
@@ -613,7 +617,7 @@ def test_bar_plot_chart_empty_buckets_with_tissue_categories():
     }
     search_result = {
         "total": 0,
-        "aggregations": {**zero, "field_0": {"buckets": []}},
+        "aggregations": {**zero, "total_files": {"doc_count": 0}, "field_0": {"buckets": []}},
     }
     request = FakeRequest(json_body={
         "search_query_params": {"type": ["File"]},
@@ -649,6 +653,7 @@ def test_bar_plot_chart_tissue_category_missing_and_null_keys():
     search_result = {
         "total": 15,
         "aggregations": {
+            "total_files": {"doc_count": 15},
             **sum_aggs(3, ["D1", "D2"]),
             "field_0": {
                 "sum_other_doc_count": 0,
@@ -795,6 +800,22 @@ def test_bar_plot_skips_default_facets():
     )
     assert "skip_default_facets=true" in captured["path"]
     assert "terms" in result and "total" in result
+
+
+def test_bar_plot_total_files_not_capped_at_es_hit_limit():
+    """With default facets skipped, snovault cannot correct the ES 10000 hit-count cap,
+    so the file total must come from the exact total_files aggregation instead."""
+    search_result = _bar_plot_search_result()
+    search_result["total"] = 10000
+    search_result["aggregations"]["total_files"] = {"doc_count": 10048}
+    request = FakeRequest(json_body={
+        "search_query_params": {"type": ["File"]},
+        "fields_to_aggregate_for": ["data_type", "file_format"],
+    })
+    result = _run_view(visualization.bar_plot_chart, search_result, request)
+
+    assert result["total"]["doc_count"] == 10048
+    assert result["total"]["files"] == 10048
 
 
 def test_bar_plot_per_bucket_aggs_are_slim():
