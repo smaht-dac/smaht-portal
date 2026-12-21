@@ -42,6 +42,8 @@ COUNTRY_DOMAIN_PATTERN = re.compile(
     r'@(?:[A-Za-z0-9-]+\.)+(?:' + "|".join(BLOCKED_TLDS) + r')$',
     re.IGNORECASE
 )
+RESTRICTED_EMAIL_MESSAGE = ("In accordance with NIH cybersecurity guidelines, users must use an "
+                            "institutional/organizational email address to log in to the SMaHT Data Portal.")
 
 
 def includeme(config):
@@ -143,9 +145,7 @@ def email_is_not_restricted(registry, jwt_info, email=None):
     if (email_matches_blocked_country(email) or
             email in restricted_emails or email_domain in restricted_emails or
             email_domain in restricted_domains):
-        raise HTTPForbidden(
-            title=f"Email address {email} restricted due to NIH CADR Security Guidelines",
-        )
+        raise HTTPForbidden(title=RESTRICTED_EMAIL_MESSAGE)
 
 
 class SMAHTAuth0AuthenticationPolicy(Auth0AuthenticationPolicy):

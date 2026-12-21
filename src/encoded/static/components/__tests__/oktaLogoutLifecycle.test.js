@@ -222,7 +222,7 @@ test('expiry during restoration is not mistaken for an unknown portal account', 
     ajax.fetch.mockImplementation(async (url) => {
         if (url === '/login') return { saved_cookie: true };
         clock.mockReturnValue(now + 1200000);
-        throw { code: 401, message: 'Session Expired' };
+        return { status: 'error', code: 401, title: 'Session Expired' };
     });
     try {
         const controller = await restoreHomepage(client);
@@ -239,7 +239,7 @@ test('a valid token with an unknown account still offers registration', async ()
     storeTokens(client);
     ajax.fetch.mockImplementation(async (url) => {
         if (url === '/login') return { saved_cookie: true };
-        throw { code: 401, message: 'Login Failure' };
+        return { status: 'error', code: 401, title: 'Login Failure' };
     });
     const controller = await restoreHomepage(client);
     expect(controller.state.unverifiedUserEmail).toBe('user@example.invalid');

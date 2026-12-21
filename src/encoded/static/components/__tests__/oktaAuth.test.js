@@ -246,6 +246,8 @@ describe('oktaSession - establishing the portal session', () => {
             calls.push({ url, options });
             const next = responses[url];
             if (typeof next === 'function') return Promise.resolve(next());
+            // `{ reject }` stands for a request that SPC's ajax rejects
+            if (next && 'reject' in next) return Promise.reject(next.reject);
             return Promise.resolve(next);
         };
         return { calls, fetchImpl };
@@ -287,7 +289,8 @@ describe('oktaSession - establishing the portal session', () => {
 
     it('reports why /login refused the token', async () => {
         const restrictedTitle =
-            'Email address someone@example.org restricted due to NIH CADR Security Guidelines';
+            'In accordance with NIH cybersecurity guidelines, users must use an institutional/organizational ' +
+            'email address to log in to the SMaHT Data Portal.';
         const { calls, fetchImpl } = fetchStub({
             '/login': { code: 403, title: restrictedTitle },
         });
@@ -295,6 +298,48 @@ describe('oktaSession - establishing the portal session', () => {
             establishPortalSession({ idToken, fetchImpl })
         ).rejects.toMatchObject({ code: 403, message: restrictedTitle, type: 'login-failed' });
         expect(calls.map((call) => call.url)).toEqual(['/login']);
+    });
+
+    // SPC's ajax rejects with the XMLHttpRequest itself when a reply is not JSON,
+    // which the callback page used to show as "[object XMLHttpRequest]"
+    it('reports an error page from /login with its HTTP status', async () => {
+        const gatewayPage = { status: 502, responseText: '<html>502 Bad Gateway</html>' };
+        const { fetchImpl } = fetchStub({ '/login': { reject: gatewayPage } });
+        await expect(establishPortalSession({ idToken, fetchImpl })).rejects.toMatchObject({
+            name: 'PortalSessionError',
+            message: 'Something went wrong while logging you in (error 502).',
+            type: 'no-portal-response',
+        });
+    });
+
+    it('reports an error page from /session-properties with its HTTP status', async () => {
+        const { fetchImpl } = fetchStub({
+            '/login': { saved_cookie: true },
+            '/session-properties': { reject: { status: 504, responseText: '' } },
+        });
+        await expect(establishPortalSession({ idToken, fetchImpl })).rejects.toMatchObject({
+            message: 'Something went wrong while logging you in (error 504).',
+            type: 'no-portal-response',
+        });
+    });
+
+    it('reports a request that got no reply at all', async () => {
+        // SPC's ajax rejects with the ProgressEvent of the request's error event
+        const { fetchImpl } = fetchStub({ '/login': { reject: { type: 'error' } } });
+        await expect(establishPortalSession({ idToken, fetchImpl })).rejects.toMatchObject({
+            message: 'Could not reach the portal to log you in.',
+            type: 'no-portal-response',
+        });
+    });
+
+    it('does not take a 403 error page for the portal refusing the account', async () => {
+        // A firewall or gateway can answer 403, which would otherwise offer to switch accounts
+        const { fetchImpl } = fetchStub({
+            '/login': { reject: { status: 403, responseText: '<html>Forbidden</html>' } },
+        });
+        const error = await establishPortalSession({ idToken, fetchImpl }).catch((e) => e);
+        expect(error.message).toBe('Something went wrong while logging you in (error 403).');
+        expect(error.code).toBeNull();
     });
 
     it('fails when the session carries no email', async () => {
@@ -689,8 +734,16 @@ describe('OktaLoginCallbackView - rendering', () => {
                 error: new Error('state parameter did not match'),
             })
         );
-        expect(markup).toContain('Login failed');
+        expect(markup).toContain('Login Failed');
         expect(markup).toContain('state parameter did not match');
+    });
+
+    it('shows a generic message, not "[object ...]", for an error with no text', () => {
+        const markup = renderToStaticMarkup(
+            React.createElement(CallbackError, { error: { status: 502 } })
+        );
+        expect(markup).toContain('An unknown error occurred.');
+        expect(markup).not.toContain('[object');
     });
 
     it('renders an Okta errorSummary when that is all the SDK reports', () => {
@@ -724,6 +777,27 @@ describe('OktaLoginCallbackView - rendering', () => {
         expect(markup).not.toContain('try logging in again');
     });
 
+    it('points a refused account to the Helpdesk for questions', () => {
+        const markup = renderToStaticMarkup(
+            React.createElement(CallbackError, {
+                error: Object.assign(new Error('Restricted email address'), { code: 403 }),
+                onSwitchAccount: () => {},
+            })
+        );
+        expect(markup).toContain('If you have any questions, please contact the');
+        expect(markup).toContain('href="mailto:smhelp@hms-dbmi.atlassian.net?');
+        expect(markup).toContain('>SMaHT\u00a0Helpdesk</a>');
+    });
+
+    it('leaves the Helpdesk out of failures that another try can fix', () => {
+        const markup = renderToStaticMarkup(
+            React.createElement(CallbackError, {
+                error: new Error('Something went wrong while logging you in (error 502).'),
+            })
+        );
+        expect(markup).not.toContain('Helpdesk');
+    });
+
     it('disables the button while signing out of Okta', () => {
         const markup = renderToStaticMarkup(
             React.createElement(CallbackError, {
@@ -752,7 +826,8 @@ describe('OktaLoginCallbackView - rendering', () => {
 
 const portalUtil = require('@hms-dbmi-bgm/shared-portal-components/es/components/util');
 const refusedTitle =
-    'Email address someone@example.org restricted due to NIH CADR Security Guidelines';
+    'In accordance with NIH cybersecurity guidelines, users must use an institutional/organizational ' +
+    'email address to log in to the SMaHT Data Portal.';
 
 function makeView(oktaAuth) {
     const view = new OktaLoginCallbackView({ context: {} });
@@ -770,7 +845,10 @@ async function withPortal(responses, run) {
     const calls = [];
     portalUtil.ajax.fetch = (url) => {
         calls.push(url);
-        return Promise.resolve(responses[url]);
+        const response = responses[url];
+        // `{ reject }` stands for a request that SPC's ajax rejects
+        if (response && 'reject' in response) return Promise.reject(response.reject);
+        return Promise.resolve(response);
     };
     try {
         await run();
@@ -1311,6 +1389,19 @@ describe('OktaLoginCallbackView - switching accounts after a refused login', () 
         expect(markup).toContain('Server Error');
         expect(markup).toContain('try logging in again');
         expect(markup).not.toContain('</button>');
+    });
+
+    it('names the HTTP status when the portal answers with an error page instead of JSON', async () => {
+        const oktaAuth = { getIdToken: () => fakeJwt({ email: 'someone@example.org' }) };
+        const view = makeView(oktaAuth);
+        const gatewayPage = { status: 502, responseText: '<html>502 Bad Gateway</html>' };
+        await withPortal({ '/login': { reject: gatewayPage } }, () =>
+            view.restoreOriginalUri(oktaAuth, '/')
+        );
+        const markup = renderToStaticMarkup(view.render());
+        expect(markup).toContain('Something went wrong while logging you in (error 502).');
+        expect(markup).not.toContain('[object');
+        expect(markup).toContain('try logging in again');
     });
 
     it('does not offer another account when the page failed before Okta signed anyone in', () => {
