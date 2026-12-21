@@ -73,7 +73,8 @@ const getSelectedDotPath = (href) => {
  * is kept in the URL hash (e.g. `#data-retraction.renamed`) so each table can
  * be linked to directly. A tab's table is mounted the first time the tab is
  * opened and kept mounted after, so its filters and loaded rows are still
- * there when the user switches back.
+ * there when the user switches back. Only the selected tab's table scrolls
+ * with the page, so a hidden one doesn't load rows as the user scrolls.
  */
 export function DataRetractionTabs({ href, schemas, session }) {
     const selectedDotPath = getSelectedDotPath(href);
@@ -131,6 +132,7 @@ export function DataRetractionTabs({ href, schemas, session }) {
                                 <FilesTableComponent
                                     schemas={schemas}
                                     session={session}
+                                    isActive={dotPath === selectedDotPath}
                                 />
                             </div>
                         </div>

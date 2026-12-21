@@ -199,7 +199,12 @@
             grid-template-columns: minmax(0, 1fr);
             gap: 0.5rem;
         }
-        label { min-width: 0; margin: 0; color: #35527a; font-size: 0.72rem; }
+        label {
+            min-width: 0;
+            margin: 0;
+            color: #35527a;
+            font-size: 0.72rem;
+        }
         .btn {
             height: 2rem;
             margin-top: 0.5rem;
@@ -479,7 +484,9 @@
 
     // While one period is in view, only the hovered row offers its checkbox.
     @media (hover: hover) {
-        .recent-releases-months:not(.is-checking) .release-bucket-row:not(:hover) .release-bucket-check:not(:has(:focus-visible)) {
+        .recent-releases-months:not(.is-checking)
+            .release-bucket-row:not(:hover)
+            .release-bucket-check:not(:has(:focus-visible)) {
             width: 0.6rem;
 
             input {
@@ -625,8 +632,6 @@
     .recent-releases-matrix-column .card-body {
         overflow: hidden;
     }
-
-
 
     .recent-releases-table-scroll .embedded-search-view-outer-container {
         min-width: 0;
@@ -3813,28 +3818,40 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
     }
 }
 
-// Fade at the bottom of the results while there are more rows to scroll to
+// The tables scroll with the page like the search view, so their header row
+// and facets stick below the navbar (see `.search-page-container` in
+// _search.scss)
 .retracted-files-table,
 .renamed-files-table {
-    .results-column {
-        position: relative;
+    .search-results-outer-container.is-own-page .search-headers-row {
+        @include navbar-fixed-position {
+            top: $cgap-search-sticky-header-top-offset;
+        }
     }
-    &.show-scroll-shadow .results-column::after {
-        content: '';
-        position: absolute;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        height: 60px;
-        background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.88));
-        pointer-events: none;
-        z-index: 10;
+
+    // Facets fit in the window and scroll on their own when they don't fit
+    .facets-column .facets-container {
+        position: sticky;
+        top: 0;
+        display: flex;
+        flex-direction: column;
+        max-height: 100vh;
+
+        @include navbar-fixed-position {
+            top: $cgap-search-sticky-header-top-offset;
+            max-height: calc(100vh - #{$cgap-search-sticky-header-top-offset});
+        }
+
+        .facets-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            @include facets-body-contained-height-style;
+        }
     }
 }
 
 /** Data Retraction Tabs styles, matching the Data Matrix tabs (_charts.scss) **/
 .tab-router.data-retraction-tabs {
-    margin-top: 20px;
     padding-bottom: 20px;
 
     .dot-tab-nav-list {
@@ -3896,22 +3913,14 @@ body[data-pathname^='/data/benchmarking']:not([data-at-type*='Error']) {
         padding: 0.5rem 1rem 2rem;
     }
 
-    // The space below the description is set here instead of on the table's
-    // count title, which only renders when there are results
-    .data-retraction-panel-description {
-        margin-bottom: 40px;
-
-        p {
-            margin-bottom: 0.5rem;
-
-            &:last-child {
-                margin-bottom: 0;
-            }
-        }
+    .data-retraction-panel-description p {
+        margin: 0px;
     }
 
     .retracted-files-table,
     .renamed-files-table {
+        margin-top: 40px;
+
         .tab-section-title {
             margin-top: 0;
         }
