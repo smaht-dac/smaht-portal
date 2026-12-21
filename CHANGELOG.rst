@@ -12,16 +12,7 @@ Change Log
 
 `PR 820: feat: data retraction page style updates <https://github.com/smaht-dac/smaht-portal/pull/820>`_
 
-* Retracted and Renamed Files tables scroll with the page and load more rows as the user scrolls,
-  like the search view, with their header row and facets staying in view
-* Only the selected tab's table scrolls with the page, so the hidden one doesn't load rows while
-  the user scrolls the other; both keep their filters and loaded rows when switching tabs
-* Always remove react-infinite's window scroll listener on unmount, so a table that was in a hidden
-  tab when the page closes isn't kept in memory
-* Hide the "Open In Search View" button on both tables
-* Remove the scroll shadow, the space between description paragraphs, and the space above the tabs
-* Add an ``allowPostRequest`` prop to ``EmbeddedItemSearchTable`` (default ``true``); the files
-  tables use GET searches, since loading more rows in page-scroll mode reads the search href
+* Browse summary, homepage, Data Matrix and Publication file counts are exact instead of capping at 10000
 
 
 3.2.3
