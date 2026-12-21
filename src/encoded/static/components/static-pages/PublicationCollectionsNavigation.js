@@ -14,7 +14,7 @@ const pageLinks = {
         label: 'P25',
         title: 'Learning from the first 25 SMaHT Donors',
         description:
-            'The P25 Donor paper collection is coming soon and will be announced upon its release in the proper journals.',
+            'Here, we present the first integrated analysis of the Somatic Mosaicism across Human Tissues (SMaHT) Network’s production resource, profiling up to 20 tissues from 25 donors.',
         href: '/publication-collections/p25',
         linkText: 'Learn More',
     },
