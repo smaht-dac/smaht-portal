@@ -1,11 +1,20 @@
 'use strict';
 
 import React from 'react';
+import Infinite from '@4dn-dcic/react-infinite/es/react-infinite';
 import {
     EmbeddedItemSearchTable,
     SearchTableTitle,
 } from '../../item-pages/components/EmbeddedItemSearchTable';
 import { capitalizeSentence } from '@hms-dbmi-bgm/shared-portal-components/es/components/util/value-transforms';
+
+// react-infinite only removes its window scroll listener on unmount while in
+// window-scroll mode, so a table unmounted from a hidden tab would leak
+const infiniteComponentWillUnmount = Infinite.prototype.componentWillUnmount;
+Infinite.prototype.componentWillUnmount = function () {
+    window.removeEventListener('scroll', this.infiniteHandleScroll);
+    infiniteComponentWillUnmount.call(this);
+};
 
 // Renamed Files query. `sort=-tags` lists newest renames first, since a
 // descending sort uses each file's alphabetically highest tag, which for renamed
