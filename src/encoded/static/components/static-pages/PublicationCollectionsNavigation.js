@@ -29,7 +29,7 @@ const pageLinks = {
     },
 };
 
-const CollectionCardThumbnail = ({ collectionKey, label }) => {
+export const CollectionCardThumbnail = ({ collectionKey, label }) => {
     if (collectionKey === 'benchmarking') {
         return (
             <div className="publication-collection-card-thumbnail thumbnail-benchmarking">

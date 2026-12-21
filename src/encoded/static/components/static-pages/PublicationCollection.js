@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { PublicationSearchResultRow } from '../browse/components/PublicationSearchTable';
 import { EmbeddedItemSearchTable } from '../item-pages/components/EmbeddedItemSearchTable';
+import { CollectionCardThumbnail } from './PublicationCollectionsNavigation';
 
 // Links for PublicationCollection page tables
 const PUBLICATION_LINKS = {
@@ -28,7 +29,8 @@ const PUBLICATION_COLLECTION_CONTENT = {
         label: 'P25',
         title: 'Learning from the first 25 SMaHT Donors',
         description: [
-            'Although all cells in the body descend from one genome, they accumulate distinct genetic and epigenetic changes over a lifetime, producing a mosaic of somatic variation that can shape development, aging, and disease. This mosaicism is often studied in isolation, leaving unclear how these forms relate within and between individuals. Here, we present the first integrated analysis of the Somatic Mosaicism across Human Tissues (SMaHT) Network’s production resource, profiling up to 20 tissues from 25 donors using short- and long-read, duplex, single-cell, transcriptomic, and epigenomic sequencing, alongside donor-specific near-telomere-to-telomere assemblies. Somatic mutation burden cannot be captured by a single data type or metric, as tissues accumulate distinct variant classes largely independently of one another. Long-read and single-cell data resolved cell-type-specific mutational processes, traced mobile element insertions to source loci, and revealed the developmental timing and functional consequences of individual mutations. Donor-specific assemblies uncovered elevated mutation rates within centromeres and segmental duplications inaccessible to standard reference genomes, while haplotype-resolved chromatin and methylation data showed that nongenetically-deterministic epigenetic states are pervasive across tissues. Together, these findings provide an integrated, multi-scale portrait of somatic mosaicism across the human body, establishing a baseline against which its contributions to aging and disease can be measured.',
+            'Cells in the body share one genome yet accumulate distinct genetic and epigenetic changes over a lifetime. The SMaHT Network profiled up to 20 tissues from 25 donors using short- and long-read, duplex, single-cell, transcriptomic, and epigenomic sequencing, alongside donor-specific assemblies, building an integrated, multi-scale portrait of somatic mosaicism across the human body.',
+            'Here, we present the compendium of papers as the result of the analysis of the first 25 donors from the SMaHT Network.',
         ],
     },
     p150: {
@@ -269,14 +271,20 @@ const PublicationCollectionLayout = ({ ...props }) => {
                         <PublicationStatistics type={props.type} />
                     </div>
                 </div>
-                {content.headerImage && (
-                    <div className="image">
+                <div className="image">
+                    {content.headerImage ? (
                         <img
                             src={content.headerImage}
                             alt="Publication page header image"
                         />
-                    </div>
-                )}
+                    ) : (
+                        // Same thumbnail as this collection's card
+                        <CollectionCardThumbnail
+                            collectionKey={props.type}
+                            label={content.label}
+                        />
+                    )}
+                </div>
             </div>
             <div className="publication-tables-container">
                 <PublicationTable
