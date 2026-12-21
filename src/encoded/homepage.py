@@ -4,7 +4,7 @@ from pyramid.view import view_config
 from snovault.util import debug_log
 from concurrent.futures import ThreadPoolExecutor
 from structlog import getLogger
-from .utils import generate_admin_search_given_params
+from .utils import exact_total_aggregation, generate_admin_search_given_params, get_exact_total
 
 
 log = getLogger(__name__)
@@ -152,7 +152,8 @@ def generate_search_result(context, request, search_param):
         (shared, class-level) param dict.
     """
     search_param = {**search_param, 'limit': 0}  # we only care about total + facet counts
-    return generate_admin_search_given_params(context, request, search_param)
+    return generate_admin_search_given_params(context, request, search_param,
+                                              custom_aggregations=exact_total_aggregation())
 
 
 def extract_total_from_search(result):
@@ -160,7 +161,7 @@ def extract_total_from_search(result):
         (or any non-dict result) to 0 so a failed sub-search never renders as -1. """
     if not isinstance(result, dict):
         return 0
-    return result.get('total', 0)
+    return get_exact_total(result)
 
 
 def extract_unique_facet_count_from_search(result, desired_facet):

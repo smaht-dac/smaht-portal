@@ -30,7 +30,24 @@ def get_remote_user(item_with_environ: Union[Request, TestApp]) -> str:
     return get_environ_remote_user(environ)
 
 
-def generate_admin_search_given_params(context, request, search_param):
+EXACT_TOTAL_AGG_NAME = 'exact_total'
+
+
+def exact_total_aggregation():
+    """ Aggregation counting every match. With skip_default_facets, a search 'total' stops at
+        10000 because snovault corrects it from the skipped type facet. Aggregations only run
+        on limit=0 searches.
+    """
+    return {EXACT_TOTAL_AGG_NAME: {'filter': {'match_all': {}}}}
+
+
+def get_exact_total(search_result):
+    """ Match count from exact_total_aggregation, or the search 'total' if it did not run """
+    exact_total = search_result.get('aggregations', {}).get(EXACT_TOTAL_AGG_NAME)
+    return exact_total['doc_count'] if exact_total else search_result.get('total', 0)
+
+
+def generate_admin_search_given_params(context, request, search_param, custom_aggregations=None):
     """ Helper function for below that generates/executes a search given params AS ADMIN
         BE EXTREMELY CAREFUL WITH THIS - do NOT use to return results directly
     """
@@ -44,7 +61,7 @@ def generate_admin_search_given_params(context, request, search_param):
     if 'HTTP_AUTHORIZATION' in subreq.environ:
         del subreq.environ['HTTP_AUTHORIZATION']
     subreq.cookies = {}
-    return search(context, subreq)
+    return search(context, subreq, custom_aggregations=custom_aggregations)
 
 
 def generate_search_total(context, request, search_param):

@@ -16,6 +16,8 @@ from snovault.search.search import (
 )
 from urllib.parse import urlencode
 import json
+
+from .utils import exact_total_aggregation, get_exact_total
 #
 # from .types.base import SMAHTItem
 # from snovault.types.base import get_item_or_none
@@ -309,6 +311,7 @@ def bar_plot_chart(context, request):
                 "field": "embedded.file_size"
             }
         },
+        **exact_total_aggregation(),
         "all_donors_ids": {
             "terms": {
                 "field": "embedded.donors.display_title.raw",
@@ -396,12 +399,13 @@ def bar_plot_chart(context, request):
             continue
         del search_result[field_to_delete]
 
+    total_doc_count = get_exact_total(search_result)
     ret_result = {  # We will fill up the "terms" here from our search_result buckets and then return this dictionary.
         "field": fields_to_aggregate_for[0],
         "terms": {},
         "total": {
-            "doc_count": search_result['total'],
-            "files": search_result['total'] if isFileTypeSearch else 0,
+            "doc_count": total_doc_count,
+            "files": total_doc_count if isFileTypeSearch else 0,
             "donors": search_result['aggregations']['total_donors']['value'],
             "assays": search_result['aggregations']['total_assays']['value'],
             "tissues": search_result['aggregations']['total_tissues']['value'],
@@ -728,6 +732,7 @@ def data_matrix_aggregations(context, request):
         subreq = make_search_subreq(request, '{}?{}'.format('/search/', urlencode(params, True)))
         return perform_search_request(None, subreq, custom_aggregations=aggregations)
 
+    primary_agg.update(exact_total_aggregation())
     search_result = run_search(primary_agg, search_param_lists)
     facets = search_result.get('facets', [])
     filters = search_result.get('filters', [])
@@ -753,7 +758,7 @@ def data_matrix_aggregations(context, request):
         "field": column_agg_fields[0] if isinstance(column_agg_fields, list) else column_agg_fields,
         "terms": {},
         "counts": {
-            "files": search_result['total']
+            "files": get_exact_total(search_result)
         },
         "row_total_field": row_agg_fields[row_totals_es_agg_start_index],
         "row_total_terms": {},
