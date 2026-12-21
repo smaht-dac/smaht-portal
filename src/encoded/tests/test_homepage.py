@@ -10,6 +10,7 @@ from ..homepage import (
     home,
     SEARCH_ERROR_SENTINEL,
 )
+from ..utils import exact_total_aggregation
 
 
 def test_extract_desired_facet():
@@ -40,6 +41,8 @@ def test_extract_desired_facet_original_terms():
 def test_extract_total_from_search():
     """ total is read from a dict result, sentinel/non-dict coerces to 0 """
     assert extract_total_from_search({'total': 42}) == 42
+    # the exact_total aggregation wins over a total capped at 10000
+    assert extract_total_from_search({'total': 10000, 'aggregations': {'exact_total': {'doc_count': 10048}}}) == 10048
     assert extract_total_from_search({}) == 0
     # F3: the error sentinel never renders as -1
     assert extract_total_from_search(SEARCH_ERROR_SENTINEL) == 0
@@ -104,7 +107,7 @@ def test_home_dedupes_searches_and_never_returns_sentinel(monkeypatch):
         ],
     }
 
-    def fake_search(context, request, search_param):
+    def fake_search(context, request, search_param, custom_aggregations=None):
         calls.append(dict(search_param))
         return canned
 
@@ -146,13 +149,15 @@ def test_home_stats_resolve_from_declared_additional_facets_only(monkeypatch):
         'sample_summary.tissues': [{'key': 't1'}, {'key': 't2'}, {'key': 't3'}, {'key': 't4'}],  # 4
     }
 
-    def fake_search(context, request, search_param):
+    def fake_search(context, request, search_param, custom_aggregations=None):
         # Every homepage search must opt out of the default facet set.
         assert search_param.get('skip_default_facets') == ['true'], search_param
         if search_param.get('limit') == 1:  # release-date search: no facets needed
             return {'@graph': [
                 {'file_status_tracking': {'release_dates': {'initial_release_date': '2024-03-28'}}}
             ]}
+        # Without the type facet the search total caps at 10000, so stat searches need exact_total
+        assert custom_aggregations == exact_total_aggregation(), search_param
         # Simulate skip_default_facets: return ONLY the declared additional_facet facets.
         declared = search_param.get('additional_facet', [])
         for field in declared:
