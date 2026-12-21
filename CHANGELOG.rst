@@ -7,6 +7,14 @@ smaht-portal
 Change Log
 ----------
 
+3.2.4
+=====
+
+`PR 822: Fix total file count over 10,000 <https://github.com/smaht-dac/smaht-portal/pull/822>`_
+
+* Browse summary and Publication pages show the exact file count instead of capping it at 10000
+
+
 3.2.3
 =====
 
