@@ -3201,6 +3201,13 @@ File, Donor, and Publication Overview Styles
                 }
             }
         }
+        // Scrolling to the tabs (e.g. See Code Repositories) stops just below
+        // the fixed navbar, which is at its small height once scrolled
+        .tabs-container .tab-router {
+            @include navbar-fixed-position {
+                scroll-margin-top: $navbar-small-height;
+            }
+        }
         .tabs-container .tab-router-contents {
             padding: 20px 30px;
 
@@ -3254,6 +3261,83 @@ File, Donor, and Publication Overview Styles
                     font-size: 1rem;
                     margin: 0px;
                     padding: 0px;
+                }
+
+                .code-repositories-count {
+                    margin-bottom: 15px;
+                }
+
+                // Mirrors the file overview search tables (e.g. Associated Files)
+                .code-repositories-table {
+                    width: 100%;
+                    border-collapse: collapse;
+                    font-size: 0.875rem;
+
+                    th,
+                    td {
+                        text-align: left;
+                        vertical-align: middle;
+                    }
+
+                    // Shrink the name column to its longest name
+                    th:first-child,
+                    td:first-child {
+                        width: 1%;
+                        white-space: nowrap;
+                    }
+
+                    // Colored on the cells, since the global table th background covers the row's
+                    th {
+                        position: relative;
+                        height: 45px;
+                        padding: 0px 20px;
+                        background-color: $search-header-background-color;
+                        border-bottom: 1px solid $search-header-border-color;
+                        color: $search-header-text-color;
+                        font-weight: 500;
+
+                        // Dotted divider like the search table's column width adjusters
+                        & + th::before {
+                            content: '';
+                            position: absolute;
+                            left: 0px;
+                            top: 9.5px;
+                            bottom: 9.5px;
+                            width: 3px;
+                            border-left: 1px dotted $search-header-icon-color;
+                            border-right: 1px dotted $search-header-icon-color;
+                            opacity: 0.6;
+                        }
+                    }
+
+                    tbody tr {
+                        border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+                        box-shadow: 0 1px 5px -2px #0002;
+
+                        &:nth-child(odd) > td {
+                            background-color: $search-row-banding-alt-background-color;
+                        }
+                    }
+
+                    td {
+                        height: 30px;
+                        padding: 4px 20px;
+                        overflow-wrap: anywhere;
+
+                        a {
+                            text-decoration: none;
+                            text-underline-offset: 0.125em;
+
+                            &:hover {
+                                text-decoration: underline;
+                            }
+
+                            i {
+                                margin-left: 8px;
+                                font-size: 0.75rem;
+                            }
+                        }
+                    }
                 }
             }
 

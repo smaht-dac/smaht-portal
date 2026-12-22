@@ -6,6 +6,11 @@ import DefaultItemView from './DefaultItemView';
 import { BrowseSummaryStatController } from '../browse/browse-view/BrowseSummaryStatController';
 import url from 'url';
 import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
+import {
+    DotRouter,
+    DotRouterTab,
+} from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/DotRouter';
+import { navigate } from '../util';
 import { normalizeQueryValuesForStringify } from '@hms-dbmi-bgm/shared-portal-components/es/components/util/search-filters';
 import * as _ from 'underscore';
 import { FileOverviewTableController } from './components/file-overview/FileOverviewTable';
@@ -24,6 +29,13 @@ import {
 import { renderLoginAccessPopover } from './PublicDonorView';
 import { BROWSE_LINKS } from '../browse/BrowseView';
 import { ClickableImage } from '../static-pages/components/ClickableImage';
+import { CodeRepositoriesTable } from './components/publication-overview/CodeRepositoriesTable';
+
+// Item tab key, also the prefix of the bottom tabs' URL hash dot paths
+const PUBLICATION_TAB_KEY = 'publication-overview';
+const PUBLICATION_TABS_ELEMENT_ID = 'publication-overview-tabs';
+const CODE_REPOSITORIES_DOT_PATH = '.code-repositories';
+const CODE_REPOSITORIES_HASH = `#${PUBLICATION_TAB_KEY}${CODE_REPOSITORIES_DOT_PATH}`;
 
 /**
  * Finds the `static_content` entry for a given `location`, returning its
@@ -319,63 +331,145 @@ const PublicationViewTabs = (props) => {
     };
 
     const suppress_data_info = context?.tags?.includes('suppress_data_banner');
+    const codeRepositories = context?.code_repositories || [];
+
+    // DotRouter indexes props.children, so pass an array with no falsy entries
+    const tabs = [
+        <DotRouterTab
+            key="key-supplementary-data"
+            dotPath=".key-supplementary-data"
+            tabTitle="Key Supplementary Data"
+            arrowTabs={false}
+            cache={true}
+            default>
+            <div className="content">
+                {refSetGenSection ? (
+                    <>
+                        <h2 className="header">
+                            {refSetGenSection?.title ??
+                                'Reference Set Generation'}
+                        </h2>
+                        <div className="description">
+                            <BasicStaticSectionBody
+                                content={refSetGenSection.body}
+                                filetype={refSetGenSection.options?.filetype}
+                                placeholderReplacementFxn={
+                                    placeholderReplacementFxn
+                                }
+                            />
+                        </div>
+                        {!suppress_data_info && (
+                            <FileOverviewTableController {...tableProps} />
+                        )}
+                    </>
+                ) : (
+                    <div className="no-results">
+                        <div className="no-results-content">
+                            <i className="icon icon-file fas"></i>
+                            <h3 className="header">
+                                No Supplementary Data Provided
+                            </h3>
+                            <span className="subheader">
+                                This type of paper does not provide
+                                supplementary data to the SMaHT Data Portal
+                            </span>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </DotRouterTab>,
+    ];
+
+    // A single repository is linked directly from External Links instead
+    if (codeRepositories.length > 1) {
+        tabs.push(
+            <DotRouterTab
+                key="code-repositories"
+                dotPath={CODE_REPOSITORIES_DOT_PATH}
+                tabTitle="Code Repositories"
+                arrowTabs={false}>
+                <CodeRepositoriesTable repositories={codeRepositories} />
+            </DotRouterTab>
+        );
+    }
 
     return (
         <div className="tabs-container">
-            <div className="tab-router">
-                <nav className="dot-tab-nav">
-                    <div className="dot-tab-nav-list">
-                        <button type="button" className="active">
-                            <div className="btn-title">
-                                Key Supplementary Data
-                            </div>
-                        </button>
-                    </div>
-                </nav>
-                <div className="tab-router-contents">
-                    <div className="content">
-                        {refSetGenSection ? (
-                            <>
-                                <h2 className="header">
-                                    {refSetGenSection?.title ??
-                                        'Reference Set Generation'}
-                                </h2>
-                                <div className="description">
-                                    <BasicStaticSectionBody
-                                        content={refSetGenSection.body}
-                                        filetype={
-                                            refSetGenSection.options?.filetype
-                                        }
-                                        placeholderReplacementFxn={
-                                            placeholderReplacementFxn
-                                        }
-                                    />
-                                </div>
-                                {!suppress_data_info && (
-                                    <FileOverviewTableController
-                                        {...tableProps}
-                                    />
-                                )}
-                            </>
-                        ) : (
-                            <div className="no-results">
-                                <div className="no-results-content">
-                                    <i className="icon icon-file fas"></i>
-                                    <h3 className="header">
-                                        No Supplementary Data Provided
-                                    </h3>
-                                    <span className="subheader">
-                                        This type of paper does not provide
-                                        supplementary data to the SMaHT Data
-                                        Portal
-                                    </span>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
+            <DotRouter
+                href={href}
+                navClassName=""
+                contentsClassName=""
+                prependDotPath={PUBLICATION_TAB_KEY}
+                elementID={PUBLICATION_TABS_ELEMENT_ID}>
+                {tabs}
+            </DotRouter>
         </div>
+    );
+};
+
+// Switches to the Code Repositories tab and scrolls down to it
+function goToCodeRepositoriesTab(e) {
+    // Leave modified clicks (e.g. open in a new tab) to the browser
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate(CODE_REPOSITORIES_HASH, {
+        skipRequest: true,
+        replace: true,
+        dontScrollToTop: true,
+    });
+    // Not a navigate callback, since skipRequest navigations never call it.
+    // Waits a frame so the scroll is measured with the new tab rendered. The
+    // tab router's scroll-margin-top keeps it clear of the fixed navbar.
+    window.requestAnimationFrame(() => {
+        document
+            .getElementById(PUBLICATION_TABS_ELEMENT_ID)
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+}
+
+/**
+ * External Links button for code repositories. Links straight to a single
+ * repository, or jumps to the Code Repositories tab when there are several.
+ */
+const CodeRepositoryButton = ({ repositories = [] }) => {
+    if (repositories.length > 1) {
+        return (
+            <a
+                className="btn btn-primary"
+                href={CODE_REPOSITORIES_HASH}
+                onClick={goToCodeRepositoriesTab}>
+                See Code Repositories
+            </a>
+        );
+    }
+    if (repositories.length === 1) {
+        return (
+            <a
+                className="btn btn-primary"
+                href={repositories[0]}
+                target="_blank"
+                rel="noopener noreferrer">
+                Code Repository
+                <i className="icon icon-external-link-alt fas"></i>
+            </a>
+        );
+    }
+    return (
+        <OverlayTrigger
+            trigger={['hover', 'focus']}
+            placement="top"
+            overlay={
+                <Popover id="popover-code-repository-disabled">
+                    <Popover.Body>
+                        There is no linked repository to this publication.
+                    </Popover.Body>
+                </Popover>
+            }>
+            <button type="button" className="btn btn-primary" disabled>
+                Code Repository
+                <i className="icon icon-external-link-alt fas"></i>
+            </button>
+        </OverlayTrigger>
     );
 };
 
@@ -511,36 +605,9 @@ const PublicationView = React.memo(function PublicationView(props) {
                                     <i className="icon icon-external-link-alt fas"></i>
                                 </a>
                             )}
-                            {context?.code_repositories?.length > 0 ? (
-                                <a
-                                    className="btn btn-primary"
-                                    href={context.code_repositories[0]}
-                                    target="_blank"
-                                    rel="noopener noreferrer">
-                                    Code Repository
-                                    <i className="icon icon-external-link-alt fas"></i>
-                                </a>
-                            ) : (
-                                <OverlayTrigger
-                                    trigger={['hover', 'focus']}
-                                    placement="top"
-                                    overlay={
-                                        <Popover id="popover-code-repository-disabled">
-                                            <Popover.Body>
-                                                There is no linked repository to
-                                                this publication.
-                                            </Popover.Body>
-                                        </Popover>
-                                    }>
-                                    <button
-                                        type="button"
-                                        className="btn btn-primary"
-                                        disabled>
-                                        Code Repository
-                                        <i className="icon icon-external-link-alt fas"></i>
-                                    </button>
-                                </OverlayTrigger>
-                            )}
+                            <CodeRepositoryButton
+                                repositories={context?.code_repositories}
+                            />
                         </div>
                     </div>
                     {showFullAuthorList && (
@@ -656,7 +723,7 @@ const PublicationView = React.memo(function PublicationView(props) {
 PublicationView.getTabObject = function (props) {
     return {
         tab: <span>Publication Overview</span>,
-        key: 'publication-overview',
+        key: PUBLICATION_TAB_KEY,
         content: <PublicationView {...props} />,
     };
 };
