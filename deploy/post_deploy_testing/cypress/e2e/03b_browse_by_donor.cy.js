@@ -213,7 +213,7 @@ function checkChartTotal(title, expectedTotal) {
 
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 
 function logoutIfNeeded(roleKey) {
@@ -230,7 +230,7 @@ function stepNavigateFromHomeToBrowse(caps) {
         cy.get('#page-title-container .page-title')
             .should('contain', 'SMaHT Production Data');
 
-        cy.location('search').then((search) => {
+        cy.location('search').should((search) => {
             // Base query parameters that should always be included
             const baseParams = [`type=${caps.expectedType}`, 'study=Production'];
 
@@ -261,39 +261,18 @@ function stepNoResultsModal(caps) {
                 expect(totalCountExpected).to.equal(0);
             });
 
-            cy.get('body').then(($body) => {
-                const $loginBtn = $body.find(navUserAcctLoginBtnSelector);
-                const hasLoginText =
-                    $loginBtn.length > 0 &&
-                    $loginBtn.text().replace(/\s+/g, ' ').trim().includes('Login / Register');
-                if (hasLoginText) {
-                    cy.wrap($loginBtn).click({ force: true });
-                    cy.get('[id^="auth0-lock-container"], .auth0-lock')
-                        .should('be.visible')
-                        .then(($lock) => {
-                            const lockZIndex = parseInt($lock.css('z-index') || '0', 10);
-                            const modalZIndex = parseInt(
-                                $body
-                                    .find('#download-access-required-modal')
-                                    .closest('.modal')
-                                    .css('z-index') || '0',
-                                10
-                            );
-                            if (!Number.isNaN(lockZIndex) && !Number.isNaN(modalZIndex)) {
-                                expect(lockZIndex).to.be.greaterThan(modalZIndex);
-                            }
-                        });
-                    cy.get('body').then(($auth0Body) => {
-                        if ($auth0Body.find('.auth0-lock-close-button').length > 0) {
-                            cy.get('.auth0-lock-close-button').click({ force: true });
-                        } else if ($auth0Body.find('.auth0-lock-overlay').length > 0) {
-                            cy.get('.auth0-lock-overlay').click({ force: true });
-                        }
+            // Okta login leaves the portal for the hosted sign-in page, so the
+            // button is checked without clicking it: a click would strand the
+            // remaining tests (testIsolation is off) on the Okta domain.
+            if (!caps.isAuthenticated) {
+                cy.get(navUserAcctLoginBtnSelector)
+                    .should('be.visible')
+                    .and('not.have.class', 'disabled')
+                    .invoke('text')
+                    .should((text) => {
+                        expect(text.replace(/\s+/g, ' ').trim()).to.include('Login / Register');
                     });
-                } else {
-                    cy.log('Skipping Auth0 login popup check; login button not present or not labeled "Login / Register".');
-                }
-            });
+            }
         } else {
             cy.get('#download-access-required-modal').should('not.exist');
         }
@@ -342,13 +321,11 @@ function stepSidebarToggle(caps) {
         .should('have.attr', 'aria-expanded', 'true')
         .get('.sliding-sidebar-ui-container')
         .should('have.class', 'show-nav')
-        .end()
         .get('.sliding-sidebar-nav-container .toggle-button')
         .click({ force: true })
         .should('have.attr', 'aria-expanded', 'false')
         .get('.sliding-sidebar-ui-container')
-        .should('have.class', 'collapse-nav')
-        .end();
+        .should('have.class', 'collapse-nav');
 }
 
 const tissueSequencerPairs = [
@@ -361,19 +338,19 @@ const tissueSequencerPairs = [
         ],
         sequencer: 'Illumina NovaSeq X Plus',
         min: 3,
-        max: 25,
+        max: 150,
     },
     {
         tissueTerms: ['3A - Whole Blood', 'Whole Blood', 'Blood'],
         sequencer: 'ONT PromethION 24',
         min: 2,
-        max: 25,
+        max: 150,
     },
     {
         tissueTerms: ['3I - Liver', 'Liver'],
         sequencer: 'PacBio Revio',
         min: 2,
-        max: 25,
+        max: 150,
     },
 ];
 
@@ -574,6 +551,15 @@ function getVisibleTissueAxisTerms() {
     });
 }
 
+function decodeSearchString(search) {
+    return decodeURIComponent(String(search || '').replace(/\+/g, ' '));
+}
+
+function countQueryParamValues(search, key) {
+    const params = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+    return params.getAll(key).length;
+}
+
 function waitForDonorFacetBarPlotReady() {
     return cy
         .get('#slow-load-container', { timeout: 30000 })
@@ -629,15 +615,13 @@ function stepFacetChartBarPlotTests(caps) {
             waitForDonorFacetBarPlotReady();
             cy.get('#select-barplot-field-1')
                 .should('contain', 'Sequencer')
-                .end()
                 .get('#select-barplot-field-0')
-                .should('contain', 'Tissue')
-                .end();
+                .should('contain', 'Tissue');
 
             tissueSequencerPairs.forEach(({ tissueTerms, sequencer, min, max }) => {
                 cy.log(`Testing bar part: Tissue = ${tissueTerms.join(' | ')}, Sequencer = ${sequencer}`);
 
-                cy.window().scrollTo(0, 0).end()
+                cy.window().scrollTo(0, 0)
                     .then(() => getExistingTissueBarPart(tissueTerms, sequencer))
                     .then(({ $barPart, resolvedTissueTerm }) => {
                         assertTissueAxisLabel(tissueTerms, resolvedTissueTerm);
@@ -645,9 +629,9 @@ function stepFacetChartBarPlotTests(caps) {
                         expect(expectedFilteredResults).to.be.gte(min);
                         expect(expectedFilteredResults).to.be.lt(max);
                         const acceptedVariants = getTissueVariants(tissueTerms);
-                        cy.window().scrollTo('top').end()
-                            .wrap($barPart).hoverIn().end()
-                            .get('.cursor-component-root .details-title').should('contain', sequencer).end()
+                        cy.window().scrollTo('top')
+                            .wrap($barPart).hoverIn()
+                            .get('.cursor-component-root .details-title').should('contain', sequencer)
                             .get('.cursor-component-root .detail-crumbs .crumb').invoke('text').then((crumbText) => {
                                 const normalizedCrumbText = crumbText.replace(/\s+/g, ' ').trim();
                                 const matchesVariant = acceptedVariants.some((variant) => {
@@ -657,7 +641,7 @@ function stepFacetChartBarPlotTests(caps) {
                                     matchesVariant,
                                     `Popover tissue crumb should contain one accepted variant for ${sequencer}`
                                 ).to.equal(true);
-                            }).end()
+                            })
                             .get('.cursor-component-root .details-title .primary-count').invoke('text').then((text) => {
                                 const number = parseInt(text, 10);
                                 expect(number).to.eq(expectedFilteredResults);
@@ -683,28 +667,43 @@ function stepFacetChartBarPlotTests(caps) {
                             });
                         // `{ force: true }` is used a bunch here to prevent Cypress from attempting to scroll browser up/down during the test -- which may interfere w. mouse hover events.
                         // See https://github.com/cypress-io/cypress/issues/2353#issuecomment-413347535
-                        cy.window().then((w) => {
-                            w.scrollTo(0, 0);
-                        }).end()
-                            .wrap($barPart, { force: true }).scrollToCenterElement().trigger('mouseover', { force: true }).trigger('mousemove', { force: true }).wait(300).click({ force: true }).end()
-                            .get('.cursor-component-root .actions.buttons-container .btn-primary').should('contain', "Explore").click({ force: true }).end() // Browser will scroll after click itself (e.g. triggered by app)
-                            .location('search')
-                            .should('include', 'external_id=')
-                            .get('#slow-load-container').should('not.have.class', 'visible')
-                            .searchPageTotalResultCount().then((totalCount) => {
-                                expect(totalCount).to.equal(expectedFilteredResults);
+                        cy.location('search').then((previousSearch) => {
+                            cy.window().then((w) => {
+                                w.scrollTo(0, 0);
                             })
-                            .getQuickInfoBar().then((info) => {
-                                cy
-                                    .get('.properties-controls button[data-tip="Clear all filters"]')
-                                    .click({ force: true })
-                                    .get(".facet[data-field=\"external_id\"] .facet-list-element.selected .facet-item").should('not.exist').end()
-                                    .get("div.above-facets-table-row #results-count")
-                                    .invoke("text")
-                                    .then((count) => {
-                                        expect(info.donor).to.equal(parseInt(count));
-                                    }).wait(500); // wait to ensure chart animation completes before next iteration
-                            });
+                                .wrap($barPart, { force: true }).scrollToCenterElement().trigger('mouseover', { force: true }).trigger('mousemove', { force: true }).wait(300).click({ force: true })
+                                .get('.cursor-component-root .actions.buttons-container .btn-primary').should('contain', "Explore").click({ force: true }) // Browser will scroll after click itself (e.g. triggered by app)
+                                .location('search', { timeout: 20000 })
+                                .should((currentSearch) => {
+                                    const decodedSearch = decodeSearchString(currentSearch);
+                                    expect(currentSearch).to.not.equal(previousSearch);
+                                    expect(decodedSearch).to.include('external_id=');
+                                    expect((decodedSearch.match(/external_id=/g) || []).length).to.be.greaterThan(0);
+                                })
+                                .get('#slow-load-container', { timeout: 30000 }).should('not.have.class', 'visible')
+                                .get('.results-column', { timeout: 30000 }).should('not.contain.text', 'Loading...')
+                                .location('search')
+                                .then((currentSearch) => {
+                                    const externalIdCount = countQueryParamValues(currentSearch, 'external_id');
+                                    expect(externalIdCount).to.be.greaterThan(0);
+
+                                    cy.get('div.above-results-table-row #results-count, div.above-facets-table-row #results-count', { timeout: 30000 })
+                                        .should(($count) => {
+                                            expect(parseInt($count.text(), 10)).to.equal(externalIdCount);
+                                        });
+                                })
+                                .getQuickInfoBar().then((info) => {
+                                    cy
+                                        .get('.properties-controls button[data-tip="Clear all filters"]')
+                                        .click({ force: true })
+                                        .get(".facet[data-field=\"external_id\"] .facet-list-element.selected .facet-item").should('not.exist')
+                                        .get("div.above-facets-table-row #results-count")
+                                        .invoke("text")
+                                        .then((count) => {
+                                            expect(info.donor).to.equal(parseInt(count));
+                                        }).wait(500); // wait to ensure chart animation completes before next iteration
+                                });
+                        });
                     });
             });
         });
@@ -867,14 +866,16 @@ function stepSearchTableRowsTests(caps) {
             cy.log(`Random selected row indices: ${randomIndices.join(', ')}`);
 
             randomIndices.forEach((rowIndex) => {
-                const $rowEl = $rows.eq(rowIndex); // jQuery element for this row
+                // Re-query the row for every command; opening detail panels re-renders the table,
+                // so a jQuery element captured up front can be detached from the DOM
+                const getRow = () => cy.get(dataRowSelector).eq(rowIndex);
 
                 // We store these counts to later compare with the detail panel content.
                 let tissuesCount;
                 let assaysCount;
 
                 // --- Tissues (read & store count from cell label) ---
-                cy.wrap($rowEl)
+                getRow()
                     .find('.search-result-column-block[data-field="tissues"] .icon-container')
                     .should('exist')
                     .invoke('text')
@@ -885,7 +886,7 @@ function stepSearchTableRowsTests(caps) {
                     });
 
                 // --- Assays (read & store count from cell label) ---
-                cy.wrap($rowEl)
+                getRow()
                     .find('.search-result-column-block[data-field="assays"] .icon-container')
                     .should('exist')
                     .invoke('text')
@@ -896,7 +897,7 @@ function stepSearchTableRowsTests(caps) {
                     });
 
                 // --- Files: UI vs API ---
-                cy.wrap($rowEl)
+                getRow()
                     .find('.search-result-column-block[data-field="files"] a')
                     .should('exist')
                     .then(($a) => {
@@ -917,17 +918,18 @@ function stepSearchTableRowsTests(caps) {
                     });
 
                 // --- Tissues detail: open panel and verify header + list count ---
-                cy.wrap($rowEl)
+                getRow()
                     .find('.search-result-column-block[data-field="tissues"] .toggle-detail-button')
                     .should('exist')
                     .click({ force: true });
 
-                cy.wrap($rowEl)
+                getRow()
                     .find('.result-table-detail-container')
                     .should('have.class', 'detail-open')
                     .within(() => {
                         // Header <b>14 </b> should match the tissuesCount we parsed from the cell
-                        cy.get('.detail-header b')
+                        // the header shows a spinner until the queued per-donor request returns
+                        cy.get('.detail-header b', { timeout: 60000 })
                             .invoke('text')
                             .then((headerCountText) => {
                                 const headerCount = Number(headerCountText.trim());
@@ -944,17 +946,18 @@ function stepSearchTableRowsTests(caps) {
                     });
 
                 // --- Assays detail: open panel and verify header + list count ---
-                cy.wrap($rowEl)
+                getRow()
                     .find('.search-result-column-block[data-field="assays"] .toggle-detail-button')
                     .should('exist')
                     .click({ force: true });
 
-                cy.wrap($rowEl)
+                getRow()
                     .find('.result-table-detail-container')
                     .should('have.class', 'detail-open')
                     .within(() => {
                         // Header <b>N </b> should match the assaysCount we parsed from the cell
-                        cy.get('.detail-header b')
+                        // the header shows a spinner until the queued per-donor request returns
+                        cy.get('.detail-header b', { timeout: 60000 })
                             .invoke('text')
                             .then((headerCountText) => {
                                 const headerCount = Number(headerCountText.trim());

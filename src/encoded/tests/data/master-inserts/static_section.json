@@ -580,6 +580,25 @@
         "uuid": "7550cf0e-367b-4b38-85e3-54cd0c12c6bd"
     },
     {
+        "body": "<NotificationStatus />",
+        "title": "Email notifications",
+        "status": "in review",
+        "options": {
+            "filetype": "jsx",
+            "collapsible": false,
+            "default_open": true
+        },
+        "consortia": [
+            "358aed10-9b9d-4e26-ab84-4bd162da182b"
+        ],
+        "identifier": "notification-status.0",
+        "section_type": "Page Section",
+        "submission_centers": [
+            "9626d82e-8110-4213-ac75-0a50adf890ff"
+        ],
+        "uuid": "45e92890-c82a-4d58-80a7-6a1726c49a13"
+    },
+    {
         "body": "<AnalysisRuns />",
         "title": "Analysis Runs",
         "status": "in review",
@@ -600,8 +619,7 @@
     },
     {
         "identifier": "retracted-files",
-        "title": "List of Retracted Files",
-        "file": "/docs/public/retracted_files.jsx",
+        "file": "/docs/public/data_retraction.jsx",
         "status": "protected-network",
         "options": {
             "filetype": "jsx",
@@ -620,8 +638,7 @@
     {
         "identifier": "renamed-files",
         "title": "List of Renamed Files",
-        "file": "/docs/public/renamed_files.jsx",
-        "status": "protected-network",
+        "status": "deleted",
         "options": {
             "filetype": "jsx",
             "collapsible": false,
@@ -832,8 +849,25 @@
     },
     {
         "identifier": "smaht-snv-calling",
-        "title": "Somatic: SMaHT SNV Pipeline",
+        "title": "Somatic: SMaHT SNV Pipeline v1.0.0",
         "uuid": "607beb40-d109-46c5-b38d-f4008c296a16",
+        "section_type": "Page Section",
+        "status": "open",
+        "options": {
+            "filetype": "md",
+            "initial_header_level": 2
+        },
+        "consortia": [
+            "358aed10-9b9d-4e26-ab84-4bd162da182b"
+        ],
+        "submission_centers": [
+            "9626d82e-8110-4213-ac75-0a50adf890ff"
+        ]
+    },
+    {
+        "identifier": "smaht-snv-calling-v2",
+        "title": "Somatic: SMaHT SNV Pipeline v2.0.0",
+        "uuid": "1a5368a7-a3af-4310-b5b4-38abb65593b1",
         "section_type": "Page Section",
         "status": "open",
         "options": {
@@ -972,7 +1006,7 @@
     },
     {
         "identifier": "getting_dbgap_access",
-        "title": "Getting dbGAP Access - Coming Soon",
+        "title": "Getting dbGaP Access",
         "file": "/docs/source/getting_dbgap_access.rst",
         "status": "open",
         "options": {
@@ -1004,6 +1038,78 @@
             "358aed10-9b9d-4e26-ab84-4bd162da182b"
         ],
         "uuid": "f3d05813-e6a9-413d-8218-8c52eb754882",
+        "submission_centers": [
+            "9626d82e-8110-4213-ac75-0a50adf890ff"
+        ]
+    },
+    {
+        "identifier": "publication_collections",
+        "file": "/docs/public/publication_collections.jsx",
+        "status": "open",
+        "options": {
+            "filetype": "jsx",
+            "collapsible": false,
+            "default_open": true
+        },
+        "section_type": "Page Section",
+        "consortia": [
+            "358aed10-9b9d-4e26-ab84-4bd162da182b"
+        ],
+        "uuid": "ccbf17aa-90ea-42d6-a53a-543504df5440",
+        "submission_centers": [
+            "9626d82e-8110-4213-ac75-0a50adf890ff"
+        ]
+    },
+    {
+        "identifier": "benchmarking_collection",
+        "file": "/docs/public/benchmarking_collection.jsx",
+        "status": "open",
+        "options": {
+            "filetype": "jsx",
+            "collapsible": false,
+            "default_open": true
+        },
+        "section_type": "Page Section",
+        "consortia": [
+            "358aed10-9b9d-4e26-ab84-4bd162da182b"
+        ],
+        "uuid": "1f109810-48ed-40ff-a3fc-b4a971717e4e",
+        "submission_centers": [
+            "9626d82e-8110-4213-ac75-0a50adf890ff"
+        ]
+    },
+    {
+        "identifier": "p25_collection",
+        "file": "/docs/public/p25_collection.jsx",
+        "status": "in review",
+        "options": {
+            "filetype": "jsx",
+            "collapsible": false,
+            "default_open": true
+        },
+        "section_type": "Page Section",
+        "consortia": [
+            "358aed10-9b9d-4e26-ab84-4bd162da182b"
+        ],
+        "uuid": "22c42c17-3260-4521-a329-9b95ea4e8dc2",
+        "submission_centers": [
+            "9626d82e-8110-4213-ac75-0a50adf890ff"
+        ]
+    },
+    {
+        "identifier": "p150_collection",
+        "file": "/docs/public/p150_collection.jsx",
+        "status": "in review",
+        "options": {
+            "filetype": "jsx",
+            "collapsible": false,
+            "default_open": true
+        },
+        "section_type": "Page Section",
+        "consortia": [
+            "358aed10-9b9d-4e26-ab84-4bd162da182b"
+        ],
+        "uuid": "b60f1121-6bdd-4dc0-816b-e983a945646f",
         "submission_centers": [
             "9626d82e-8110-4213-ac75-0a50adf890ff"
         ]

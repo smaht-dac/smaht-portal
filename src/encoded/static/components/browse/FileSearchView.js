@@ -2,12 +2,11 @@
 
 import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
-import memoize from 'memoize-one';
 import _ from 'underscore';
+import { OverlayTrigger } from 'react-bootstrap';
 import { SearchView as CommonSearchView } from '@hms-dbmi-bgm/shared-portal-components/es/components/browse/SearchView';
 import { SelectedItemsController } from '@hms-dbmi-bgm/shared-portal-components/es/components/browse/components/SelectedItemsController';
-import { console } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
-import { navigate, Schemas } from './../util';
+import { navigate } from './../util';
 import { columnExtensionMap as originalColExtMap } from './columnExtensionMap';
 import { transformedFacets, SearchViewPageTitle, termTransformFxnWithOverrides } from './SearchView';
 import { BrowseViewAboveSearchTableControls } from './browse-view/BrowseViewAboveSearchTableControls';
@@ -21,8 +20,12 @@ import {
     PageTitleContainer,
     TitleAndSubtitleBeside,
 } from '../PageTitleSection';
+import { renderLoginAccessPopover } from '../item-pages/PublicDonorView';
 import { useUserDownloadAccess } from '../util/hooks';
-import { compareTissueFacetTerms } from '../util/data';
+import {
+    compareTissueFacetTerms,
+    compareCallSetFacetTerms,
+} from '../util/data';
 import { getSelectionQueryKey } from '../static-pages/components/TableControllerWithSelections';
 
 export default function FileSearchView(props) {
@@ -52,24 +55,43 @@ const SearchViewDownloadButton = ({ session, selectedItems }) => {
     const { userDownloadAccess } = useUserDownloadAccess(session);
 
     // Enable if user has admin access (aka all true in userDownloadAccess)
-    return Object.values(userDownloadAccess).every((v) => v) ? (
-        <SelectedItemsDownloadButton
-            id="download_tsv_multiselect"
-            disabled={selectedItems.size === 0}
-            className="btn btn-primary btn-sm me-05 align-items-center"
-            {...{ selectedItems, session }}
-            analyticsAddItemsToCart>
+    if (Object.values(userDownloadAccess).every((v) => v)) {
+        return (
+            <SelectedItemsDownloadButton
+                id="download_tsv_multiselect"
+                disabled={selectedItems.size === 0}
+                className="btn btn-primary btn-sm me-05 align-items-center"
+                {...{ selectedItems, session }}
+                analyticsAddItemsToCart>
+                <i className="icon icon-download fas me-03" />
+                Download {selectedItems.size} Selected Files
+            </SelectedItemsDownloadButton>
+        );
+    }
+
+    const disabledButton = (
+        <button
+            type="button"
+            className="download-button btn btn-primary btn-sm me-05 align-items-center pe-auto"
+            disabled={true}>
             <i className="icon icon-download fas me-03" />
             Download {selectedItems.size} Selected Files
-        </SelectedItemsDownloadButton>
-    ) : (
-        <SelectedItemsDownloadButton
-            id="download_tsv_multiselect"
-            disabled={true}
-            className="download-button btn btn-primary btn-sm me-05 align-items-center">
-            <i className="icon icon-download fas me-03" />
-            Download {selectedItems.size} Selected Files
-        </SelectedItemsDownloadButton>
+        </button>
+    );
+
+    // Only prompt to log in when not logged in; a logged-in user without
+    // admin access simply sees the disabled button with no popover.
+    if (session) {
+        return disabledButton;
+    }
+
+    return (
+        <OverlayTrigger
+            trigger={['hover', 'focus']}
+            placement="top"
+            overlay={renderLoginAccessPopover()}>
+            {disabledButton}
+        </OverlayTrigger>
     );
 };
 
@@ -108,12 +130,15 @@ function FileTableWithSelectedFilesCheckboxes(props) {
 
     const { columnExtensionMap, columns, hideFacets } = useMemo(
         function () {
-            let { columnExtensionMap, columns, hideFacets } =
-                createBrowseFileColumnExtensionMap(selectedFileProps);
-            columnExtensionMap = _.extend(
+            const {
+                columnExtensionMap: originalColumnExtensionMap,
+                columns,
+                hideFacets,
+            } = createBrowseFileColumnExtensionMap(selectedFileProps);
+            const columnExtensionMap = _.extend(
                 {},
                 propColumnExtensionMap,
-                columnExtensionMap
+                originalColumnExtensionMap
             );
             return { columnExtensionMap, columns, hideFacets };
         },
@@ -124,6 +149,7 @@ function FileTableWithSelectedFilesCheckboxes(props) {
     const facetColumnClassName = 'facets-column col-auto';
     const facetListSortFxns = {
         'sample_summary.tissues': compareTissueFacetTerms,
+        'call_set.name': compareCallSetFacetTerms,
     };
 
     const aboveTableComponent = (

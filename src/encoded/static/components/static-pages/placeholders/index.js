@@ -4,6 +4,7 @@ import React from 'react';
 import JsxParser from 'react-jsx-parser';
 import { ConsortiumMap } from '../../viz/AboutPageVisualizations/ConsortiumMap';
 import { SubmissionStatus } from '../components/internal/SubmissionStatus';
+import { NotificationStatus } from '../components/internal/NotificationStatus';
 import { AnalysisRuns } from '../components/internal/AnalysisRuns';
 import { Alluvial } from '../../viz/AboutPageVisualizations/Alluvial';
 import { StackRowTable } from '../../viz/AboutPageVisualizations/StackRowTable';
@@ -16,6 +17,7 @@ import {
     SearchTableTitle,
 } from './../../item-pages/components/EmbeddedItemSearchTable';
 import { YoutubeVideoEmbed } from '../components/YoutubeVideoEmbed';
+import { ClickableImage } from '../components/ClickableImage';
 import {
     BenchmarkingUI,
     COLO829Data,
@@ -35,6 +37,9 @@ import { SubmissionDataDictionary } from '../SubmissionDataDictionary';
 import { DonorManifestDataDictionary } from '../DonorManifestDataDictionary';
 import { PipelineDocsNavigation } from '../PipelineDocsNavigation';
 import { DataMatrixComparisonTabs } from '../components/DataMatrixComparisonTabs';
+import { DataRetractionTabs } from '../components/DataRetractionTabs';
+import { PublicationCollectionsNavigation } from '../PublicationCollectionsNavigation';
+import { PublicationCollection } from '../PublicationCollection';
 import { RecentReleasesTimelineMatrix } from '../components/RecentReleasesTimelineMatrix';
 import { ConsortiumHub } from '../ConsortiumHub';
 
@@ -46,10 +51,12 @@ const placeholders = {
     EmbeddedItemSearchTable,
     SearchTableTitle,
     YoutubeVideoEmbed,
+    ClickableImage,
     ConsortiumMap,
     Alluvial,
     QualityMetricVisualizations,
     SubmissionStatus,
+    NotificationStatus,
     AnalysisRuns,
     StackRowTable,
     BenchmarkingUI,
@@ -65,10 +72,13 @@ const placeholders = {
     RetractedFilesTable,
     RenamedFilesTable,
     DataMatrixComparisonTabs,
+    DataRetractionTabs,
     DataMatrix,
     SubmissionDataDictionary,
     DonorManifestDataDictionary,
     PipelineDocsNavigation,
+    PublicationCollectionsNavigation,
+    PublicationCollection,
     RecentReleasesTimelineMatrix,
     ConsortiumHub,
 };

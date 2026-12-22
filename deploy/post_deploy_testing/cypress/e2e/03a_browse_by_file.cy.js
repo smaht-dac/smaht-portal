@@ -235,19 +235,27 @@ function waitForFileFacetBarPlotReady() {
 }
 
 function visitBrowseByFile(){
-    return cy.getLoadedMenuItem(dataNavBarItemSelectorStr)
+    cy.getLoadedMenuItem(dataNavBarItemSelectorStr)
         .click()
-        .should('have.class', 'dropdown-open-for')
-        .end()
-        .get(navBrowseByFileBtnSelector)
-        .click()
-        .get('#slow-load-container').should('not.have.class', 'visible').end()
-        .get('.facet-charts.loading').should('not.exist');
+        .should('have.class', 'dropdown-open-for');
+
+    cy.get(navBrowseByFileBtnSelector)
+        .should('be.visible')
+        .click();
+
+    // Wait for the navigation itself; the loading checks below also pass on the home page
+    cy.location('search', { timeout: 30000 }).should('include', 'type=File');
+
+    return cy
+        .get('#slow-load-container', { timeout: 30000 })
+        .should('not.have.class', 'visible')
+        .get('.facet-charts.loading', { timeout: 30000 })
+        .should('not.exist');
 }
 
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 
 function logoutIfNeeded(roleKey) {
@@ -264,7 +272,7 @@ function stepNavigateFromHomeToBrowse(caps) {
         cy.get('#page-title-container .page-title')
             .should('contain', 'SMaHT Production Data');
 
-        cy.location('search').then((search) => {
+        cy.location('search').should((search) => {
             // Base query parameters that should always be included
             const baseParams = ['type=File', 'sample_summary.studies=Production'];
 
@@ -298,39 +306,18 @@ function stepNoResultsModal(caps) {
                 expect(totalCountExpected).to.equal(0);
             });
 
-            cy.get('body').then(($body) => {
-                const $loginBtn = $body.find(navUserAcctLoginBtnSelector);
-                const hasLoginText =
-                    $loginBtn.length > 0 &&
-                    $loginBtn.text().replace(/\s+/g, ' ').trim().includes('Login / Register');
-                if (hasLoginText) {
-                    cy.wrap($loginBtn).click({ force: true });
-                    cy.get('[id^="auth0-lock-container"], .auth0-lock')
-                        .should('be.visible')
-                        .then(($lock) => {
-                            const lockZIndex = parseInt($lock.css('z-index') || '0', 10);
-                            const modalZIndex = parseInt(
-                                $body
-                                    .find('#download-access-required-modal')
-                                    .closest('.modal')
-                                    .css('z-index') || '0',
-                                10
-                            );
-                            if (!Number.isNaN(lockZIndex) && !Number.isNaN(modalZIndex)) {
-                                expect(lockZIndex).to.be.greaterThan(modalZIndex);
-                            }
-                        });
-                    cy.get('body').then(($auth0Body) => {
-                        if ($auth0Body.find('.auth0-lock-close-button').length > 0) {
-                            cy.get('.auth0-lock-close-button').click({ force: true });
-                        } else if ($auth0Body.find('.auth0-lock-overlay').length > 0) {
-                            cy.get('.auth0-lock-overlay').click({ force: true });
-                        }
+            // Okta login leaves the portal for the hosted sign-in page, so the
+            // button is checked without clicking it: a click would strand the
+            // remaining tests (testIsolation is off) on the Okta domain.
+            if (!caps.isAuthenticated) {
+                cy.get(navUserAcctLoginBtnSelector)
+                    .should('be.visible')
+                    .and('not.have.class', 'disabled')
+                    .invoke('text')
+                    .should((text) => {
+                        expect(text.replace(/\s+/g, ' ').trim()).to.include('Login / Register');
                     });
-                } else {
-                    cy.log('Skipping Auth0 login popup check; login button not present or not labeled "Login / Register".');
-                }
-            });
+            }
         } else {
             cy.get('#download-access-required-modal').should('not.exist');
         }
@@ -379,13 +366,11 @@ function stepSidebarToggle(caps) {
         .should('have.attr', 'aria-expanded', 'true')
         .get('.sliding-sidebar-ui-container')
         .should('have.class', 'show-nav')
-        .end()
         .get('.sliding-sidebar-nav-container .toggle-button')
         .click({ force: true })
         .should('have.attr', 'aria-expanded', 'false')
         .get('.sliding-sidebar-ui-container')
-        .should('have.class', 'collapse-nav')
-        .end();
+        .should('have.class', 'collapse-nav');
 }
 
 /** Include a grouping term → sub-terms should all be selected */
@@ -400,7 +385,7 @@ function stepFacetIncludeGrouping(caps) {
 
     visitBrowseByFile()
         .get('.facets-header .facets-title')
-        .should('have.text', 'Included Properties').end()
+        .should('have.text', 'Included Properties')
         .get('.facet[data-field="assays.display_title"]')
         .then(($facet) => {
             if ($facet.hasClass('closed')) {
@@ -429,16 +414,15 @@ function stepFacetIncludeGrouping(caps) {
                                 const subTermKey = t.text();
                                 subTerms.push(subTermKey);
                                 expect(subTermKey).to.not.be.empty;
-                            }).end();
+                            });
                         })
                         .then(() => {
                             expect(subTerms.length).to.be.greaterThan(0);
                         });
-                })
-                .end();
+                });
 
             // Click the grouping term → all sub-terms should be selected
-            cy.wrap($term).click().end().then(() => {
+            cy.wrap($term).click().then(() => {
                 cy.document()
                     .its('body')
                     .find(`.facet[data-field="assays.display_title"] .facet-list-element[data-grouping-key="${groupingTermKey}"].selected a`)
@@ -447,15 +431,14 @@ function stepFacetIncludeGrouping(caps) {
                             const subTermKey = t.text();
                             subTermsSelected.push(subTermKey);
                             expect(subTermKey).to.not.be.empty;
-                        }).end();
+                        });
                     })
                     .then(() => {
                         expect(subTerms.length).to.equal(subTermsSelected.length);
                         cy.wrap(subTerms).should('deep.equal', subTermsSelected);
                     });
             });
-        })
-        .end();
+        });
 
         // workaround for stepFacetExcludeGrouping step to start fresh otherwise the facets state is preserved
         goto('/');
@@ -475,17 +458,14 @@ function stepFacetExcludeGrouping(caps) {
         .get('.facets-header button', { scrollBehavior: false })
         .eq(1)
         .click()
-        .end()
         .get('.facets-header .facets-title')
         .should('have.text', 'Excluded Properties')
-        .end()
         .get('.facet[data-field="assays.display_title"]')
         .then(($facet) => {
             if ($facet.hasClass('closed')) {
                 cy.wrap($facet).find('h5').click();
             }
         })
-        .end()
         .get('.facet[data-field="assays.display_title"] .facet-list-element[data-is-grouping="true"] a')
         .eq(0)
         .within(($term) => {
@@ -507,16 +487,15 @@ function stepFacetExcludeGrouping(caps) {
                                 const subTermKey = t.text();
                                 subTerms.push(subTermKey);
                                 expect(subTermKey).to.not.be.empty;
-                            }).end();
+                            });
                         })
                         .then(() => {
                             expect(subTerms.length).to.be.greaterThan(0);
                         });
-                })
-                .end();
+                });
 
             // Click the grouping term (all sub-terms should be omitted)
-            cy.wrap($term).click().end().then(() => {
+            cy.wrap($term).click().then(() => {
                 cy.document()
                     .its('body')
                     .find(`.facet[data-field="assays.display_title"] .facet-list-element[data-grouping-key="${groupingTermKey}"].omitted a`)
@@ -525,15 +504,18 @@ function stepFacetExcludeGrouping(caps) {
                             const subTermKey = t.text();
                             subTermsSelected.push(subTermKey);
                             expect(subTermKey).to.not.be.empty;
-                        }).end();
+                        });
                     })
                     .then(() => {
                         expect(subTerms.length).to.equal(subTermsSelected.length);
                         cy.wrap(subTerms).should('deep.equal', subTermsSelected);
                     });
             });
-        })
-        .end();
+        });
+
+    // same workaround as in stepFacetIncludeGrouping: start the next step (facet chart) fresh,
+    // otherwise the excluded grouping term is preserved and changes the bar plot
+    goto('/');
 }
 
 function stepTissueTypeFilterTests(caps) {
@@ -547,7 +529,8 @@ function stepTissueTypeFilterTests(caps) {
     visitBrowseByFile().then(() => {
         waitForFileFacetBarPlotReady();
         tissueTypeFilterOptions.forEach(({ buttonText, expectedCategory }) => {
-            cy.contains('#facet-charts-container button', buttonText)
+            // the previous filter's chart refresh can still be replacing the buttons
+            cy.contains('#facet-charts-container button', buttonText, { timeout: 30000 })
                 .should('be.visible')
                 .click({ force: true });
 
@@ -577,26 +560,23 @@ function stepFacetChartBarPlotTests(caps) {
             waitForFileFacetBarPlotReady();
             cy.get('#select-barplot-field-1')
                 .should('contain', 'Sequencer')
-                .end()
                 .get('#select-barplot-field-0')
-                .should('contain', 'Tissue')
-                .end();
+                .should('contain', 'Tissue');
 
-            cy.window().scrollTo(0, 0).end()
+            cy.window().scrollTo(0, 0)
                 .get('.bar-plot-chart .chart-bar')
                 .its('length')
                 .should('be.gte', 10)
-                .end()
                 // A likely-to-be-here Bar Section - 3AL - Brain, Temporal Lobe x Illumina NovaSeq X Plus
                 .get('.bar-plot-chart .chart-bar[data-term="3AL - Brain, Temporal Lobe"] .bar-part[data-term="Illumina NovaSeq X Plus"]').then(($barPart) => {
                     const expectedFilteredResults = parseInt($barPart.attr('data-count'));
                     expect(expectedFilteredResults).to.be.greaterThan(10);
                     expect(expectedFilteredResults).to.be.lessThan(500);
-                    return cy.window().scrollTo('top').end()
-                        .get('.bar-plot-chart .chart-bar[data-term="3A - Whole Blood"] .bar-part[data-term="ONT PromethION 24"]').should('have.attr', 'data-count').end()
-                        .wrap($barPart).hoverIn().end()
-                        .get('.cursor-component-root .details-title').should('contain', 'Illumina NovaSeq X Plus').end()
-                        .get('.cursor-component-root .detail-crumbs .crumb').should('contain', '3AL - Brain, Temporal Lobe').end()
+                    return cy.window().scrollTo('top')
+                        .get('.bar-plot-chart .chart-bar[data-term="3A - Whole Blood"] .bar-part[data-term="ONT PromethION 24"]').should('have.attr', 'data-count')
+                        .wrap($barPart).hoverIn()
+                        .get('.cursor-component-root .details-title').should('contain', 'Illumina NovaSeq X Plus')
+                        .get('.cursor-component-root .detail-crumbs .crumb').should('contain', '3AL - Brain, Temporal Lobe')
                         .get('.cursor-component-root .details .text-end').invoke('text').then(text => {
                             const number = parseInt(text, 10);
                             expect(number).to.eq(expectedFilteredResults);
@@ -605,20 +585,20 @@ function stepFacetChartBarPlotTests(caps) {
                             // See https://github.com/cypress-io/cypress/issues/2353#issuecomment-413347535
                             return cy.location('search').then((previousSearch) => {
                                 return cy.window().then((w) => {
-                                w.scrollTo(0, 0); }).end()
-                                .wrap($barPart, { force: true }).scrollToCenterElement().trigger('mouseover', { force: true }).trigger('mousemove', { force: true }).wait(300).click({ force: true }).end()
+                                w.scrollTo(0, 0); })
+                                .wrap($barPart, { force: true }).scrollToCenterElement().trigger('mouseover', { force: true }).trigger('mousemove', { force: true }).wait(300).click({ force: true })
                                 .get('.cursor-component-root .actions.buttons-container .btn-primary')
                                 .should('contain', "Explore")
-                                .click({ force: true }).end() // Browser will scroll after click itself (e.g. triggered by app)
+                                .click({ force: true }) // Browser will scroll after click itself (e.g. triggered by app)
                                 .location('search', { timeout: 20000 })
                                 .should((currentSearch) => {
                                     expect(currentSearch).to.not.equal(previousSearch);
                                     expect(decodeSearchString(currentSearch)).to.include('sample_summary.tissues=3AL - Brain, Temporal Lobe');
-                                }).end()
-                                .get('#slow-load-container').should('not.have.class', 'visible').end()
+                                })
+                                .get('#slow-load-container').should('not.have.class', 'visible')
                                 .searchPageTotalResultCount().then((totalCount) => {
                                     expect(totalCount).to.equal(expectedFilteredResults);
-                                    cy.get('.bar-plot-chart .chart-bar .bar-part').should('have.length', 1).end();
+                                    cy.get('.bar-plot-chart .chart-bar .bar-part').should('have.length', 1);
                                 });
                             });
                         });

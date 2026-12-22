@@ -1,9 +1,25 @@
 from pyramid.httpexceptions import HTTPUnauthorized
+from snovault.authentication import get_jwt_from_auth_header
 from snovault.project.authentication import SnovaultProjectAuthentication
+
+from ..authentication import SMAHTAuth0AuthenticationPolicy, email_is_not_restricted
 
 
 class SMAHTProjectAuthentication(SnovaultProjectAuthentication):
     def login(self, context, request, *, samesite):
+        """ Refuses a restricted email address before snovault saves the token as the session cookie.
+
+            The authentication policy rejects every request that carries a restricted user's token,
+            so a saved cookie would fail each page load until the token expired. A token that does
+            not verify is still saved, as before, and later requests treat it as expired.
+        """
+        # Read the token the same way snovault's login does
+        token = get_jwt_from_auth_header(request)
+        if token is None:
+            token = request.json_body.get('id_token')
+        jwt_info = SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) if token else None
+        if jwt_info:
+            email_is_not_restricted(request.registry, jwt_info)
         return super().login(context, request, samesite=samesite)
 
     def namespaced_authentication_policy_authenticated_userid(self, namespaced_authentication_policy, request,

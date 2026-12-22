@@ -84,7 +84,7 @@ function goto(url = '/', headers = cypressVisitHeaders) {
 
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 
 function logoutIfNeeded(roleKey) {
@@ -135,8 +135,8 @@ function checkNotLoggedInAlert(caps) {
 function stepItemSearchFlow(caps) {
     // 1) Land on /search/?type=Item and ensure there is plenty of data
     cy.visit('/search/', { headers: cypressVisitHeaders });
-    cy.location('search').should('include', 'type=Item').end();
-    cy.get('div.search-result-row.loading').should('not.exist').end();
+    cy.location('search').should('include', 'type=Item');
+    cy.get('div.search-result-row.loading').should('not.exist');
     cy.get('.search-results-container .search-result-row')
         .its('length')
         .should('be.at.least', 10);
@@ -149,7 +149,9 @@ function stepItemSearchFlow(caps) {
         .each(($el) => cy.wrap($el).should('contain.text', 'File'));
     cy.get('.facet-list-element[data-key]').should('not.contain.text', 'Item');
     cy.get('li[data-key="File"] a').click();
-    cy.get('#page-title-container .page-title').should('contain', 'File');
+    // a search across all files; can take long on a busy server (upper bound, ends as soon as loaded)
+    cy.location('search', { timeout: 60000 }).should('include', 'type=File');
+    cy.get('#page-title-container .page-title', { timeout: 60000 }).should('contain', 'File');
 
     // 3) Columns panel: hide a column → verify removed; then show it back → verify re-appears
     cy.get('.above-results-table-row button[data-tip="Configure visible columns"]')
@@ -252,7 +254,8 @@ function stepItemSearchFlow(caps) {
                 // Open batch download modal and verify selected size equals the file size
                 cy.get('#download_tsv_multiselect').should('not.be.disabled').click({ force: true });
                 cy.get('div.modal.batch-files-download-modal').should('have.class', 'show');
-                cy.get('.tsv-metadata-stat .icon-circle-notch').should('not.exist');
+                // the modal fetches the selected files' metadata; slow under load
+                cy.get('.tsv-metadata-stat .icon-circle-notch', { timeout: 60000 }).should('not.exist');
                 cy.get('.tsv-metadata-stat-title').each(($title) => {
                     if ($title.text().trim() === 'Selected Files Size') {
                         cy.wrap($title)
@@ -332,7 +335,7 @@ function stepItemSearchFlow(caps) {
  */
 function stepPageSearchFlow(caps) {
     cy.visit('/pages', { headers: cypressVisitHeaders }); // should redirect to ?type=Page
-    cy.location('search').should('include', 'type=Page').end();
+    cy.location('search').should('include', 'type=Page');
     cy.location('pathname').should('include', '/search/');
     cy.get('.search-results-container .search-result-row')
         .its('length')
@@ -344,7 +347,7 @@ function stepPageSearchFlow(caps) {
  */
 function stepFileSearchFlow(caps) {
     cy.visit('/files/', { headers: cypressVisitHeaders });
-    cy.location('search').should('include', 'type=File').end();
+    cy.location('search').should('include', 'type=File');
     cy.location('pathname').should('include', '/search/');
 
     cy.get('.headers-columns-overflow-container .columns .search-headers-column-block[data-field="data_type"]')

@@ -1,9 +1,31 @@
 import React from 'react';
 import { LocalizedTime } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/LocalizedTime';
 import { RightArrowIcon } from '../../util/icon';
+import { JWT } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 
 // Default announcement data
 const announcements = [
+    {
+        type: 'feature',
+        title: 'Data Release Mailing List',
+        date: '2026-08-27',
+        body: (session, userId) => (
+            <span>
+                The SMaHT Data Portal now supports{' '}
+                <b>monthly email notifications</b> for new data releases. To
+                subscribe, visit your{' '}
+                {userId ? (
+                    <>
+                        {' '}
+                        <a href={`/users/${userId}/`}>Profile page</a>
+                    </>
+                ) : (
+                    <>Profile page</>
+                )}{' '}
+                after logging in.
+            </span>
+        ),
+    },
     {
         type: 'warning',
         title: 'New Access Regulation',
@@ -36,48 +58,48 @@ const AnnouncementCard = ({
     body = '',
     footer = null,
     date = null,
-}) => {
-    return (
-        <div className={`announcement-container ${type}`}>
-            <h5 className="header">
-                {title}
-                {date ? (
-                    <LocalizedTime
-                        timestamp={date}
-                        formatType="date-sm-compact"
-                    />
-                ) : null}
-            </h5>
-            <div className="body">{body}</div>
-            {footer ? <div className="footer">{footer}</div> : null}
+    session = false,
+    userId = null,
+}) => (
+    <div className={`announcement-container ${type}`}>
+        <h5 className="header">
+            {title}
+            {date ? (
+                <LocalizedTime
+                    timestamp={date}
+                    formatType="date-sm-compact"
+                />
+            ) : null}
+        </h5>
+        <div className="body">
+            {typeof body === 'function' ? body(session, userId) : body}
         </div>
-    );
-};
+        {footer ? <div className="footer">{footer}</div> : null}
+    </div>
+);
 
 /**
  * AnnouncementsSection component displays the announcements section.
  * @returns { JSX.Element } - The rendered AnnouncementsSection component.
  */
-export const AnnouncementsSection = () => {
-    return (
-        <div className="announcements section">
-            <h3 className="section-header">Announcements</h3>
-            <div className="section-body-container">
-                <div className="section-body">
-                    {announcements.map((announcement, i) => {
-                        return (
-                            <AnnouncementCard
-                                key={i}
-                                title={announcement.title}
-                                body={announcement.body}
-                                footer={announcement.footer}
-                                type={announcement.type}
-                                date={announcement.date}
-                            />
-                        );
-                    })}
-                </div>
+export const AnnouncementsSection = ({ session }) => (
+    <div className="announcements section">
+        <h3 className="section-header">Announcements</h3>
+        <div className="section-body-container">
+            <div className="section-body">
+                {announcements.map((announcement, i) => (
+                    <AnnouncementCard
+                        key={i}
+                        title={announcement.title}
+                        body={announcement.body}
+                        footer={announcement.footer}
+                        type={announcement.type}
+                        date={announcement.date}
+                        session={session}
+                        userId={JWT?.getUserInfo()?.details?.uuid}
+                    />
+                ))}
             </div>
         </div>
-    );
-};
+    </div>
+);

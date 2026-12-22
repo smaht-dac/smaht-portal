@@ -64,7 +64,7 @@ const ROLE_MATRIX = {
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
     if (caps.isAuthenticated) {
-        cy.loginSMaHT(roleKey).end();
+        cy.loginSMaHT(roleKey);
     }
 }
 
@@ -80,17 +80,16 @@ function openProfileMenuOrAssertForbidden(caps) {
     if (!caps.canSeeProfile) {
         // visit PROFILE_URL directly and get 403 error
         cy.visit(PROFILE_URL, { headers: cypressVisitHeaders, failOnStatusCode: false });
-        cy.get('body').should('contain', '403').and('contain', 'Not logged in').end();
+        cy.get('body').should('contain', '403').and('contain', 'Not logged in');
 
         return;
     }
 
     // If profile is allowed, open the dropdown and click Profile
-    cy.get(navUserAcctDropdownBtnSelector).click().end()
+    cy.get(navUserAcctDropdownBtnSelector).click()
         .get('#overlays-container .big-dropdown-menu .help-menu-tree .level-1-title-container')
         .contains('a', 'Profile')
-        .click()
-        .end();
+        .click();
 }
 
 // Validate profile details (name, consortia, submission center)
@@ -98,16 +97,14 @@ function assertProfileBasics(caps) {
     if (!caps.canSeeProfile) return;
 
     cy.get('.page-container .user-info h1.user-title')
-        .should('contain', 'Cypress')
-        .end();
+        .should('contain', 'Cypress');
 
     if (caps.expectedConsortia) {
         const selector = caps.expectedConsortia === NO_VIEW_PERMISSIONS_TEXT
             ? '.page-container .organizations #consortia li em'
             : '.page-container .organizations #consortia li a';
         cy.get(selector)
-            .should('contain', caps.expectedConsortia)
-            .end();
+            .should('contain', caps.expectedConsortia);
     } else {
         cy.get('.page-container .organizations #consortia li').should('not.exist');
     }
@@ -117,8 +114,7 @@ function assertProfileBasics(caps) {
             ? '.page-container .organizations #submission_centers li em'
             : '.page-container .organizations #submission_centers li a';
         cy.get(selector)
-            .should('contain', caps.expectedSubmissionCenter)
-            .end();
+            .should('contain', caps.expectedSubmissionCenter);
     } else {
         cy.get('.page-container .organizations #submission_centers li')
             .should('have.length.at.least', 0);
@@ -143,17 +139,17 @@ function maybeAddAndRemoveAccessKey(caps) {
     }
 
     // Full add/remove key workflow for allowed roles
-    cy.get('.page-container .access-keys-container h3').should('contain', "Access Keys").end()
-        .get('.page-container .access-keys-container #add-access-key').scrollToCenterElement().click({ force: true }).end()
-        .get('.modal-body').should('contain', 'Access Key ID').should('contain', 'Secret Access Key').end()
+    cy.get('.page-container .access-keys-container h3').should('contain', "Access Keys")
+        .get('.page-container .access-keys-container #add-access-key').scrollToCenterElement().click({ force: true })
+        .get('.modal-body').should('contain', 'Access Key ID').should('contain', 'Secret Access Key')
         .get('.modal-body div.row:first-of-type code').invoke('text').then((accessKeyID) =>
             cy
-                .get('.fade.show.modal-backdrop').click({ force: true }).end()
+                .get('.fade.show.modal-backdrop').click({ force: true })
                 // Verify key appears in table
-                .get('.page-container .access-keys-container').should('contain', accessKeyID).end()
+                .get('.page-container .access-keys-container').should('contain', accessKeyID)
                 // Delete the key
-                .get('.page-container .access-keys-container .access-keys-table tr:first-child .access-key-buttons .btn-danger').click().end()
-                .get('.fade.show.modal-backdrop').click({ force: true }).end()
+                .get('.page-container .access-keys-container .access-keys-table tr:first-child .access-key-buttons .btn-danger').click()
+                .get('.fade.show.modal-backdrop').click({ force: true })
                 // Verify removal
                 .get('.page-container .access-keys-container').should('not.contain', accessKeyID)
         );

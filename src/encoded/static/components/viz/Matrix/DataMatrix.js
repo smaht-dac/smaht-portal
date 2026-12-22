@@ -4,12 +4,13 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import _ from 'underscore';
 import ReactTooltip from 'react-tooltip';
+import { Dropdown } from 'react-bootstrap';
 import { console, ajax, JWT } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { IconToggle } from '@hms-dbmi-bgm/shared-portal-components/es/components/forms/components/Toggle';
 import { FacetList, generateNextHref } from '@hms-dbmi-bgm/shared-portal-components/es/components/browse/components/FacetList';
-import { VisualBody } from './StackedBlockVisual';
+import { toPng } from 'html-to-image';
+import { VisualBody, buildMatrixExportData } from './StackedBlockVisual';
 import { DataMatrixConfigurator, updateColorRanges } from './DataMatrixConfigurator';
-import { Term } from './../../util/Schemas';
 import { compareTissueFacetTerms } from '../../util/data';
 import { FILE_BROWSE_HIDE_FACETS } from '../../browse/BrowseView';
 import { termTransformFxnWithOverrides } from '../../browse/SearchView';
@@ -20,6 +21,18 @@ export function isLocalEnv() {
             window.location.href.indexOf('127.0.0.1') >= 0;
     }
     return false;
+}
+
+/**
+ * Filename-safe timestamp in the browser's local time (not UTC), e.g. "2026-07-19T15-04-03-685".
+ * `toISOString()` always reports UTC, which reads as the wrong time-of-day to a user exporting
+ * a file in their own timezone.
+ */
+function getLocalTimestampForFilename() {
+    const pad = (n, len = 2) => String(n).padStart(len, '0');
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T` +
+        `${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
 }
 
 export default class DataMatrix extends React.PureComponent {
@@ -43,12 +56,25 @@ export default class DataMatrix extends React.PureComponent {
         'donorTissueAssay',
         'overallCounts',
         'rawRegularCountOverrides',
+        'rowGroups',
         'rowGroupsExtended',
         'rowSummaryCountsByGroup',
         'totalFiles',
-        'facetsForPanel',
-        'facetFiltersForPanel'
+        'summaryFacets',
+        'resolvedValueChangeMap'
     ];
+
+    // Facets whose counts feed the matrix row summaries. The matrix request computes only these;
+    // the full facet list for the left panel is loaded separately (see loadPanelFacets).
+    static SUMMARY_FACET_FIELDS = ['donors.display_title', 'dataset'];
+
+    static withoutQueryParams(href, params) {
+        const [path, query = ''] = href.split('?');
+        const searchParams = new URLSearchParams(query);
+        _.forEach(params, (param) => searchParams.delete(param));
+        const queryString = searchParams.toString();
+        return queryString ? `${path}?${queryString}` : path;
+    }
 
     static isPlainObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 
@@ -117,19 +143,19 @@ export default class DataMatrix extends React.PureComponent {
     };
     static DEFAULT_COLUMN_GROUPS = {
         "Bulk WGS": {
-            "values": ['WGS - Illumina', 'WGS - PacBio', 'WGS - Standard ONT', 'WGS - UltraLong ONT', 'WGS - Element AVITI', 'Fiber-Seq'],
+            "values": ['WGS - Illumina', 'WGS - PacBio', 'Fiber-seq', 'WGS - Standard ONT', 'WGS - UltraLong ONT', 'WGS - Element AVITI', 'WGS - MGI', 'WGS - Ultima Genomics', 'SBX-D - Roche'],
             "backgroundColor": "#e04141",
             "textColor": "#ffffff",
             "shortName": "WGS"
         },
         "RNA-seq": {
-            "values": ['RNA-Seq - Illumina', 'Kinnex'],
+            "values": ['RNA-seq - Illumina', 'Kinnex'],
             "backgroundColor": "#ad48ad",
             "textColor": "#ffffff",
             "shortName": "RNA"
         },
         "Duplex-seq": {
-            "values": ['NanoSeq', 'CODEC', 'ppmSeq', 'VISTA-Seq', 'CompDuplex-Seq', 'HiDEF-seq'],
+            "values": ['NanoSeq', 'CODEC', 'ppmSeq', 'META-VISTA-seq', 'CompDuplex-Seq', 'HiDEF-seq'],
             "backgroundColor": "#2b4792",
             "textColor": "#ffffff",
             "shortName": "Dupl"
@@ -140,17 +166,17 @@ export default class DataMatrix extends React.PureComponent {
             "textColor": "#ffffff",
             "shortName": "scWGS"
         },
-        "Targeted Seq": {
-            "values": ['HAT-Seq', 'L1-ONT', 'TEnCATS'],
-            "backgroundColor": "#e1d567",
-            "textColor": "#ffffff",
-            "shortName": "Tgtd"
-        },
         "Single-cell RNA-Seq": {
             "values": ['snRNA-Seq', 'Slide-tags snRNA-Seq', 'STORM-Seq', 'Tranquil-Seq', '10X Genomics Xenium'],
             "backgroundColor": "#d0b284",
             "textColor": "#ffffff",
             "shortName": "scRNA"
+        },
+        "Targeted Seq": {
+            "values": ['HAT-Seq', 'L1-ONT', 'TEnCATS'],
+            "backgroundColor": "#e1d567",
+            "textColor": "#ffffff",
+            "shortName": "Target"
         },
         "Other": {
             "values": ['Hi-C', 'scDip-C', 'Strand-Seq', 'ATAC-Seq', 'NT-Seq', 'varCUT&Tag', 'GoT-ChA'],
@@ -202,33 +228,16 @@ export default class DataMatrix extends React.PureComponent {
         },
         "valueChangeMap": {
             "assay": {
-                "scDip-C - Illumina": "scDip-C",
                 "CompDuplex-seq - Illumina": "CompDuplex-Seq",
-                "Kinnex - PacBio": "Kinnex",
-                "Fiber-seq - PacBio": "Fiber-Seq",
-                "Fiber-seq - Illumina": "Fiber-Seq",
-                "Fiber-seq - ONT": "Fiber-Seq",
-                "RNA-seq - Illumina": "RNA-Seq - Illumina",
-                "NanoSeq - Illumina": "NanoSeq",
-                "ATAC-seq - Illumina": "ATAC-Seq",
-                "varCUT&Tag - Illumina": "varCUT&Tag",
-                "VISTA-seq - Illumina": "VISTA-Seq",
-                "scVISTA-seq - Illumina": "VISTA-Seq",
-                "Microbulk VISTA-seq - Illumina": "VISTA-Seq",
-                "CODEC - Illumina": "CODEC",
+                "scMETA-VISTA-seq - Illumina": "META-VISTA-seq",
+                "Microbulk META-VISTA-seq - Illumina": "META-VISTA-seq",
                 "Single-cell MALBAC WGS - ONT": "MALBAC-amplified WGS",
                 "Single-cell MALBAC WGS - Illumina": "MALBAC-amplified WGS",
                 "Single-cell PTA WGS - ONT": "PTA-amplified WGS",
                 "Single-cell PTA WGS - Illumina": "PTA-amplified WGS",
-                "TEnCATS - ONT": "TEnCATS",
                 "WGS - ONT": "WGS - Standard ONT",
                 "WGS - Element": "WGS - Element AVITI",
                 "Ultra-Long WGS - ONT": "WGS - UltraLong ONT",
-                "HiDEF-seq - Illumina": "HiDEF-seq",
-                "HiDEF-seq - PacBio": "HiDEF-seq",
-                "Hi-C - Illumina": "Hi-C",
-                "Hi-C - PacBio": "Hi-C",
-                "Hi-C - ONT": "Hi-C",
             },
             "tissue": {
                 "endocrine pancreas": "Endocrine pancreas",
@@ -241,6 +250,7 @@ export default class DataMatrix extends React.PureComponent {
                 "colo829bl": "COLO829BL",
                 "colo829blt_50to1": "COLO829BLT50",
                 "colo829blt_in_silico": "In silico BLT50",
+                "colo829_vai": "COLO829VAI",
                 "colo829_snv_indel_challenge_data": "Truth Set",
                 "hapmap": "HapMap Mixture",
                 "mei_detection_challenge_data": "Downsampled",
@@ -251,6 +261,7 @@ export default class DataMatrix extends React.PureComponent {
                 "lb_ipsc_52": "LB-LA2 iPSC-52",
                 "lb_ipsc_60": "LB-LA2 iPSC-60",
                 "ipsc_snv_indel_challenge_data": "Truth Set",
+                "hg002": "HG002",
             }
         },
         "resultItemPostProcessFuncKey": null, // function to process result item after they are loaded
@@ -325,6 +336,7 @@ export default class DataMatrix extends React.PureComponent {
         "baseBrowseFilesPath": "/browse/",
         "showCountFor": false,
         "showMatrixModeTabs": true,
+        "matrixModeTabs": null, // subset of MATRIX_MODES values to render as mode tabs (null = all)
         "showUniqueDonorsAssayBand": true,
         "dedupeBenchmarkingDsaAcrossTissues": false,
         "showFacetTermsPanel": false,
@@ -391,6 +403,7 @@ export default class DataMatrix extends React.PureComponent {
         'baseBrowseFilesPath': PropTypes.string,
         'showCountFor': PropTypes.bool,
         'showMatrixModeTabs': PropTypes.bool,
+        'matrixModeTabs': PropTypes.arrayOf(PropTypes.oneOf(_.values(DataMatrix.MATRIX_MODES))),
         'showUniqueDonorsAssayBand': PropTypes.bool,
         'dedupeBenchmarkingDsaAcrossTissues': PropTypes.bool,
         'showFacetTermsPanel': PropTypes.bool,
@@ -471,9 +484,117 @@ export default class DataMatrix extends React.PureComponent {
             ? `${assayValue} - ${platformValue}`
             : assayValue;
 
-        return assayValueChangeMap[assayWithPlatform]
-            || assayValueChangeMap[assayValue]
+        return DataMatrix.getIgnoreCase(assayValueChangeMap, assayWithPlatform)
+            || DataMatrix.getIgnoreCase(assayValueChangeMap, assayValue)
             || assayWithPlatform;
+    }
+
+    /** Returns the key of `map` matching `key` ignoring case; an exact key match wins over a case-insensitive one. */
+    static findKeyIgnoreCase(map, key) {
+        if (!map || typeof key !== 'string') return undefined;
+        if (Object.prototype.hasOwnProperty.call(map, key)) return key;
+        const lowerKey = key.toLowerCase();
+        return _.find(_.keys(map), (mapKey) => mapKey.toLowerCase() === lowerKey);
+    }
+
+    /** Case-insensitive map lookup; an exact key match wins over a case-insensitive one. */
+    static getIgnoreCase(map, key) {
+        const matchedKey = DataMatrix.findKeyIgnoreCase(map, key);
+        return typeof matchedKey === 'undefined' ? undefined : map[matchedKey];
+    }
+
+    /**
+     * Fallback for composite "{base}{valueDelimiter}{suffix}" values (e.g. "Hi-C - NewSequencer") that have
+     * no explicit changeMap entry and are not listed in any column group: drop the suffix (e.g. sequencer)
+     * and retry the column group lookup with the base value, the base value's own mapping, or the single
+     * target shared by the base value's existing mappings (e.g. "Fiber-seq - *" -> "Fiber-Seq"). Targets that
+     * are themselves suffix-specific (e.g. "WGS - ONT" -> "WGS - Standard ONT") are never inferred.
+     * All comparisons ignore case.
+     * @param {Map<string, string>} columnGroupValues lower-cased column group value -> its column group spelling
+     * @returns {string|null} column group value (in column group spelling) to display under, or null if nothing matches
+     */
+    /**
+     * Whether a (fieldChangeMap-renamed) result row satisfies a row group's customUrlParams, e.g. "dataset!=tissue".
+     * Returns null when the row lacks a field the params filter on, so it is never assigned on missing data.
+     */
+    static rowMatchesCustomUrlParams(row, customUrlParams, fieldChangeMap = {}) {
+        if (!row || typeof customUrlParams !== 'string' || !customUrlParams) return null;
+        const conditions = _.compact(_.map(customUrlParams.split('&'), (part) => {
+            const match = part.match(/^([^!=]+)(!?)=(.*)$/);
+            if (!match) return null;
+            const [, facetField, negation, term] = match;
+            return { facetField: decodeURIComponent(facetField), negate: negation === '!', term: decodeURIComponent(term.replace(/\+/g, ' ')) };
+        }));
+        if (conditions.length === 0) return null;
+        const rowFieldByFacetField = _.invert(fieldChangeMap || {});
+        const byField = _.groupBy(conditions, 'facetField');
+        let matches = true;
+        _.forEach(byField, (fieldConditions, facetField) => {
+            const rowField = rowFieldByFacetField[facetField] || facetField;
+            if (typeof row[rowField] === 'undefined' || row[rowField] === null) {
+                matches = null;
+                return;
+            }
+            if (matches === null) return;
+            const rowValues = Array.isArray(row[rowField]) ? row[rowField] : [row[rowField]];
+            const positiveTerms = _.pluck(_.where(fieldConditions, { negate: false }), 'term');
+            const negativeTerms = _.pluck(_.where(fieldConditions, { negate: true }), 'term');
+            if (positiveTerms.length > 0 && _.intersection(rowValues, positiveTerms).length === 0) matches = false;
+            if (_.intersection(rowValues, negativeTerms).length > 0) matches = false;
+        });
+        return matches;
+    }
+
+    /**
+     * Adds top-level row values that are not listed in any row group (e.g. a newly released cell line dataset)
+     * to the single row group whose customUrlParams all of the value's rows satisfy, so they don't end up in a
+     * separate N/A section while that group's browse link already includes their files.
+     * @returns {Object|null} extended row groups, or null if nothing was added
+     */
+    static assignUngroupedRowsToRowGroups(rows, rowGroups, primaryGroupingProp, fieldChangeMap) {
+        if (!rowGroups || !primaryGroupingProp || !Array.isArray(rows)) return null;
+        const groupedValues = new Set(_.flatten(_.map(_.values(rowGroups), (group) => group?.values || [])));
+        const matchedGroupsByValue = {};
+        _.forEach(rows, (row) => {
+            const value = row?.[primaryGroupingProp];
+            if (typeof value !== 'string' || !value || value === 'No value' || groupedValues.has(value)) return;
+            const matchedGroups = _.filter(_.keys(rowGroups), (groupKey) => (
+                DataMatrix.rowMatchesCustomUrlParams(row, rowGroups[groupKey]?.customUrlParams, fieldChangeMap) === true
+            ));
+            // Rows without a single matching group (or missing the filtered fields) make the value ambiguous
+            matchedGroupsByValue[value] = (matchedGroupsByValue[value] || []).concat(matchedGroups.length === 1 ? matchedGroups : [null]);
+        });
+        const additions = {};
+        _.forEach(matchedGroupsByValue, (matchedGroups, value) => {
+            const uniqueGroups = _.uniq(matchedGroups);
+            if (uniqueGroups.length === 1 && uniqueGroups[0]) {
+                additions[uniqueGroups[0]] = (additions[uniqueGroups[0]] || []).concat([value]);
+            }
+        });
+        if (_.keys(additions).length === 0) return null;
+        return _.mapObject(rowGroups, (group, groupKey) => (
+            additions[groupKey] ? { ...group, values: [...(group?.values || []), ...additions[groupKey]] } : group
+        ));
+    }
+
+    static resolveCompositeValueByColumnGroups(value, changeMap = {}, columnGroupValues = new Map(), valueDelimiter = null) {
+        if (!valueDelimiter || typeof valueDelimiter !== 'string' || typeof value !== 'string') return null;
+        const toColumnGroupValue = (candidate) => (typeof candidate === 'string' && columnGroupValues.get(candidate.toLowerCase())) || null;
+        if (DataMatrix.getIgnoreCase(changeMap, value) || toColumnGroupValue(value)) return null;
+        const splitIdx = value.lastIndexOf(valueDelimiter);
+        if (splitIdx <= 0) return null;
+
+        const baseValue = value.slice(0, splitIdx);
+        const siblingPrefix = (baseValue + valueDelimiter).toLowerCase();
+        const siblingTargets = _.uniq(_.map(
+            _.filter(_.pairs(changeMap), ([key]) => key.toLowerCase().indexOf(siblingPrefix) === 0),
+            ([, target]) => (typeof target === 'string' ? target.toLowerCase() : target)
+        ));
+        const siblingTarget = (siblingTargets.length === 1 && typeof siblingTargets[0] === 'string' && siblingTargets[0].indexOf(valueDelimiter) === -1)
+            ? siblingTargets[0]
+            : null;
+        const candidates = [baseValue, DataMatrix.getIgnoreCase(changeMap, baseValue), siblingTarget];
+        return _.reduce(candidates, (found, candidate) => found || toColumnGroupValue(candidate), null);
     }
 
     getColorRanges({ colorRangeBaseColor, colorRangeSegments, colorRangeSegmentStep }) {
@@ -505,6 +626,9 @@ export default class DataMatrix extends React.PureComponent {
         this.onRefreshActiveTab = this.onRefreshActiveTab.bind(this);
         this.getTabCacheSignature = this.getTabCacheSignature.bind(this);
         this.onDonorTissueAssayChange = this.onDonorTissueAssayChange.bind(this);
+        this.onExportJson = this.onExportJson.bind(this);
+        this.onExportScreenshot = this.onExportScreenshot.bind(this);
+        this.matrixCaptureEl = null;
         this.onFacetFilter = this.onFacetFilter.bind(this);
         this.onFacetFilterMultiple = this.onFacetFilterMultiple.bind(this);
         this.onFacetClearFilters = this.onFacetClearFilters.bind(this);
@@ -516,7 +640,10 @@ export default class DataMatrix extends React.PureComponent {
         const initialState = {
             "mounted": false,
             "isFetching": false,
+            "isScreenshotting": false,
             "_results": null,
+            // valueChangeMap extended with composite values resolved at load time (see resolveCompositeValueByColumnGroups)
+            "resolvedValueChangeMap": null,
             "query": props.query,
             "baseRowAggFields": props.query && props.query.rowAggFields ? props.query.rowAggFields : null,
             "baseColumnAggFields": props.query && props.query.columnAggFields ? props.query.columnAggFields : null,
@@ -560,8 +687,10 @@ export default class DataMatrix extends React.PureComponent {
             "matrixMode": normalizedInitialMatrixMode,
             "donorTissueAssay": DataMatrix.DONOR_TISSUE_ALL_ASSAYS,
             "availableDonorTissueAssays": [],
+            "summaryFacets": [],
             "facetsForPanel": [],
             "facetFiltersForPanel": [],
+            "isLoadingPanelFacets": false,
             "facetNavigationHref": props.query && props.query.url ? props.query.url : null
         };
         if (normalizedInitialMatrixMode !== DataMatrix.MATRIX_MODES.DONOR_ASSAY) {
@@ -575,6 +704,8 @@ export default class DataMatrix extends React.PureComponent {
         // session / base query), so a filter change invalidates it. The Refresh
         // control bypasses it via loadSearchQueryResults({ forceRefresh: true }).
         this.tabCache = {};
+        // Search context (filters + session) of the last requested panel facets
+        this.panelFacetsKey = null;
         this.state = initialState;
     }
 
@@ -583,6 +714,7 @@ export default class DataMatrix extends React.PureComponent {
             clearTimeout(this.loadingDelayTimeout);
             this.loadingDelayTimeout = null;
         }
+        this.panelFacetsKey = null;
     }
 
     componentDidMount() {
@@ -906,6 +1038,15 @@ export default class DataMatrix extends React.PureComponent {
 
             // Keep raw assay totals for normal columns, but do not leak DSA-like rows
             // back into their parent assay cells. DSA continues to use its own derived path.
+            //
+            // NOTE: a matching exclusion for analysis_details Filtered/Phased ("Variant Call
+            // Sets") rows was tried here and reverted - Duplex-seq assays (NanoSeq/CODEC/
+            // META-VISTA-seq) also carry Filtered/Phased rows that are NOT variant calls, and
+            // excluding them dropped their real files from the override (confirmed via
+            // production export regression: NanoSeq -88, CODEC -100, META-VISTA-seq -68 files).
+            // analysisDerivedColumns's variantCallAnalysisDetails filter is assay-agnostic and
+            // may itself be over-broad, but fixing that needs assay/data_type-aware filtering,
+            // not a blanket analysis_details check here.
             if (isDsaLikeRow && columnValue !== 'DSA') {
                 return memo;
             }
@@ -943,6 +1084,7 @@ export default class DataMatrix extends React.PureComponent {
     loadSearchQueryResults(options = {}) {
         const { forceRefresh = false } = options;
         const requestId = ++this.latestLoadRequestId;
+        this.loadPanelFacets({ forceRefresh });
         // Serve from the per-tab cache when this tab was already loaded under the
         // same filter/session context. Runs before any fetch; bumping requestId
         // above also cancels the commit of any in-flight request for the old tab.
@@ -966,7 +1108,8 @@ export default class DataMatrix extends React.PureComponent {
             debugLoadingDelayMs = 0,
             autoPopulateRowGroupsExtendedMapFields,
             autoPopulateColumnGroupsMapFields,
-            dedupeBenchmarkingDsaAcrossTissues = false
+            dedupeBenchmarkingDsaAcrossTissues = false,
+            valueDelimiter
         } = this.props;
         const {
             query: { url: requestUrl, columnAggFields: propColumnAggFields, rowAggFields: propRowAggFields },
@@ -977,6 +1120,7 @@ export default class DataMatrix extends React.PureComponent {
             autoPopulateRowGroupsProperty,
             rowGroupsExtended,
             columnGroups,
+            baseColumnGroups,
             matrixMode
         } = this.state;
         const commonCallback = (result) => {
@@ -989,6 +1133,53 @@ export default class DataMatrix extends React.PureComponent {
             let transformedData = { all: [], row_totals: [], column_totals: [] };
             const rawProcessedAllRows = [];
             const populatedRowGroups = {}; // not implemented yet
+            // Donor x Tissue columns are germ layers, so resolve assays against the base (assay) column groups there.
+            const assayColumnGroups = (matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE ? baseColumnGroups : columnGroups) || {};
+            // lower-cased value -> column group spelling, so matching ignores case but display follows column groups
+            const assayColumnGroupValues = new Map(_.map(
+                _.flatten(_.map(_.values(assayColumnGroups), (group) => group?.values || [])),
+                (groupValue) => [String(groupValue).toLowerCase(), groupValue]
+            ));
+            const toAssayColumnGroupSpelling = (value) => (typeof value === 'string' && assayColumnGroupValues.get(value.toLowerCase())) || value;
+            // Copy of valueChangeMap keyed by the exact raw values seen in this response (matched ignoring case,
+            // or resolved onto a column group, e.g. "Hi-C - NewSequencer" -> "Hi-C"), with assay targets in column
+            // group spelling. Also passed down so browse URLs can reverse display values back to raw values.
+            const resolvedValueChangeMap = valueChangeMap
+                ? _.mapObject(valueChangeMap, (changeMap, field) => (field === 'assay'
+                    ? _.mapObject(changeMap || {}, toAssayColumnGroupSpelling)
+                    : { ...(changeMap || {}) }))
+                : null;
+            // Raw values actually returned by the backend, per field
+            const seenRawValues = {};
+            const registerRawValue = (field, value) => {
+                const changeMap = resolvedValueChangeMap?.[field];
+                if (!changeMap || typeof value !== 'string') return;
+                seenRawValues[field] = seenRawValues[field] || new Set();
+                seenRawValues[field].add(value);
+                if (Object.prototype.hasOwnProperty.call(changeMap, value)) return;
+                const matchedKey = DataMatrix.findKeyIgnoreCase(changeMap, value);
+                let resolvedValue = typeof matchedKey === 'undefined' ? undefined : changeMap[matchedKey];
+                if (!resolvedValue && field === 'assay') {
+                    resolvedValue = DataMatrix.resolveCompositeValueByColumnGroups(value, changeMap, assayColumnGroupValues, valueDelimiter)
+                        || toAssayColumnGroupSpelling(value);
+                }
+                if (resolvedValue && resolvedValue !== value) {
+                    changeMap[value] = resolvedValue;
+                    // Replace a differently-cased configured key the backend did not return (e.g. "STORM-Seq - Illumina"
+                    // when only "STORM-seq - Illumina" exists), so browse URLs don't reverse to a non-existent value.
+                    if (typeof matchedKey !== 'undefined' && !seenRawValues[field].has(matchedKey)) {
+                        delete changeMap[matchedKey];
+                    }
+                }
+            };
+            const registerRawValues = (row) => {
+                _.forEach(_.keys(resolvedValueChangeMap || {}), (field) => registerRawValue(field, row[field]));
+                // Donor x Tissue combines assay and platform in getMappedAssayDisplayValue
+                if (matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE && typeof row.assay === 'string' && row.platform &&
+                    valueDelimiter && row.assay.indexOf(valueDelimiter) === -1) {
+                    registerRawValue('assay', `${row.assay}${valueDelimiter}${row.platform}`);
+                }
+            };
             // Helper to process each result row
             const processResultRow = (r, transformed) => {
                 let cloned = _.clone(r);
@@ -1004,13 +1195,14 @@ export default class DataMatrix extends React.PureComponent {
                     cloned = DataMatrix.resultItemPostProcessFuncs[resultItemPostProcessFuncKey](cloned);
                 }
                 if (cloned.counts && Number(cloned.counts.files) > 0) {
+                    registerRawValues(cloned);
                     if (typeof cloned.assay === 'string') {
-                        cloned._derivedAssayFamily = (valueChangeMap?.assay || {})[cloned.assay] || cloned.assay;
+                        cloned._derivedAssayFamily = (resolvedValueChangeMap?.assay || {})[cloned.assay] || cloned.assay;
                     }
                     if (typeof cloned.assay === 'string') {
                         cloned.assay = DataMatrix.getMappedAssayDisplayValue(
                             cloned,
-                            valueChangeMap,
+                            resolvedValueChangeMap,
                             matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE
                         );
                     }
@@ -1025,8 +1217,8 @@ export default class DataMatrix extends React.PureComponent {
                             cloned._derivedAssayFamily = cloned.assay;
                         }
                     }
-                    if (valueChangeMap) {
-                        _.forEach(_.pairs(valueChangeMap), ([field, changeMap]) => {
+                    if (resolvedValueChangeMap) {
+                        _.forEach(_.pairs(resolvedValueChangeMap), ([field, changeMap]) => {
                             if (field === 'assay') return;
                             if (typeof cloned[field] === 'string') {
                                 cloned[field] = changeMap[cloned[field]] || cloned[field];
@@ -1057,8 +1249,9 @@ export default class DataMatrix extends React.PureComponent {
                         }
                     });
                 }
-                if (valueChangeMap) {
-                    _.forEach(_.pairs(valueChangeMap), ([field, changeMap]) => {
+                if (resolvedValueChangeMap) {
+                    registerRawValues(cloned);
+                    _.forEach(_.pairs(resolvedValueChangeMap), ([field, changeMap]) => {
                         if (typeof cloned[field] === 'string') {
                             cloned[field] = changeMap[cloned[field]] || cloned[field];
                         }
@@ -1067,7 +1260,7 @@ export default class DataMatrix extends React.PureComponent {
                 transformed.push(cloned);
             };
 
-            // result = resultItemPostProcessFuncKey ? BENCHMARKING_TEST_DATA : (matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE ? PRODUCTION_TEST_DATA_DT : (matrixMode === DataMatrix.MATRIX_MODES.DONOR_ASSAY ? PRODUCTION_TEST_DATA_DA : PRODUCTION_TEST_DATA_TA));
+            // result = resultItemPostProcessFuncKey ? BENCHMARKING_TEST_DATA : (matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE ? PRODUCTION_TEST_DATA_DT : (matrixMode === DataMatrix.MATRIX_MODES.DONOR_ASSAY ? PRODUCTION_TEST_DATA_DA : (this.state.countFor === 'donors' ? PRODUCTION_TEST_DATA_TA_Donors: PRODUCTION_TEST_DATA_TA_Files)));
 
             _.forEach(result.data, (r) => processResultRow(r, transformedData.all));
             _.forEach(result.row_totals, (r) => processResultRow(r, transformedData.row_totals));
@@ -1080,11 +1273,11 @@ export default class DataMatrix extends React.PureComponent {
             }
 
             updatedState[resultKey] = transformedData;
+            updatedState['resolvedValueChangeMap'] = resolvedValueChangeMap;
             updatedState['isFetching'] = false;
             updatedState['loadingContext'] = null;
             updatedState['overallCounts'] = result.counts || null;
-            updatedState['facetsForPanel'] = result.facets || [];
-            updatedState['facetFiltersForPanel'] = result.filters || [];
+            updatedState['summaryFacets'] = result.facets || [];
             // Build row-summary overrides from backend facet counts.
             // Benchmarking uses two different row-group sections:
             // - cell lines should summarize by dataset
@@ -1094,7 +1287,7 @@ export default class DataMatrix extends React.PureComponent {
                 const facet = _.findWhere(result.facets || [], { field: facetField });
                 return facet && Array.isArray(facet.terms)
                     ? _.reduce(facet.terms, (memo, term) => {
-                        const key = valueMap?.[term?.key] || term?.key;
+                        const key = DataMatrix.getIgnoreCase(valueMap, term?.key) || term?.key;
                         if (!key || key === 'No value') return memo;
                         memo[key] = { files: Number(term?.doc_count) || 0 };
                         return memo;
@@ -1103,6 +1296,10 @@ export default class DataMatrix extends React.PureComponent {
             };
             const donorSummaryCounts = buildFacetSummaryCounts('donors.display_title', valueChangeMap?.donor || {});
             const datasetSummaryCounts = buildFacetSummaryCounts('dataset', valueChangeMap?.donor || {});
+            const extendedRowGroups = DataMatrix.assignUngroupedRowsToRowGroups(transformedData.all, rowGroups, groupingProperties[0], fieldChangeMap);
+            if (extendedRowGroups) {
+                updatedState['rowGroups'] = extendedRowGroups;
+            }
             const hasRowGroups = rowGroups && _.keys(rowGroups).length > 0;
             if (hasRowGroups) {
                 const rowGroupSummaryCounts = {};
@@ -1178,8 +1375,12 @@ export default class DataMatrix extends React.PureComponent {
                     }
                 });
                 _.forEach(_.keys(autoPopulateMap), (k) => {
+                    const values = Array.from(autoPopulateMap[k]);
+                    if (matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE) {
+                        values.sort((a, b) => compareTissueFacetTerms({ key: a }, { key: b }));
+                    }
                     autoPopulateMap[k] = {
-                        values: Array.from(autoPopulateMap[k])
+                        values
                     };
                 });
 
@@ -1238,8 +1439,6 @@ export default class DataMatrix extends React.PureComponent {
             updatedState[resultKey] = false;
             updatedState['isFetching'] = false;
             updatedState['loadingContext'] = null;
-            updatedState['facetsForPanel'] = [];
-            updatedState['facetFiltersForPanel'] = [];
             const commitLoadedState = () => {
                 if (requestId !== this.latestLoadRequestId) {
                     return;
@@ -1270,28 +1469,7 @@ export default class DataMatrix extends React.PureComponent {
         this.setState(
             { "isFetching": true },
             () => {
-                const { valueDelimiter = ' ', excludePrimaryColumnNoValue = true } = this.props;
-                const activeHref = this.getEffectiveFacetHref(requestUrl);
-                const [url, baseQueryString = ''] = requestUrl.split('?');
-                const [, activeQueryString = ''] = activeHref.split('?');
-                const baseQueryParamsByUrl = baseQueryString ? DataMatrix.parseQuery(baseQueryString) : {};
-                const activeQueryParamsByUrl = activeQueryString ? DataMatrix.parseQuery(activeQueryString) : {};
-
-                const mergeQueryParamsKeepingBase = (baseParams = {}, activeParams = {}) => {
-                    const merged = _.clone(activeParams);
-                    _.forEach(baseParams, (baseValue, key) => {
-                        const baseValues = Array.isArray(baseValue) ? baseValue : [baseValue];
-                        const activeValue = merged[key];
-                        const activeValues = typeof activeValue === 'undefined'
-                            ? []
-                            : (Array.isArray(activeValue) ? activeValue : [activeValue]);
-                        merged[key] = _.uniq([...(activeValues || []), ...baseValues]);
-                    });
-                    return merged;
-                };
-
-                const queryParamsByUrl = mergeQueryParamsKeepingBase(baseQueryParamsByUrl, activeQueryParamsByUrl);
-
+                const { valueDelimiter = ' ' } = this.props;
                 const colAggFields = Array.isArray(propColumnAggFields) ? propColumnAggFields : [propColumnAggFields];
                 const rowAggFields = [];
 
@@ -1325,21 +1503,17 @@ export default class DataMatrix extends React.PureComponent {
 
                 if (typeof requestUrl !== 'string' || !requestUrl) return;
 
-                const searchQueryParams = { field: [], type: 'File', limit: 'all' };
+                const [url] = requestUrl.split('?');
+                const searchFields = [];
 
                 _.forEach(rowAggFields || [], function (f, idx) {
                     if (typeof f === 'string') {
-                        searchQueryParams.field.push(f);
+                        searchFields.push(f);
                     } else {
-                        searchQueryParams.field.push(...f);
+                        searchFields.push(...f);
                     }
                 });
-                _.forEach(colAggFields || [], function (f, idx) {
-                    searchQueryParams.field.push(f);
-                    if (excludePrimaryColumnNoValue && idx === 0 && !queryParamsByUrl[f]) {
-                        searchQueryParams[f + '!'] = "No value";
-                    }
-                });
+                searchFields.push(...colAggFields);
 
                 //add additional field to populate row groups
                 if (autoPopulateRowGroupsProperty) {
@@ -1349,7 +1523,12 @@ export default class DataMatrix extends React.PureComponent {
                 }
 
                 const requestBody = {
-                    "search_query_params": _.extend({}, searchQueryParams, queryParamsByUrl),
+                    "search_query_params": {
+                        field: searchFields,
+                        ...this.getSearchQueryParams(),
+                        skip_default_facets: 'true',
+                        additional_facet: DataMatrix.SUMMARY_FACET_FIELDS
+                    },
                     "column_agg_fields": colAggFields,
                     "row_agg_fields": rowAggFields,
                     "flatten_values": true
@@ -1362,6 +1541,76 @@ export default class DataMatrix extends React.PureComponent {
                 ajax.load(url, (r) => commonCallback(r), 'POST', (r) => commonFallback(r), JSON.stringify(requestBody), {}, excludedHeaders);
             }
         );
+    }
+
+    /** Search filters for the active view: the base query's params merged with the user's facet selections. */
+    getSearchQueryParams() {
+        const { excludePrimaryColumnNoValue = true } = this.props;
+        const { query: { url: requestUrl, columnAggFields } } = this.state;
+        const parseHref = (href) => {
+            const [, queryString = ''] = href.split('?');
+            return queryString ? DataMatrix.parseQuery(queryString) : {};
+        };
+        const toArray = (value) => (typeof value === 'undefined' ? [] : [].concat(value));
+
+        const params = parseHref(this.getEffectiveFacetHref(requestUrl));
+        _.forEach(parseHref(requestUrl), (baseValue, key) => {
+            params[key] = _.uniq([...toArray(params[key]), ...toArray(baseValue)]);
+        });
+
+        const [primaryColumnField] = [].concat(columnAggFields);
+        const noValueFilter = (excludePrimaryColumnNoValue && primaryColumnField && !params[primaryColumnField])
+            ? { [primaryColumnField + '!']: 'No value' }
+            : {};
+        return { type: 'File', limit: 'all', ...noValueFilter, ...params };
+    }
+
+    /**
+     * Loads the left panel's facets independently of the matrix, which is the slower of the two requests.
+     * They depend only on the search filters, so switching matrix tabs reuses the loaded ones.
+     * With facetTermsPanelFields set, only those facets are computed; each one costs the search about the same.
+     */
+    loadPanelFacets({ forceRefresh = false } = {}) {
+        const { session, showFacetTermsPanel, facetTermsPanelFields } = this.props;
+        const { query: { url: requestUrl } } = this.state;
+        if (!showFacetTermsPanel || typeof requestUrl !== 'string' || !requestUrl) return;
+
+        const onlyPanelFields = Array.isArray(facetTermsPanelFields) && facetTermsPanelFields.length > 0;
+        const panelFacetParams = onlyPanelFields
+            ? { skip_default_facets: 'true', additional_facet: facetTermsPanelFields }
+            : {};
+
+        // URLSearchParams encodes like the backend does; any other encoding costs a redirect to the normalized URL.
+        const searchParams = new URLSearchParams();
+        _.forEach({ ...this.getSearchQueryParams(), limit: 0, ...panelFacetParams }, (values, field) => {
+            _.forEach([].concat(values), (value) => searchParams.append(field, value));
+        });
+        const searchQuery = searchParams.toString();
+        const key = JSON.stringify([session || null, searchQuery]);
+        if (!forceRefresh && key === this.panelFacetsKey) return;
+        this.panelFacetsKey = key;
+
+        const onLoad = (resp) => {
+            if (key !== this.panelFacetsKey) return;
+            if (!Array.isArray(resp?.facets)) {
+                this.panelFacetsKey = null; // failed; retry on the next load
+            }
+            // A filter's "remove" link becomes the next facet href, so it must not carry the facet-selection params.
+            const filters = _.map(resp?.filters || [], (filter) => (
+                (onlyPanelFields && typeof filter?.remove === 'string')
+                    ? { ...filter, remove: DataMatrix.withoutQueryParams(filter.remove, _.keys(panelFacetParams)) }
+                    : filter
+            ));
+            this.setState(
+                { facetsForPanel: resp?.facets || [], facetFiltersForPanel: filters, isLoadingPanelFacets: false },
+                () => ReactTooltip.rebuild()
+            );
+        };
+        this.setState({ isLoadingPanelFacets: true });
+        const searchUrl = requestUrl.split('?')[0].replace('/data_matrix_aggregations/', '/search/');
+        const excludedHeaders = (requestUrl.slice(0, 4) === 'http') ? ['Authorization', 'Content-Type'] : null;
+        // Snovault answers an empty search with 404, still carrying its facets and filters.
+        ajax.load(`${searchUrl}?${searchQuery}`, onLoad, 'GET', onLoad, null, {}, excludedHeaders);
     }
 
     getEffectiveFacetHref(requestUrl = null) {
@@ -1382,7 +1631,7 @@ export default class DataMatrix extends React.PureComponent {
         };
         const assayDisplayValues = _.uniq((hasAvailableAssays
             ? _.uniq(availableAssays)
-            : _.uniq(configuredDisplayValues.map((displayValue) => this.props.valueChangeMap?.assay?.[displayValue] || displayValue)))
+            : _.uniq(configuredDisplayValues.map((displayValue) => DataMatrix.getIgnoreCase(this.props.valueChangeMap?.assay, displayValue) || displayValue)))
             .map(normalizeAssayOption))
             .filter((displayValue) => !!displayValue);
 
@@ -1477,15 +1726,14 @@ export default class DataMatrix extends React.PureComponent {
                     counts: { ...zeroCounts }
                 };
             });
-        const facetsForPanel = this.state?.facetsForPanel || [];
-        const donorFacet = _.findWhere(facetsForPanel, { field: 'donors.display_title' });
+        const donorFacet = _.findWhere(this.state?.summaryFacets || [], { field: 'donors.display_title' });
         const donorValueMap = this.props?.valueChangeMap?.donor || {};
         const hasAssayFilter = donorTissueAssay && donorTissueAssay !== DataMatrix.DONOR_TISSUE_ALL_ASSAYS;
         // In donor-tissue mode with assay filtering, facet counts no longer represent global donor totals,
         // so disable donor summary overrides in that case.
         const donorSummaryCounts = !hasAssayFilter && donorFacet && Array.isArray(donorFacet.terms)
             ? _.reduce(donorFacet.terms, (memo, term) => {
-                const key = donorValueMap[term?.key] || term?.key;
+                const key = DataMatrix.getIgnoreCase(donorValueMap, term?.key) || term?.key;
                 if (!key || key === 'No value') return memo;
                 memo[key] = { files: Number(term?.doc_count) || 0 };
                 return memo;
@@ -1577,7 +1825,22 @@ export default class DataMatrix extends React.PureComponent {
                 query: {
                     ...prevState.query,
                     columnAggFields: ['sample_summary.tissues'],
-                    rowAggFields: ['donors.display_title', 'sample_summary.category']
+                    // Keep data_type/analysis_details (and donors.display_title/
+                    // sample_summary.category) from the base row fields - only tissue moves to
+                    // columnAggFields. Without data_type/analysis_details here, backend rows
+                    // collapse to one per (donor, tissue) with no way to isolate DSA-like rows,
+                    // so normalizeMissingAssayBucket/analysisDerivedColumns's transformDSA (which
+                    // expects "donor+tissue exploded by assay/platform/data_type" - see its
+                    // 'max_dsa_row' comment below) silently drops those files: they're absent from
+                    // dsaData (data_type never populated), so no merged DSA row is added back in,
+                    // and the per-tissue cell/column breakdown undercounts vs. the donor's real
+                    // row total (which the backend still computes independent of these dims).
+                    rowAggFields: (baseRowAggFields || []).filter((f) => {
+                        if (Array.isArray(f)) {
+                            return !f.includes('sample_summary.tissues');
+                        }
+                        return f !== 'sample_summary.tissues';
+                    })
                 },
                 groupingProperties: ['donor'],
                 columnGrouping: 'tissue',
@@ -1626,6 +1889,11 @@ export default class DataMatrix extends React.PureComponent {
 
     onMatrixModeChange(nextMatrixMode) {
         this.setState((prevState) => {
+            // Re-selecting the active mode must be a no-op: the fetch inputs would not change,
+            // so componentDidUpdate would not refetch and the cleared results would stay loading forever.
+            if (nextMatrixMode === prevState.matrixMode) {
+                return null;
+            }
             return {
                 ...this.getNextStateForMatrixMode(nextMatrixMode, prevState),
                 // Clear stale cells immediately on matrix-mode switches so the loading shell
@@ -1724,6 +1992,160 @@ export default class DataMatrix extends React.PureComponent {
                 colorRangeSegmentStep: colorRangeSegmentStep,
             };
         });
+    }
+
+    /**
+     * Exports the currently visualized matrix state (respects matrix mode, files/coverage/donors
+     * toggle, and any donor-tissue assay filter) as a downloadable JSON file, rather than the raw
+     * `/data_matrix_aggregations` response which isn't structured for consumption.
+     */
+    onExportJson() {
+        const { matrixMode, countFor, groupingProperties, columnGrouping, xAxisLabel, yAxisLabel, rowGroups, showRowGroups, columnGroups, showColumnGroups, rawRegularCountOverrides } = this.state;
+        const { idLabel = '', dedupeBenchmarkingDsaAcrossTissues = false } = this.props;
+        const effectiveResults = this.getDerivedDonorTissueResults(this.state._results) || {};
+        const exportData = buildMatrixExportData({
+            data: effectiveResults.all || [],
+            rowTotals: effectiveResults.row_totals || [],
+            columnTotals: effectiveResults.column_totals || [],
+            groupingProperties,
+            columnGrouping,
+            countFor,
+            overallCounts: effectiveResults.overallCounts || this.state.overallCounts || null,
+            matrixMode,
+            rowAxisLabel: yAxisLabel,
+            columnAxisLabel: xAxisLabel,
+            rowGroups,
+            showRowGroups,
+            columnGroups,
+            showColumnGroups,
+            // Some rows get relabeled onto a synthetic "Variant Call Sets"/"DSA" column after
+            // load (see resultTransformedPostProcessFuncs.analysisDerivedColumns), which would
+            // otherwise silently undercount their original assay column here exactly as it would
+            // for the on-screen grid - this override (built from the pre-relabel raw rows) is
+            // what the grid itself uses to show the true per-assay file count instead.
+            // Donor x Tissue mirrors the on-screen grid's bodyProps (see render()): this map is
+            // built by columnValue !== 'DSA' checks that assume an assay-grouped column, so under
+            // tissue grouping it keeps only the non-DSA portion of a cell (e.g. "3AC -
+            // Fibroblast") and clobbers the correctly-merged DSA total with that partial value
+            // instead of leaving it to computeCellValue. Excluding it here too, not just in the
+            // grid, keeps the export's per-tissue breakdown consistent with rowFiles/totalFiles.
+            rawRegularCountOverrides: matrixMode !== DataMatrix.MATRIX_MODES.DONOR_TISSUE
+                ? rawRegularCountOverrides
+                : null,
+            // A benchmarking DSA-like file linked to more than one of a donor's tissues gets that
+            // same file count reported on each linked tissue row - see
+            // StackedBlockVisual.dedupeDsaTotalByPrimaryEntity - so this must be threaded through
+            // for the export's columnFiles/sectionFiles totals to match rowFiles/the on-screen
+            // grid's collapsed per-donor summary instead of double-counting those files.
+            dedupeBenchmarkingDsaAcrossTissues
+        });
+
+        const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+        const downloadUrl = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        const timestamp = getLocalTimestampForFilename();
+        anchor.href = downloadUrl;
+        anchor.download = `SMaHT_data-matrix_${matrixMode}_${countFor}_${idLabel || 'export'}_${timestamp}.json`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+        URL.revokeObjectURL(downloadUrl);
+    }
+
+    /**
+     * Downloads a PNG screenshot of the currently displayed matrix grid (headers, row labels,
+     * cells and their totals), excluding the facet/counts side panel entirely since it's captured
+     * from `.matrix-visual-scroll-content` alone, a sibling of `.matrix-counts-panel`.
+     *
+     * While capturing, the content node is switched to its full natural width (see
+     * `is-capturing` below), so the whole matrix is captured even if it currently overflows
+     * the panel horizontally.
+     */
+    async onExportScreenshot() {
+        const node = this.matrixCaptureEl;
+        const { matrixMode, countFor, isScreenshotting } = this.state;
+        if (!node || isScreenshotting) return;
+
+        // The column header normally sticks to the top of the window and the header/body
+        // boxes clip to the panel width with their own horizontal scroll. `is-capturing`
+        // un-sticks the header and lets both boxes lay out at full natural width, so the whole
+        // matrix is captured rather than the currently scrolled window onto it.
+        node.classList.add('is-capturing');
+
+        // `.stacked-block-viz-container` (one for the header, one for the body) normally
+        // carries a `border-left` used to visually separate the grid from the facet/counts
+        // panel to its left. Since the screenshot deliberately excludes that panel, the divider
+        // has nothing to separate from and would otherwise show up as a stray line down the
+        // left edge of the image.
+        const vizContainerEls = Array.from(node.querySelectorAll('.stacked-block-viz-container'));
+        const originalVizContainerBorders = vizContainerEls.map((el) => el.style.borderLeft);
+        vizContainerEls.forEach((el) => {
+            el.style.borderLeft = 'none';
+        });
+
+        // The "Total X" / "Total Files" summary-band labels rely on a `float-start` span inside
+        // a `text-end` (right-aligned) container to sit flush-left despite the container's own
+        // right alignment - unlike regular row labels, which are plain right-aligned `<h4>`s with
+        // no float. This renders correctly on-screen, but html-to-image's cloned render doesn't
+        // reliably reproduce float positioning for these bands in benchmarking's row-group-
+        // sectioned view (each section gets its own band, several stacked among many sibling
+        // rows) - CSS-level overrides (text-align, flex) proved unreliable across cases, so
+        // instead pin each span to its own *measured, currently-correct* on-screen position in
+        // absolute pixels before capture. This can't be wrong because it's not re-deriving the
+        // position from CSS at all - it's copying the position the browser already rendered.
+        const summaryLabelContainers = Array.from(node.querySelectorAll('.grouping.header-section-lower .label-container.text-end'));
+        const originalSummaryLabelStyles = summaryLabelContainers.map((el) => el.getAttribute('style'));
+        const summaryLabelSpans = summaryLabelContainers.map((el) => el.querySelector(':scope > .float-start'));
+        const originalSummaryLabelSpanStyles = summaryLabelSpans.map((el) => (el ? el.getAttribute('style') : null));
+        summaryLabelContainers.forEach((el, i) => {
+            const span = summaryLabelSpans[i];
+            if (!span) return;
+            const containerRect = el.getBoundingClientRect();
+            const spanRect = span.getBoundingClientRect();
+            const offsetLeft = spanRect.left - containerRect.left;
+            const offsetTop = spanRect.top - containerRect.top;
+            el.style.position = 'relative';
+            span.style.float = 'none';
+            span.style.position = 'absolute';
+            span.style.left = `${offsetLeft}px`;
+            span.style.top = `${offsetTop}px`;
+            span.style.margin = '0';
+        });
+
+        this.setState({ isScreenshotting: true });
+        try {
+            const dataUrl = await toPng(node, { backgroundColor: '#ffffff', pixelRatio: 2 });
+            const anchor = document.createElement('a');
+            const timestamp = getLocalTimestampForFilename();
+            anchor.href = dataUrl;
+            anchor.download = `SMaHT_data-matrix_${matrixMode}_${countFor}_${timestamp}.png`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            document.body.removeChild(anchor);
+        } catch (e) {
+            console.error('Failed to capture matrix screenshot', e);
+        } finally {
+            node.classList.remove('is-capturing');
+            vizContainerEls.forEach((el, i) => {
+                el.style.borderLeft = originalVizContainerBorders[i] || '';
+            });
+            summaryLabelContainers.forEach((el, i) => {
+                if (originalSummaryLabelStyles[i]) {
+                    el.setAttribute('style', originalSummaryLabelStyles[i]);
+                } else {
+                    el.removeAttribute('style');
+                }
+            });
+            summaryLabelSpans.forEach((el, i) => {
+                if (!el) return;
+                if (originalSummaryLabelSpanStyles[i]) {
+                    el.setAttribute('style', originalSummaryLabelSpanStyles[i]);
+                } else {
+                    el.removeAttribute('style');
+                }
+            });
+            this.setState({ isScreenshotting: false });
+        }
     }
 
     onCountForChange(e) {
@@ -1840,7 +2262,7 @@ export default class DataMatrix extends React.PureComponent {
         const {
             headerFor, valueChangeMap, allowedFields, valueDelimiter,
             disableConfigurator = false, idLabel = '', additionalPopoverData = {},
-            baseBrowseFilesPath, browseFilteringTransformFuncKey, showCountFor, showMatrixModeTabs,
+            baseBrowseFilesPath, browseFilteringTransformFuncKey, showCountFor, showMatrixModeTabs, matrixModeTabs,
             showFacetTermsPanel, facetTermsPanelFields, donorTissueShrinkEmptyColumns,
             headerPadding, showUniqueDonorsAssayBand, schemas,
             dedupeBenchmarkingDsaAcrossTissues = false,
@@ -1852,10 +2274,12 @@ export default class DataMatrix extends React.PureComponent {
             rowGroups, showRowGroups, rowGroupsExtended, showRowGroupsExtended,
             colorRanges, xAxisLabel, yAxisLabel, showAxisLabels, showColumnSummary,
             colorRangeBaseColor, colorRangeSegments, colorRangeSegmentStep, summaryBackgroundColor,
-            defaultOpen = false, totalFiles, countFor, overallCounts, facetsForPanel, facetFiltersForPanel, isFetching,
+            defaultOpen = false, totalFiles, countFor, overallCounts, facetsForPanel, facetFiltersForPanel, isLoadingPanelFacets, isFetching,
             matrixMode, donorTissueAssay, availableDonorTissueAssays, rowSummaryCountsByGroup, loadingContext,
-            _results: rawResults
+            isScreenshotting, _results: rawResults, resolvedValueChangeMap
         } = this.state;
+        // Includes composite values resolved at load time so browse URLs can restore their suffix (e.g. sequencer).
+        const effectiveValueChangeMap = resolvedValueChangeMap || valueChangeMap;
 
         const effectiveFacetHref = this.getEffectiveFacetHref(query?.url);
         const isTissueMatrixCount = matrixMode === DataMatrix.MATRIX_MODES.TISSUE_ASSAY;
@@ -1881,11 +2305,14 @@ export default class DataMatrix extends React.PureComponent {
         const isDonorTissueMatrix = matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE;
         const isCoverageView = countFor === 'total_coverage';
         const showCountsPanel = showCountFor;
-        const shouldShowMatrixModeTabs = showCountFor && showMatrixModeTabs && idLabel !== 'benchmarking';
+        const visibleMatrixModes = Array.isArray(matrixModeTabs) && matrixModeTabs.length > 0
+            ? matrixModeTabs
+            : _.values(DataMatrix.MATRIX_MODES);
+        const shouldShowMatrixModeTabs = showCountFor && showMatrixModeTabs;
         const showFacetsPanel = showFacetTermsPanel;
         const showLeftPanel = showCountsPanel || showFacetsPanel;
         const bodyProps = {
-            query, groupingProperties, fieldChangeMap, valueChangeMap, columnGrouping, colorRanges,
+            query, groupingProperties, fieldChangeMap, valueChangeMap: effectiveValueChangeMap, columnGrouping, colorRanges,
             columnGroups, showColumnGroups, columnGroupsExtended, showColumnGroupsExtended,
             rowGroups, showRowGroups, rowGroupsExtended, showRowGroupsExtended, additionalPopoverData,
             summaryBackgroundColor, xAxisLabel, yAxisLabel: effectiveYAxisLabel, showAxisLabels, showColumnSummary, valueDelimiter,
@@ -1906,8 +2333,6 @@ export default class DataMatrix extends React.PureComponent {
             showCoverageSummaries: matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE,
             // Donor x Tissue should not expose expand controls.
             disableRowExpand: matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE,
-            // Donor x Tissue blocks are informational; disable click-to-open highlighting/popover selection.
-            disableBlockOpen: matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE,
             isGridRefreshing: isCountToggleRefreshing,
             // Avoid showing the fallback N/A germ-layer band while a donor/tissue refresh is in flight.
             hideFallbackColumnGroupHeader: matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE && isRefreshing,
@@ -1935,7 +2360,7 @@ export default class DataMatrix extends React.PureComponent {
                     return transformFn(filteringProperties, blockType, {
                         matrixMode,
                         donorTissueAssay,
-                        valueChangeMap
+                        valueChangeMap: effectiveValueChangeMap
                     });
                 })
                 : null
@@ -2043,10 +2468,10 @@ export default class DataMatrix extends React.PureComponent {
                                         {
                                             title: (
                                                 <React.Fragment>
-                                                    <i className="icon fas icon-stream me-1" /> Coverage
+                                                    <i className="icon fas icon-stream me-1" /> WGS Coverage
                                                 </React.Fragment>
                                             ),
-                                            dataTip: 'Toggle coverage view',
+                                            dataTip: 'Toggle WGS coverage view',
                                             btnCls: 'btn-sm',
                                             onClick: () => this.onCountForChange({ target: { value: 'total_coverage' } })
                                         }
@@ -2088,6 +2513,8 @@ export default class DataMatrix extends React.PureComponent {
                                                 : null;
                                             const hideFacetFields = new Set(FILE_BROWSE_HIDE_FACETS || []);
                                             hideFacetFields.add('type');
+                                            // Status is a browse/search facet only, not a matrix count breakdown
+                                            hideFacetFields.add('status');
                                             const visibleFacets = _.filter(facetsForPanel || [], (facet) => {
                                                 if (!facet || !facet.field || !Array.isArray(facet.terms) || facet.terms.length === 0) {
                                                     return false;
@@ -2101,8 +2528,29 @@ export default class DataMatrix extends React.PureComponent {
                                                 return includedFacetFields.has(facet.field);
                                             });
 
+                                            // The panel loads after the matrix; show where it will appear instead of leaving it blank.
+                                            const panelSpinner = (
+                                                <div className="matrix-refresh-overlay matrix-facet-terms-loading d-flex justify-content-center align-items-center">
+                                                    <i className="icon icon-spin icon-circle-notch fas" />
+                                                </div>
+                                            );
+
                                             if (visibleFacets.length === 0) {
-                                                return null;
+                                                if (!isLoadingPanelFacets) {
+                                                    return null;
+                                                }
+                                                return (
+                                                    <div className="matrix-facet-terms-wrapper">
+                                                        {typeof totalFiles === 'number' ? (
+                                                            <div className="matrix-total-files-count">
+                                                                {`${effectiveTotalFiles.toLocaleString()} Files`}
+                                                            </div>
+                                                        ) : null}
+                                                        <div className="matrix-facet-terms-panel mt-1 search-view-controls-and-results position-relative" style={{ minHeight: '160px' }}>
+                                                            {isRefreshing ? null : panelSpinner}
+                                                        </div>
+                                                    </div>
+                                                );
                                             }
 
                                             return (
@@ -2112,7 +2560,8 @@ export default class DataMatrix extends React.PureComponent {
                                                             {`${effectiveTotalFiles.toLocaleString()} Files`}
                                                         </div>
                                                     ) : null}
-                                                    <div className="matrix-facet-terms-panel mt-1 search-view-controls-and-results">
+                                                    <div className="matrix-facet-terms-panel mt-1 search-view-controls-and-results position-relative">
+                                                        {isLoadingPanelFacets && !isRefreshing ? panelSpinner : null}
                                                         <FacetList
                                                             facets={visibleFacets}
                                                             context={{ filters: facetFiltersForPanel || [] }}
@@ -2140,41 +2589,72 @@ export default class DataMatrix extends React.PureComponent {
                                     </div>
                                 ) : null}
                                 <div className="matrix-visual-panel flex-grow-1">
-                                    {shouldShowMatrixModeTabs ? (
-                                        <div className="matrix-mode-tabs-row">
+                                    <div className={`matrix-mode-tabs-row d-flex align-items-center justify-content-between${shouldShowMatrixModeTabs ? '' : ' no-tabs'}`}>
+                                        {shouldShowMatrixModeTabs ? (
                                             <div className="matrix-mode-tabs">
-                                                <button
-                                                    type="button"
-                                                    className={`matrix-mode-tab ${matrixMode === DataMatrix.MATRIX_MODES.DONOR_ASSAY ? 'active' : ''}`}
-                                                    onClick={() => this.onMatrixModeChange(DataMatrix.MATRIX_MODES.DONOR_ASSAY)}>
-                                                    <i className="icon fas icon-user me-05" /> Donor x Assay
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`matrix-mode-tab ${matrixMode === DataMatrix.MATRIX_MODES.TISSUE_ASSAY ? 'active' : ''}`}
-                                                    onClick={() => this.onMatrixModeChange(DataMatrix.MATRIX_MODES.TISSUE_ASSAY)}>
-                                                    <i className="icon fas icon-lungs me-05" /> Tissue x Assay
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    className={`matrix-mode-tab ${matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE ? 'active' : ''}`}
-                                                    onClick={() => this.onMatrixModeChange(DataMatrix.MATRIX_MODES.DONOR_TISSUE)}>
-                                                    <i className="icon fas icon-dna me-05" /> Donor x Tissue
-                                                </button>
+                                                {visibleMatrixModes.includes(DataMatrix.MATRIX_MODES.DONOR_ASSAY) ? (
+                                                    <button
+                                                        type="button"
+                                                        className={`matrix-mode-tab ${matrixMode === DataMatrix.MATRIX_MODES.DONOR_ASSAY ? 'active' : ''}`}
+                                                        onClick={() => this.onMatrixModeChange(DataMatrix.MATRIX_MODES.DONOR_ASSAY)}>
+                                                        <i className="icon fas icon-user me-05" /> Donor x Assay
+                                                    </button>
+                                                ) : null}
+                                                {visibleMatrixModes.includes(DataMatrix.MATRIX_MODES.TISSUE_ASSAY) ? (
+                                                    <button
+                                                        type="button"
+                                                        className={`matrix-mode-tab ${matrixMode === DataMatrix.MATRIX_MODES.TISSUE_ASSAY ? 'active' : ''}`}
+                                                        onClick={() => this.onMatrixModeChange(DataMatrix.MATRIX_MODES.TISSUE_ASSAY)}>
+                                                        <i className="icon fas icon-lungs me-05" /> Tissue x Assay
+                                                    </button>
+                                                ) : null}
+                                                {visibleMatrixModes.includes(DataMatrix.MATRIX_MODES.DONOR_TISSUE) ? (
+                                                    <button
+                                                        type="button"
+                                                        className={`matrix-mode-tab ${matrixMode === DataMatrix.MATRIX_MODES.DONOR_TISSUE ? 'active' : ''}`}
+                                                        onClick={() => this.onMatrixModeChange(DataMatrix.MATRIX_MODES.DONOR_TISSUE)}>
+                                                        <i className="icon fas icon-dna me-05" /> Donor x Tissue
+                                                    </button>
+                                                ) : null}
                                             </div>
+                                        ) : <div />}
+                                        <div className="matrix-export-controls d-flex align-items-center gap-2">
+                                            <Dropdown align="end" className="matrix-export-dropdown">
+                                                <Dropdown.Toggle
+                                                    variant="outline-secondary"
+                                                    size="sm"
+                                                    className="matrix-toolbar-btn"
+                                                    id={`matrix-export-dropdown-${idLabel || 'default'}`}
+                                                    title="Export"
+                                                    disabled={isLoading}>
+                                                    <i className="icon icon-download fas me-03" /><span className="btn-label">Export</span><i className="icon icon-chevron-down fas matrix-toolbar-caret" />
+                                                </Dropdown.Toggle>
+                                                <Dropdown.Menu>
+                                                    <Dropdown.Item
+                                                        disabled={isScreenshotting}
+                                                        onClick={this.onExportScreenshot}>
+                                                        <i className={`icon fas me-05 ${isScreenshotting ? 'icon-spin icon-circle-notch' : 'icon-camera'}`} /> {isScreenshotting ? 'Capturing…' : 'Screenshot (PNG)'}
+                                                    </Dropdown.Item>
+                                                    <Dropdown.Item
+                                                        disabled={!effectiveResults}
+                                                        onClick={this.onExportJson}>
+                                                        <i className="icon icon-file fas me-05" /> Export JSON
+                                                    </Dropdown.Item>
+                                                </Dropdown.Menu>
+                                            </Dropdown>
                                             <button
                                                 type="button"
-                                                className="matrix-mode-refresh-btn"
+                                                className="matrix-toolbar-btn matrix-mode-refresh-btn"
                                                 title="Refresh this tab's data"
                                                 aria-label="Refresh this tab's data"
                                                 disabled={isFetching}
                                                 onClick={this.onRefreshActiveTab}>
-                                                <i className={`icon fas icon-sync-alt${isFetching ? ' icon-spin' : ''}`} /> Refresh
+                                                <i className={`icon fas icon-sync-alt${isFetching ? ' icon-spin' : ''}`} /><span className="btn-label"> Refresh</span>
                                             </button>
                                         </div>
-                                    ) : null}
+                                    </div>
                                     <div className="matrix-visual-scroll-region">
-                                        <div className="matrix-visual-scroll-content">
+                                        <div className="matrix-visual-scroll-content" ref={(el) => { this.matrixCaptureEl = el; }}>
                                             <VisualBody
                                                 {...{ titleMap, statePrioritizationForGroups, fallbackNameForBlankField }}
                                                 {...bodyProps}
@@ -2196,7 +2676,7 @@ export default class DataMatrix extends React.PureComponent {
                     );
                 })() : (
                     <div className="matrix-visual-scroll-region">
-                        <div className="matrix-visual-scroll-content">
+                        <div className="matrix-visual-scroll-content" ref={(el) => { this.matrixCaptureEl = el; }}>
                             <VisualBody
                                 {...{ titleMap, statePrioritizationForGroups, fallbackNameForBlankField }}
                                 {...bodyProps}
@@ -2302,20 +2782,22 @@ DataMatrix.browseFilteringTransformFuncs = {
         if (hasSelectedDonorTissueAssay && typeof filteringProperties[assayField] === 'undefined') {
             const assayValueMap = matrixContext?.valueChangeMap?.assay || {};
             const rawAssayCandidates = _.filter(_.keys(assayValueMap), (rawKey) => assayValueMap[rawKey] === selectedDonorTissueAssay);
-            const rawSelectedAssay = rawAssayCandidates[0] || selectedDonorTissueAssay;
+            const rawSelectedAssays = rawAssayCandidates.length > 0 ? rawAssayCandidates : [selectedDonorTissueAssay];
             const delim = ' - ';
-            const splitIdx = typeof rawSelectedAssay === 'string' ? rawSelectedAssay.lastIndexOf(delim) : -1;
 
             // If selected assay contains platform suffix (e.g. "WGS - ONT"), split into raw assay + platform.
-            if (splitIdx > 0) {
-                const rawAssay = rawSelectedAssay.slice(0, splitIdx);
-                const rawPlatform = rawSelectedAssay.slice(splitIdx + delim.length);
-                filteringProperties[assayField] = rawAssay;
-                if (rawPlatform) {
-                    filteringProperties[platformField] = rawPlatform;
-                }
-            } else {
-                filteringProperties[assayField] = rawSelectedAssay;
+            // Several raw values may map to the same display value (e.g. "Hi-C - Illumina", "Hi-C - ONT"), so keep all of them.
+            const rawPairs = _.map(rawSelectedAssays, (rawSelectedAssay) => {
+                const splitIdx = typeof rawSelectedAssay === 'string' ? rawSelectedAssay.lastIndexOf(delim) : -1;
+                return splitIdx > 0
+                    ? [rawSelectedAssay.slice(0, splitIdx), rawSelectedAssay.slice(splitIdx + delim.length)]
+                    : [rawSelectedAssay, null];
+            });
+            const rawAssays = _.uniq(_.map(rawPairs, ([rawAssay]) => rawAssay));
+            const rawPlatforms = _.uniq(_.map(rawPairs, ([, rawPlatform]) => rawPlatform));
+            filteringProperties[assayField] = rawAssays.length === 1 ? rawAssays[0] : rawAssays;
+            if (!rawPlatforms.includes(null)) {
+                filteringProperties[platformField] = rawPlatforms.length === 1 ? rawPlatforms[0] : rawPlatforms;
             }
         }
 

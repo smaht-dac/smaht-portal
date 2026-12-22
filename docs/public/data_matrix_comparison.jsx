@@ -26,7 +26,7 @@
                 "browseFilteringTransformFuncKey": "analysisDerivedColumns",
                 "rowGroups": {
                     "Cell Line": {
-                        "values": ["COLO829T", "COLO829BL", "COLO829BLT50", "In silico BLT50", "Truth Set", "HapMap Mixture", "Downsampled", "LB-LA2 Fibroblast", "LB-LA2 iPSC-1", "LB-LA2 iPSC-2", "LB-LA2 iPSC-4", "LB-LA2 iPSC-52", "LB-LA2 iPSC-60"],
+                        "values": ["COLO829T", "COLO829BL", "COLO829BLT50", "In silico BLT50", "COLO829VAI", "Truth Set", "HapMap Mixture", "Downsampled", "LB-LA2 Fibroblast", "LB-LA2 iPSC-1", "LB-LA2 iPSC-2", "LB-LA2 iPSC-4", "LB-LA2 iPSC-52", "LB-LA2 iPSC-60"],
                         "backgroundColor": "#f4f4ff",
                         "textColor": "#000000",
                         "shortName": "Cell Line",
@@ -44,9 +44,27 @@
                 "autoPopulateRowGroupsProperty": "study",
                 "headerFor": null,
                 "showCountFor": true,
-                "showMatrixModeTabs": false,
+                "showMatrixModeTabs": true,
+                "matrixModeTabs": ["donor_assay"],
                 "showColumnSummary": false,
                 "showFacetTermsPanel": true,
+                "facetTermsPanelFields": [
+                    "access_status",
+                    "call_set.name",
+                    "donors.display_title",
+                    "donors.donor_groups",
+                    "donors.sex",
+                    "sample_summary.tissues",
+                    "assays.display_title",
+                    "sequencers.display_title",
+                    "file_format.display_title",
+                    "data_category",
+                    "data_type",
+                    "analysis_details",
+                    "software.display_title",
+                    "reference_genome.display_title",
+                    "sequencing_center.display_title"
+                ],
                 "dedupeBenchmarkingDsaAcrossTissues": true,
                 "idLabel": "benchmarking",
                 "baseBrowseFilesPath": "/search/"
@@ -78,7 +96,24 @@
                 "headerFor": null,
                 "idLabel": "production",
                 "showCountFor": true,
-                "showFacetTermsPanel": true
+                "showFacetTermsPanel": true,
+                "facetTermsPanelFields": [
+                    "access_status",
+                    "call_set.name",
+                    "donors.display_title",
+                    "donors.donor_groups",
+                    "donors.sex",
+                    "sample_summary.tissues",
+                    "assays.display_title",
+                    "sequencers.display_title",
+                    "file_format.display_title",
+                    "data_category",
+                    "data_type",
+                    "analysis_details",
+                    "software.display_title",
+                    "reference_genome.display_title",
+                    "sequencing_center.display_title"
+                ]
             }
         }
     ]}

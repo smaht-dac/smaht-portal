@@ -4,7 +4,12 @@ import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util'
 import React from 'react';
 import * as d3 from 'd3';
 
-import { EXTERNAL_RELEASE_STATUSES, INTERNAL_RELEASE_STATUSES, PAGE_SIZE } from './config';
+import {
+    COVERAGE_QC_METRIC,
+    EXTERNAL_RELEASE_STATUSES,
+    INTERNAL_RELEASE_STATUSES,
+    PAGE_SIZE,
+} from './config';
 
 export const formatDate = (date_str) => {
     if (!date_str) {
@@ -38,11 +43,11 @@ export const getItemsFromPortal = (
     ajax.load(
         `/search/?type=${type}${filter}&limit=${limit}`,
         (resp) => {
-            const items = resp['@graph'].map((item) => ({
+            const items = resp['@graph'].map((item) => {return {
                 title: item.display_title,
                 uuid: item.uuid,
                 ...item,
-            }));
+            };});
 
             items.sort((a, b) => a.title.localeCompare(b.title));
             callback(items);
@@ -52,18 +57,16 @@ export const getItemsFromPortal = (
     );
 };
 
-export const getSelect = (options, defaultValue, filterName, onChange) => {
-    return (
-        <React.Fragment>
-            <select
-                className="form-select"
-                defaultValue={defaultValue}
-                onChange={(e) => onChange(filterName, e.target.value)}>
-                {options}
-            </select>
-        </React.Fragment>
-    );
-};
+export const getSelect = (options, defaultValue, filterName, onChange) => (
+    <React.Fragment>
+        <select
+            className="form-select"
+            defaultValue={defaultValue}
+            onChange={(e) => onChange(filterName, e.target.value)}>
+            {options}
+        </select>
+    </React.Fragment>
+);
 
 export const getPagination = (
     type,
@@ -89,6 +92,7 @@ export const getPagination = (
     ) {
         navButtons.push(
             <button
+                type="button"
                 className="btn btn-primary btn-sm"
                 onClick={() => onChangePage(1)}>
                 Next
@@ -99,6 +103,7 @@ export const getPagination = (
     if (state.tablePage > 0) {
         navButtons.push(
             <button
+                type="button"
                 className="btn btn-primary btn-sm mx-2"
                 onClick={() => onChangePage(-1)}>
                 Previous
@@ -124,7 +129,7 @@ export const getPagination = (
 export const getLink = (identifier, title) => {
     const href = '/' + identifier;
     return (
-        <a href={href} target="_blank">
+        <a href={href} target="_blank" rel="noreferrer">
             {title}
         </a>
     );
@@ -156,7 +161,7 @@ export const getStatusBadgeType = (status) => {
         badgeType = 'danger';
     }
     return badgeType;
-}
+};
 
 export const createBadge = (type, description, tooltip = '') => {
     const cn = 'badge text-white bg-' + type;
@@ -175,19 +180,17 @@ export const createQcBadgeLink = (type, identifier, description) => {
             ? 'QC available, but Overal Quality Status not assigned.'
             : 'Overal Quality Status: ' + description;
     return (
-        <a className={cn} target="_blank" href={href} data-tip={tooltip}>
+        <a className={cn} target="_blank" href={href} data-tip={tooltip} rel="noreferrer">
             {description}
         </a>
     );
 };
 
-export const createWarningIcon = () => {
-    return (
-        <span className="p-1 text-large text-warning">
-            <i className="icon fas icon-exclamation-triangle icon-fw"></i>
-        </span>
-    );
-};
+export const createWarningIcon = () => (
+    <span className="p-1 text-large text-warning">
+        <i className="icon fas icon-exclamation-triangle icon-fw"></i>
+    </span>
+);
 
 export const fallbackCallback = (errResp, xhr) => {
     // Error callback
@@ -213,18 +216,17 @@ export const getTargetCoverage = (sequencing) => {
     return targeCoverage;
 };
 
-export const copyBtn = (accession, size = '0.875rem') => {
-    return (
-        <object.CopyWrapper
-            value={accession}
-            className=""
-            data-tip={'Click to copy accession'}
-            wrapperElement="span"
-            iconProps={{
-                style: { fontSize: size, marginLeft: 3 },
-            }}></object.CopyWrapper>
-    );
-};
+export const copyBtn = (accession, size = '0.875rem') => (
+    <object.CopyWrapper
+        value={accession}
+        className=""
+        data-tip={'Click to copy accession'}
+        wrapperElement="span"
+        iconProps={{
+            style: { fontSize: size, marginLeft: 3 },
+        }}>
+    </object.CopyWrapper>
+);
 
 export const getQcBagdeType = (flag) => {
     let badgeType = 'secondary';
@@ -266,13 +268,14 @@ export const getQcResults = (qc_results, showCopyBtn = false) => {
                 wrapperElement="span"
                 iconProps={{
                     style: { marginLeft: 3 },
-                }}></object.CopyWrapper>
+                }}>
+            </object.CopyWrapper>
         ) : (
             ''
         );
         return (
-            <div className="text-nowrap">
-                <a href={href} target="_blank" data-tip={qc_info.display_title}>
+            <div className="text-nowrap" key={qc_info.accession}>
+                <a href={href} target="_blank" data-tip={qc_info.display_title} rel="noreferrer">
                     {qc_info.accession}
                 </a>
                 {retracted}
@@ -302,18 +305,156 @@ export const getQcResultsSummary = (qc_results) => {
         if (i + 1 === unique_statuses.length) {
             return badge;
         } else {
-            return <span>{badge} / </span>;
+            return <span key={status}>{badge} / </span>;
         }
     });
 };
 
-export const isReleasedExternally = (status) => {
-    return EXTERNAL_RELEASE_STATUSES.includes(status);
+// QC flag values that are considered problematic (matches FLAG_STATES in
+// src/encoded/types/quality_metric.py)
+const QC_FLAG_STATES = ['Warn', 'Fail'];
+
+/**
+ * Whether a file/QC-info is still relevant for review. Retracted and deleted
+ * files are ignored when deciding QC pass/fail and when building comments.
+ */
+export const isActiveFileStatus = (status) => status !== 'retracted' && status !== 'deleted';
+
+/**
+ * Index a QualityMetric's qc_values array by their derived_from id for fast lookup.
+ */
+export const reformatQcValues = (qcValues) => {
+    const result = {};
+    (qcValues ?? []).forEach((qcValue) => {
+        result[qcValue.derived_from] = qcValue;
+    });
+    return result;
 };
 
-export const isReleasedInternally = (status) => {
-    return INTERNAL_RELEASE_STATUSES.includes(status);
+/**
+ * Sum the group coverage (mosdepth:total) across the given processed files,
+ * deduping by accession so a file with multiple QualityMetric items is not
+ * counted more than once. Accepts files that already carry a `qc_values_dict`
+ * or raw files with `quality_metric.qc_values`.
+ *
+ * Returns { coverage, metricPresent }:
+ *   - coverage: the summed Number, or null when no usable numeric value was
+ *     found (distinct from a real 0).
+ *   - metricPresent: whether the coverage metric appeared on any file at all,
+ *     regardless of whether its value was numeric. This lets callers tell
+ *     "no coverage data to check" apart from "coverage present but unusable".
+ */
+export const computeGroupCoverage = (processedFiles) => {
+    const filesSeen = [];
+    let coverage = 0;
+    let numericFound = false;
+    let metricPresent = false;
+    for (const pf of processedFiles ?? []) {
+        const qcValues =
+            pf['qc_values_dict'] ?? reformatQcValues(pf.quality_metric?.qc_values);
+        if (COVERAGE_QC_METRIC in qcValues) {
+            metricPresent = true;
+            // If there are multiple QM items for the same file we don't want to
+            // count the coverage more than once
+            if (filesSeen.includes(pf.accession)) {
+                continue;
+            }
+            const cov = Number(qcValues[COVERAGE_QC_METRIC]['value']);
+            if (Number.isNaN(cov)) {
+                continue;
+            }
+            coverage += cov;
+            filesSeen.push(pf.accession);
+            numericFound = true;
+        }
+    }
+    return { coverage: numericFound ? coverage : null, metricPresent };
 };
+
+/**
+ * Numeric-only accessor for the group coverage sum. Returns a Number, or null
+ * when no usable numeric coverage value is present. Used for display where the
+ * "metric present but unusable" distinction does not matter.
+ */
+export const computeGroupCoverageNumeric = (processedFiles) =>
+    computeGroupCoverage(processedFiles).coverage;
+
+/**
+ * Collect the problematic (Warn/Fail) qc_values from the given files (already
+ * filtered to the relevant fileset and active statuses). Returns a flat list of
+ * { accession, key, value, flag }.
+ */
+export const collectProblematicQcValues = (files) => {
+    const problems = [];
+    (files ?? []).forEach((file) => {
+        (file.quality_metric?.qc_values ?? []).forEach((qv) => {
+            if (QC_FLAG_STATES.includes(qv.flag)) {
+                problems.push({
+                    accession: file.accession,
+                    key: qv.key,
+                    value: qv.value,
+                    flag: qv.flag,
+                });
+            }
+        });
+    });
+    return problems;
+};
+
+/**
+ * Coerce a qc_value value to a number, or return null when it is not numeric
+ * (e.g. empty string, null, boolean, non-numeric text).
+ */
+const toNumberOrNull = (v) => {
+    if (typeof v === 'number') {
+        return Number.isNaN(v) ? null : v;
+    }
+    if (typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v))) {
+        return Number(v);
+    }
+    return null;
+};
+
+/**
+ * Group problematic qc_values (from collectProblematicQcValues) by metric and
+ * flag, counting the number of distinct files affected. Used to collapse dozens
+ * of submitted files into one line per metric. When every value in a group is
+ * numeric, also returns the value range (min/max).
+ * Returns { key, flag, count, numeric, min, max }[].
+ */
+export const groupProblematicQcByMetric = (problems) => {
+    const groups = {};
+    (problems ?? []).forEach((p) => {
+        const groupKey = `${p.key}||${p.flag}`;
+        if (!groups[groupKey]) {
+            groups[groupKey] = {
+                key: p.key,
+                flag: p.flag,
+                accessions: new Set(),
+                values: [],
+            };
+        }
+        groups[groupKey].accessions.add(p.accession);
+        groups[groupKey].values.push(p.value);
+    });
+    return Object.values(groups).map((g) => {
+        const numericValues = g.values.map(toNumberOrNull);
+        const numeric =
+            numericValues.length > 0 && numericValues.every((v) => v !== null);
+        return {
+            key: g.key,
+            flag: g.flag,
+            count: g.accessions.size,
+            numeric,
+            min: numeric ? Math.min(...numericValues) : null,
+            max: numeric ? Math.max(...numericValues) : null,
+        };
+    });
+};
+
+export const isReleasedExternally = (status) => EXTERNAL_RELEASE_STATUSES.includes(status);
+
+export const isReleasedInternally = (status) => INTERNAL_RELEASE_STATUSES.includes(status);
 
 export const getCommentsList = (
     fsUuid,
@@ -330,7 +471,8 @@ export const getCommentsList = (
         const trashSymbol = isUserAdmin ? (
             <span
                 className="far icon icon-fw icon-trash-alt text-muted ps-1 clickable"
-                onClick={() => removeCommentFct(fsUuid, c)}></span>
+                onClick={() => removeCommentFct(fsUuid, c)}>
+            </span>
         ) : (
             ''
         );
@@ -391,7 +533,8 @@ export const getCommentInputField = (
                     <div className="input-group-text">
                         <i
                             className="fas icon icon-save clickable"
-                            onClick={() => handlers.addComment(fs)}></i>
+                            onClick={() => handlers.addComment(fs)}>
+                        </i>
                     </div>
                 </div>
             </div>

@@ -1,5 +1,10 @@
 import pytest
 import unittest
+import datetime as _datetime
+
+import jwt as _jwt
+import requests
+from cryptography.hazmat.primitives.asymmetric import rsa as _rsa
 
 from unittest.mock import MagicMock, patch
 
@@ -7,12 +12,17 @@ from pyramid.interfaces import IAuthenticationPolicy
 from pyramid.security import Authenticated, Everyone
 from pyramid.testing import DummyRequest
 from pyramid.threadlocal import manager
-from pyramid.httpexceptions import HTTPForbidden
+from pyramid.httpexceptions import HTTPForbidden, HTTPUnauthorized
 from snovault import COLLECTIONS
+from snovault.authentication import (
+    Auth0AuthenticationPolicy as SnovaultAuth0AuthenticationPolicy,
+)
 from zope.interface.verify import verifyClass, verifyObject
 from ..authentication import (
-    NamespacedAuthenticationPolicy, email_is_not_restricted, smaht_create_unauthorized_user
+    NamespacedAuthenticationPolicy, SMAHTAuth0AuthenticationPolicy,
+    email_is_not_restricted, smaht_create_unauthorized_user,
 )
+from ..project.authentication import SMAHTProjectAuthentication
 
 
 pytestmark = [pytest.mark.setone, pytest.mark.working]
@@ -126,6 +136,53 @@ def test_restricted_emails(testapp, email):
         })
 
 
+# email_is_not_restricted only reads these two keys off the registry, so a plain dict is
+# sufficient (this is exactly how encoded.commands.prune_restricted_users calls it) and lets
+# these cases run without the server fixture stack.
+EMPTY_RESTRICTION_REGISTRY = {
+    'RESTRICTED_DOMAINS': set(),
+    'RESTRICTED_EMAILS': set(),
+}
+
+
+@pytest.mark.parametrize('email', [
+    'user@dept.example.org',  # multi-label domain, not restricted
+    'person@example.org',
+])
+def test_unrestricted_emails_are_allowed(email):
+    """ Valid, unrestricted addresses must pass through the check without raising. """
+    email_is_not_restricted(EMPTY_RESTRICTION_REGISTRY, None, email)
+
+
+@pytest.mark.parametrize('email', [
+    '',  # empty string
+    '<no auth0 authenticated e-mail supplied>',  # placeholder used when Auth0 login is absent
+    '<no e-mail supplied>',  # placeholder used when no email is on the JWT
+    'nodomain',  # no '@' at all
+    'user@',  # no domain part
+    '@example.com',  # no local part
+    'user@one@two.com',  # ambiguous domain
+])
+def test_unparseable_emails_are_forbidden_not_500(email):
+    """ Regression: any value whose domain cannot be determined must be refused via the
+        established HTTPForbidden contract rather than raising IndexError (an HTTP 500).
+    """
+    with pytest.raises(HTTPForbidden):
+        email_is_not_restricted(EMPTY_RESTRICTION_REGISTRY, None, email)
+
+
+def test_restricted_email_still_forbidden_without_fixtures():
+    """ The restriction semantics themselves are unchanged by the parsing hardening. """
+    registry = {
+        'RESTRICTED_DOMAINS': {'restricted.org'},
+        'RESTRICTED_EMAILS': {'blocked@example.com'},
+    }
+    email_is_not_restricted(registry, None, 'fine@example.com')
+    for restricted in ['blocked@example.com', 'anyone@restricted.org', 'person@org.cn']:
+        with pytest.raises(HTTPForbidden):
+            email_is_not_restricted(registry, None, restricted)
+
+
 ATTACKER_EMAIL = 'attacker-self-registration@example.com'
 
 
@@ -187,3 +244,290 @@ def test_create_unauthorized_user_cannot_self_grant_privileges(mock_recaptcha, d
     assert new_user.properties.get('submits_for', []) == []
     assert new_user.properties.get('was_unauthorized') is True
     assert new_user.properties.get('email') == ATTACKER_EMAIL
+
+
+REPORTED_EMAIL = 'user@dept.example.org'
+
+
+@patch('encoded.authentication.redis_is_active', return_value=False)
+@patch('encoded.authentication.app_project')
+def test_create_unauthorized_user_without_auth0_email_is_401_not_500(mock_app_project, mock_redis_active):
+    """ Regression test for an HTTP 500 (IndexError: list index out of range) on
+        POST /create-unauthorized-user.
+
+        When no Auth0 email can be established for the request, the handler falls back to the
+        placeholder string "<no auth0 authenticated e-mail supplied>". That placeholder is meant
+        to be rejected by the `user_props_email != email` comparison with a 401, but the
+        restricted-email check ran ahead of that comparison and tried `placeholder.split('@')[1]`,
+        raising IndexError. The submitted address itself is perfectly valid and never reaches the
+        crash, which is why a report like this one looks like an address-parsing problem.
+
+        This case stops well before any database write, so it is mocked rather than
+        fixture-backed and runs without the server fixture stack.
+    """
+    mock_app_project.return_value.env_allows_auto_registration.return_value = True
+    request = MagicMock()
+    request.json = {
+        'g-recaptcha-response': 'fake-recaptcha-token',
+        'email': REPORTED_EMAIL,
+        'first_name': 'Jane',
+        'last_name': 'Doe',
+    }
+    # A MagicMock answers hasattr() for anything, so the attribute is explicitly removed to
+    # reproduce the request shape that produced the 500: no Auth0-authenticated email.
+    del request._auth0_authenticated
+    assert not hasattr(request, '_auth0_authenticated')
+
+    with pytest.raises(HTTPUnauthorized):
+        smaht_create_unauthorized_user(None, request)
+
+
+@patch('encoded.authentication.requests.get')
+def test_create_unauthorized_user_accepts_multi_label_domain(mock_recaptcha, dummy_request):
+    """ The reported (valid, unrestricted) address must reach the normal registration flow. """
+    mock_recaptcha.return_value = MagicMock(json=lambda: {'success': True})
+
+    dummy_request.json = {
+        'g-recaptcha-response': 'fake-recaptcha-token',
+        'email': REPORTED_EMAIL,
+        'first_name': 'Jane',
+        'last_name': 'Doe',
+    }
+    dummy_request._auth0_authenticated = REPORTED_EMAIL
+    dummy_request.context = dummy_request.root
+
+    manager.push({'request': dummy_request, 'registry': dummy_request.registry})
+    try:
+        smaht_create_unauthorized_user(None, dummy_request)
+    finally:
+        manager.pop()
+
+    new_user = dummy_request.registry[COLLECTIONS]['User'][REPORTED_EMAIL]
+    assert new_user.properties.get('email') == REPORTED_EMAIL
+    assert new_user.properties.get('was_unauthorized') is True
+
+
+_OKTA_ISSUER = "https://example.okta.com/oauth2/default"
+_OKTA_CLIENT = "0oa1example2client3id"
+_LEGACY_SECRET = "legacy-shared-secret-long-enough-for-hs256"
+
+
+def _policy_request(settings):
+    """A minimal request whose registry carries `settings` and records properties."""
+    class Registry(dict):
+        def __init__(self, settings):
+            super().__init__()
+            self.settings = settings
+
+    request = MagicMock()
+    request.registry = Registry(settings)
+    request.domain = "portal.example.org"
+    request.set_property = MagicMock()
+    return request
+
+
+def _okta_settings(**overrides):
+    settings = {
+        "okta.issuer": _OKTA_ISSUER,
+        "okta.client": _OKTA_CLIENT,
+        "okta.scopes": "openid email profile",
+        "okta.jwks_uri": f"{_OKTA_ISSUER}/v1/keys",
+        "okta.require_email_verified": True,
+        "auth0.client": _OKTA_CLIENT,
+        "auth0.secret": _LEGACY_SECRET,
+    }
+    settings.update(overrides)
+    return settings
+
+
+def _rs256_token(key, **claim_overrides):
+    now = _datetime.datetime.now(_datetime.timezone.utc)
+    claims = {
+        "iss": _OKTA_ISSUER,
+        "aud": _OKTA_CLIENT,
+        "sub": "00uexamplesubject",
+        "email": "someone@example.org",
+        "email_verified": True,
+        "iat": int(now.timestamp()),
+        "exp": int((now + _datetime.timedelta(minutes=10)).timestamp()),
+    }
+    claims.update(claim_overrides)
+    return _jwt.encode(claims, key, algorithm="RS256", headers={"kid": "k1"})
+
+
+def _hs256_token(secret=_LEGACY_SECRET, **claim_overrides):
+    """Shaped like the token snovault mints for user impersonation."""
+    claims = {"email": "admin@example.org", "email_verified": True, "aud": _OKTA_CLIENT}
+    claims.update(claim_overrides)
+    return _jwt.encode(claims, secret, algorithm="HS256")
+
+
+def _stubbed_jwks(key):
+    signing_key = MagicMock()
+    signing_key.key = key.public_key()
+    jwks_client = MagicMock()
+    jwks_client.get_signing_key_from_jwt.return_value = signing_key
+    return jwks_client
+
+
+@pytest.fixture(scope="module")
+def policy_rsa_key():
+    return _rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def test_okta_rs256_token_is_verified_and_accepted(policy_rsa_key):
+    request = _policy_request(_okta_settings())
+    token = _rs256_token(policy_rsa_key)
+    with patch("encoded.okta.get_okta_jwks_client",
+               return_value=_stubbed_jwks(policy_rsa_key)):
+        payload = SMAHTAuth0AuthenticationPolicy.get_token_info(token, request)
+    assert payload["email"] == "someone@example.org"
+    assert payload["iss"] == _OKTA_ISSUER
+
+
+def test_okta_token_with_unverified_email_is_temporarily_accepted(policy_rsa_key):
+    """TODO: Okta is not currently returning `email_verified`, so
+    `decode_okta_id_token` temporarily accepts the login regardless of
+    `okta.require_email_verified`. Flip this back to an `is None` rejection
+    once that check is reinstated."""
+    request = _policy_request(_okta_settings())
+    token = _rs256_token(policy_rsa_key, email_verified=False)
+    with patch("encoded.okta.get_okta_jwks_client",
+               return_value=_stubbed_jwks(policy_rsa_key)):
+        payload = SMAHTAuth0AuthenticationPolicy.get_token_info(token, request)
+    assert payload["email"] == "someone@example.org"
+
+
+def test_okta_token_from_a_foreign_issuer_is_rejected(policy_rsa_key):
+    request = _policy_request(_okta_settings())
+    token = _rs256_token(policy_rsa_key, iss="https://attacker.example.com")
+    with patch("encoded.okta.get_okta_jwks_client",
+               return_value=_stubbed_jwks(policy_rsa_key)):
+        assert SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) is None
+
+
+def test_okta_token_for_a_foreign_audience_is_rejected(policy_rsa_key):
+    request = _policy_request(_okta_settings())
+    token = _rs256_token(policy_rsa_key, aud="some-other-client")
+    with patch("encoded.okta.get_okta_jwks_client",
+               return_value=_stubbed_jwks(policy_rsa_key)):
+        assert SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) is None
+
+
+def test_expired_okta_token_marks_the_request_expired(policy_rsa_key):
+    """`auth0_expired` is what lets the renderers unset the stale cookie."""
+    now = _datetime.datetime.now(_datetime.timezone.utc)
+    request = _policy_request(_okta_settings())
+    token = _rs256_token(
+        policy_rsa_key,
+        iat=int((now - _datetime.timedelta(hours=2)).timestamp()),
+        exp=int((now - _datetime.timedelta(hours=1)).timestamp()),
+    )
+    with patch("encoded.okta.get_okta_jwks_client",
+               return_value=_stubbed_jwks(policy_rsa_key)):
+        assert SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) is None
+    assert request.set_property.called
+
+
+def test_asymmetric_token_is_refused_when_okta_is_not_configured(policy_rsa_key):
+    """Without an issuer there is nothing to verify against, so refuse."""
+    request = _policy_request({"auth0.client": _OKTA_CLIENT, "auth0.secret": _LEGACY_SECRET})
+    token = _rs256_token(policy_rsa_key)
+    assert SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) is None
+
+
+def test_legacy_hs256_token_still_uses_snovaults_verification():
+    """Impersonation tokens are HS256 and must keep working unchanged."""
+    request = _policy_request(_okta_settings())
+    token = _hs256_token()
+    with patch.object(SnovaultAuth0AuthenticationPolicy, "get_token_info",
+                      return_value={"email": "admin@example.org"}) as legacy:
+        payload = SMAHTAuth0AuthenticationPolicy.get_token_info(token, request)
+    legacy.assert_called_once_with(token, request)
+    assert payload == {"email": "admin@example.org"}
+
+
+def test_hs256_token_cannot_be_verified_on_the_okta_path(policy_rsa_key):
+    """Algorithm confusion: an HS256 token never reaches the JWKS verification."""
+    request = _policy_request(_okta_settings())
+    token = _hs256_token()
+    with patch("encoded.okta.decode_okta_id_token") as okta_decode:
+        with patch.object(SnovaultAuth0AuthenticationPolicy, "get_token_info",
+                          return_value=None):
+            SMAHTAuth0AuthenticationPolicy.get_token_info(token, request)
+    okta_decode.assert_not_called()
+
+
+@pytest.mark.parametrize("token", ["", "garbage", "a.b"])
+def test_malformed_tokens_fall_through_to_the_legacy_path(token):
+    request = _policy_request(_okta_settings())
+    with patch.object(SnovaultAuth0AuthenticationPolicy, "get_token_info",
+                      return_value=None) as legacy:
+        assert SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) is None
+    legacy.assert_called_once_with(token, request)
+
+
+def test_jwks_lookup_failure_is_a_rejection_not_a_500(policy_rsa_key):
+    """`InvalidKeyError`/`PyJWKClientError` are not `InvalidTokenError` subclasses."""
+    request = _policy_request(_okta_settings())
+    token = _rs256_token(policy_rsa_key)
+    failing_client = MagicMock()
+    failing_client.get_signing_key_from_jwt.side_effect = (
+        _jwt.exceptions.PyJWKClientConnectionError("JWKS unreachable")
+    )
+    with patch("encoded.okta.get_okta_jwks_client", return_value=failing_client):
+        assert SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) is None
+
+
+def test_unusable_signing_key_is_a_rejection_not_a_500(policy_rsa_key):
+    request = _policy_request(_okta_settings())
+    token = _rs256_token(policy_rsa_key)
+    bad_key = MagicMock()
+    bad_key.key = "not-a-public-key"
+    jwks_client = MagicMock()
+    jwks_client.get_signing_key_from_jwt.return_value = bad_key
+    with patch("encoded.okta.get_okta_jwks_client", return_value=jwks_client):
+        assert SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) is None
+
+
+def test_okta_discovery_failure_is_a_rejection_not_a_500(policy_rsa_key):
+    settings = _okta_settings()
+    settings.pop("okta.jwks_uri")
+    request = _policy_request(settings)
+    token = _rs256_token(policy_rsa_key)
+    with patch("encoded.okta.requests.get", side_effect=requests.ConnectionError("down")):
+        assert SMAHTAuth0AuthenticationPolicy.get_token_info(token, request) is None
+
+
+def _login_request(token):
+    """A `/login` POST carrying `token` in its body, as the SPA sends it."""
+    request = _policy_request(_okta_settings())
+    request.registry.update({
+        "RESTRICTED_DOMAINS": set(),
+        "RESTRICTED_EMAILS": {"blocked@example.org"},
+    })
+    request.headers = {}
+    request.json_body = {"id_token": token}
+    return request
+
+
+def test_login_refuses_a_restricted_email_before_saving_the_cookie(policy_rsa_key):
+    """ Regression: `/login` used to save the cookie first, and the policy then refused every
+        page that carried it, so a restricted user could not load the portal at all.
+    """
+    request = _login_request(_rs256_token(policy_rsa_key, email="blocked@example.org"))
+    with patch("encoded.okta.get_okta_jwks_client",
+               return_value=_stubbed_jwks(policy_rsa_key)):
+        with pytest.raises(HTTPForbidden):
+            SMAHTProjectAuthentication().login(None, request, samesite="strict")
+    request.response.set_cookie.assert_not_called()
+
+
+def test_login_saves_the_cookie_for_an_allowed_email(policy_rsa_key):
+    token = _rs256_token(policy_rsa_key)
+    request = _login_request(token)
+    with patch("encoded.okta.get_okta_jwks_client",
+               return_value=_stubbed_jwks(policy_rsa_key)):
+        result = SMAHTProjectAuthentication().login(None, request, samesite="strict")
+    assert result == {"saved_cookie": True}
+    assert request.response.set_cookie.call_args.kwargs["value"] == token

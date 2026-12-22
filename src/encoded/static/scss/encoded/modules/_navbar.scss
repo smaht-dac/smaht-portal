@@ -11,7 +11,7 @@
     padding-right: 15px;
     display: flex;
     align-items: center;
-    transition: opacity .3s ease-in-out;
+    transition: opacity 0.3s ease-in-out;
     line-height: 1;
 
     @include navbar-fixed-position {
@@ -79,10 +79,7 @@
             }
         }
     }
-
 }
-
-
 
 /** Parent DIV of div#top-nav.navbar-fixed-top **/
 div.navbar-container {
@@ -93,12 +90,12 @@ div.navbar-container {
     /** Parent DIV of div#top-nav.navbar-fixed-top **/
     &.scrolled-at-top {
         @include navbar-fixed-position {
-            transition: padding-bottom .5s ease-out;
+            transition: padding-bottom 0.5s ease-out;
         }
     }
 
     @include navbar-fixed-position {
-        transition: padding-bottom .5s ease-out;
+        transition: padding-bottom 0.5s ease-out;
         body.test-warning-visible & {
             padding-bottom: 52px;
         }
@@ -108,12 +105,11 @@ div.navbar-container {
 .smaht-logo-wrapper {
     display: flex;
     align-items: center;
-    transition:
-        background-color $navbar-transition-length,
+    transition: background-color $navbar-transition-length,
         padding-left $navbar-transition-length;
 }
 
-body[data-path="/"]:not(.scrolled-past-top) {
+body[data-path='/']:not(.scrolled-past-top) {
     div#top-nav.navbar-fixed-top {
         background-color: transparent;
     }
@@ -124,19 +120,20 @@ div.navbar-fixed-top {
     top: 0;
     border: none;
     margin-bottom: 0;
-    box-shadow: 0 0 3px rgba(0,0,0,0);
-    transform: translate3d(0,0,0);
-    transition: border-color $navbar-transition-length, box-shadow $navbar-transition-length;
+    box-shadow: 0 0 3px rgba(0, 0, 0, 0);
+    transform: translate3d(0, 0, 0);
+    transition: border-color $navbar-transition-length,
+        box-shadow $navbar-transition-length;
     width: 100%;
     z-index: 100;
 
     @include navbar-fixed-position {
         position: fixed;
-        background-color: rgba(255,255,255,0.933);
+        background-color: rgba(255, 255, 255, 0.933);
         body.scrolled-past-top &,
         body.is-full-screen .navbar-container &,
         body.is-item-view .navbar-container & {
-            box-shadow: 0 0 3px rgba(0,0,0,0.2);
+            box-shadow: 0 0 3px rgba(0, 0, 0, 0.2);
         }
     }
 
@@ -172,13 +169,18 @@ div.navbar-fixed-top {
             -webkit-backface-visibility: hidden;
             -moz-backface-visibility: hidden;
             backface-visibility: hidden;
-            transform: translate3d(0,0,0);
-            transition: height $navbar-transition-length $navbar-transition-easing;
-                /* box-shadow $navbar-transition-length, 
-                border-color $navbar-transition-length */;
+            transform: translate3d(0, 0, 0);
+            transition: height $navbar-transition-length
+                $navbar-transition-easing;
+            /* box-shadow $navbar-transition-length, 
+                border-color $navbar-transition-length */
 
             body.scrolled-past-top &,
-            body.is-full-screen:not([data-pathname="/browse/"]):not([data-pathname="/search/"]) .navbar-container &,
+            body.is-full-screen:not([data-pathname='/browse/']):not(
+                    [data-pathname='/search/']
+                )
+                .navbar-container
+                &,
             body.is-item-view .navbar-container & {
                 height: $navbar-small-height;
 
@@ -195,27 +197,23 @@ div.navbar-fixed-top {
                 }
                 .navbar-collapse {
                     .navbar-nav {
-                        
                         .user-account-item.is-logged-in {
-
                             img {
                                 height: 24px;
                                 width: 24px;
                             }
                         }
-                        
+
                         a.nav-link {
                             font-size: 1rem;
-    
+
                             &.helpdesk {
                                 .icon {
                                     &.icon-envelope {
                                         font-size: 0.938rem;
                                     }
                                 }
-    
                             }
-                
                         }
                     }
                 }
@@ -236,11 +234,13 @@ div.navbar-fixed-top {
             text-decoration: none;
             margin-right: 0;
 
-            @include navbar-fixed-position { // = lg 
+            @include navbar-fixed-position {
+                // = lg
                 min-width: 215px;
             }
 
-            @include navbar-static-position { // Unsure if needed
+            @include navbar-static-position {
+                // Unsure if needed
                 min-width: 225px;
                 max-width: 240px;
             }
@@ -266,7 +266,6 @@ div.navbar-fixed-top {
                     min-width: 80px;
                     max-height: inherit;
                 }
-                
 
                 @include navbar-fixed-position {
                     float: left; // To decrease width
@@ -275,10 +274,10 @@ div.navbar-fixed-top {
                     body.is-item-view & {
                         // padding-left: 0px; // To offset logo shrinkage & keeping its min-width
                         > svg#logo_svg {
-                                margin-right: -18px;
-                                //min-width: 40px;
-                                //padding-top: 6px !important;
-                                //padding-bottom: 6px !important;
+                            margin-right: -18px;
+                            //min-width: 40px;
+                            //padding-top: 6px !important;
+                            //padding-bottom: 6px !important;
                         }
                     }
                 }
@@ -291,15 +290,17 @@ div.navbar-fixed-top {
                     display: inline-block;
                     transform: translate3d(0px, 0, 0) scale3d(0.925, 0.925, 1);
                     transform-origin: 50%;
-                    transition: width $navbar-transition-length, transform $navbar-transition-length;
+                    transition: width $navbar-transition-length,
+                        transform $navbar-transition-length;
                     shape-rendering: geometricPrecision;
-        
+
                     @include navbar-fixed-position {
                         body.scrolled-past-top &,
                         body.is-full-screen &,
                         body.is-item-view & {
                             width: 70px;
-                            transform: translate3d(5px,0,0) scale3d(0.925, 0.925, 1);
+                            transform: translate3d(5px, 0, 0)
+                                scale3d(0.925, 0.925, 1);
                         }
                     }
                 }
@@ -313,12 +314,10 @@ div.navbar-fixed-top {
                     transform: translate3d(3px, 0, 0) scale3d(0.925, 0.925, 1);
                 }
             }
-
         }
 
         /** Most of the NavBar elements reside here **/
         > .navbar-collapse {
-
             @include navbar-fixed-position {
                 height: 100%;
             }
@@ -334,12 +333,12 @@ div.navbar-fixed-top {
             }
 
             > .navbar-nav {
-                
                 > a,
                 > button {
                     @include navbar-link-button-item;
-                    
-                    &.disabled, &.muted {
+
+                    &.disabled,
+                    &.muted {
                         cursor: default;
                         color: #cad1d6;
                     }
@@ -357,22 +356,20 @@ div.navbar-fixed-top {
 
                 // User Actions Dropdown
                 &.navbar-acct {
-
                     @include navbar-fixed-position {
                         margin-left: 10px;
                         margin-right: 16px; // Align w/ right-most container edge.
                     }
 
                     .user-account-item {
-                        
                         @include media-breakpoint-up(lg) {
-                            background-color: #0E74D2;
-                            border: 1px solid #0B62BA;
+                            background-color: #0e74d2;
+                            border: 1px solid #0b62ba;
                             border-radius: 4px;
                             height: 35px;
                             width: auto;
                             margin: auto 0px auto auto;
-                            
+
                             span {
                                 color: white;
                                 font-weight: 500;
@@ -388,6 +385,27 @@ div.navbar-fixed-top {
 
                         i.icon.account-icon {
                             margin-right: 8px;
+                        }
+
+                        // Spinner shown alone (no label) while login redirects to Okta.
+                        &.is-loading {
+                            @include navbar-fixed-position {
+                                display: flex;
+                                align-items: center;
+                                justify-content: center;
+                                // Match the width of the "Login / Register" label so the button doesn't shrink
+                                min-width: 176px;
+
+                                .login-loading-indicator {
+                                    display: flex;
+                                    float: none;
+                                    margin: 0;
+
+                                    i.icon.account-icon {
+                                        margin: 0;
+                                    }
+                                }
+                            }
                         }
 
                         &.has-image {
@@ -413,11 +431,10 @@ div.navbar-fixed-top {
                             }
                         }
 
-    
                         &.user-account-item {
                             @include media-breakpoint-up(lg) {
-                                background-color: #0E74D2;
-                                border: 1px solid #0B62BA;
+                                background-color: #0e74d2;
+                                border: 1px solid #0b62ba;
                                 border-radius: 4px;
                                 height: 35px;
                                 margin: auto;
@@ -426,7 +443,7 @@ div.navbar-fixed-top {
                                 span {
                                     color: white;
                                 }
-    
+
                                 &.is-logged-in {
                                     background-color: transparent;
                                     max-width: 140px;
@@ -450,39 +467,41 @@ div.navbar-fixed-top {
                                     }
 
                                     &:hover {
-                                        background-color: rgba(91, 117, 149, 0.2784313725);
+                                        background-color: rgba(
+                                            91,
+                                            117,
+                                            149,
+                                            0.2784313725
+                                        );
                                     }
                                 }
                             }
-    
+
                             i.icon.account-icon {
                                 margin-right: 12px;
                             }
-    
+
                             .dropdown-menu {
                                 /** Align it to right edge so doesn't go off-screen **/
                                 left: auto;
                                 right: 0;
                             }
-    
+
                             @include navbar-fixed-position {
                                 max-width: 200px; //120px;
                             }
-    
+
                             @include media-breakpoint-between(lg, xl) {
                                 max-width: 300px; // 150px;
                                 margin-left: 15px;
                             }
-    
+
                             @include media-breakpoint-up(xl) {
                                 max-width: 320px; // 180px;
                             }
                         }
                     }
-
-
                 }
-
             }
 
             // Navbar search
@@ -501,13 +520,14 @@ div.navbar-fixed-top {
                     -ms-transition: width 0.3s ease-out;
                     -moz-transition: width 0.3s ease-out;
                     -webkit-transition: width 0.3s ease-out;
-                    transition: width 0.3s ease-out, background-color .3s ease-out;
+                    transition: width 0.3s ease-out,
+                        background-color 0.3s ease-out;
                     background-color: transparent; //$brand-primary;
-                    border-color: rgba(255,255,255,0.2); //$brand-primary;
+                    border-color: rgba(255, 255, 255, 0.2); //$brand-primary;
 
                     &::placeholder {
                         //color: rgba(0,0,0,0.33); // For dark bg navbar only
-                        color: rgba(255,255,255,0.2);
+                        color: rgba(255, 255, 255, 0.2);
                     }
                     &::-webkit-search-cancel-button {
                         display: none;
@@ -555,14 +575,12 @@ div.navbar-fixed-top {
                 }
 
                 @include navbar-fixed-position {
-
                     input#navbar-search {
                         width: 130px;
                     }
-
                 }
 
-                @include media-breakpoint-up(lg){
+                @include media-breakpoint-up(lg) {
                     input#navbar-search {
                         width: 200px;
                     }
@@ -596,7 +614,7 @@ div.navbar-fixed-top {
                     background: none;
                     padding: 4px 4px 2px;
                     color: #fff;
-                    transition: color .2s, opacity .2s;
+                    transition: color 0.2s, opacity 0.2s;
                 }
 
                 &.has-input #navbar-search + .search-icon-button,
@@ -607,9 +625,7 @@ div.navbar-fixed-top {
                 &.has-input #navbar-search + .search-icon-button {
                     opacity: 0.75;
                 }
-
             }
-
         }
 
         /** When on xs & sm sizes **/
@@ -625,19 +641,18 @@ div.navbar-fixed-top {
             border: none;
             color: #343741;
 
-            &:hover, &:active, &:focus {
+            &:hover,
+            &:active,
+            &:focus {
                 background-color: rgba(91, 117, 149, 0.2784313725);
                 box-shadow: none;
             }
 
             > i.icon {
-                transform: translate3d(0,1px,0);
+                transform: translate3d(0, 1px, 0);
             }
-        
         }
-
     }
-
 }
 
 /* auth0 login popup overrides */
@@ -651,6 +666,150 @@ div.navbar-fixed-top {
     font-weight: 600 !important;
 }
 
+/*
+ * The portal's own steps of an Okta login (see OktaSignInCard.js), styled like
+ * the portal's Okta sign-in page: its card, callout and primary button
+ */
+$okta-sign-in-blue: #3473ce;
+$okta-sign-in-blue-dark: #2a5fae;
+$okta-sign-in-ink: #1f2937;
+
+.okta-sign-in-overlay {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1040;
+    display: flex;
+    justify-content: center;
+    // The card sits near the top, where Okta's does, rather than centered
+    align-items: flex-start;
+    padding: 2rem 1rem;
+    overflow-y: auto;
+    background: linear-gradient(135deg, #fff 0%, #eaf8fc 55%, #d8f3fb 100%);
+}
+
+.okta-sign-in-card {
+    width: 100%;
+    max-width: 460px;
+    padding: 2.15rem 2.3rem 2.4rem;
+    color: #4b5563;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    background-color: #fff;
+    border-top: 7px solid $okta-sign-in-blue;
+    border-radius: 10px;
+    box-shadow: 0 16px 50px rgba($okta-sign-in-blue, 0.16);
+
+    p {
+        margin: 0 0 0.75rem;
+
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    a {
+        color: #1a63c7;
+        text-decoration: underline;
+    }
+
+    .okta-sign-in-logo {
+        display: block;
+        height: 72px;
+        margin: 0 auto 1.5rem;
+    }
+
+    .okta-sign-in-title {
+        margin: 0 0 1.25rem;
+        color: #1e2a4a;
+        font-size: 1.45rem;
+        font-weight: 700;
+        line-height: 1.3;
+        text-align: center;
+    }
+
+    .okta-sign-in-callout {
+        margin-bottom: 1.5rem;
+        padding: 0.9rem 1rem;
+        font-size: 0.83rem;
+        line-height: 1.6;
+        background-color: #f7f9fb;
+        border: 1px solid #e3e7ec;
+        border-left: 4px solid $okta-sign-in-blue;
+        border-radius: 5px;
+
+        // A light tint of the portal's danger red, close to the registration form's error box
+        &.is-error {
+            background-color: rgba($danger, 0.07);
+            border-color: rgba($danger, 0.25);
+            border-left-color: $danger;
+        }
+
+        .okta-sign-in-callout-heading {
+            display: block;
+            margin-bottom: 0.25rem;
+            color: $okta-sign-in-ink;
+            font-weight: 600;
+        }
+    }
+
+    .okta-sign-in-button {
+        display: block;
+        width: 100%;
+        min-height: 48px;
+        padding: 0.75rem 1rem;
+        color: #fff;
+        font-size: 1rem;
+        font-weight: 500;
+        background-color: $okta-sign-in-blue;
+        border: 1px solid $okta-sign-in-blue;
+        border-radius: 3px;
+
+        &:hover:not(:disabled),
+        &:focus-visible {
+            background-color: $okta-sign-in-blue-dark;
+            border-color: $okta-sign-in-blue-dark;
+        }
+
+        &:disabled {
+            opacity: 0.7;
+            cursor: default;
+        }
+    }
+
+    .okta-sign-in-progress {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.5rem 0 1rem;
+        text-align: center;
+
+        .icon {
+            color: $okta-sign-in-blue;
+        }
+
+        p {
+            color: $okta-sign-in-ink;
+            font-size: 1rem;
+            font-weight: 500;
+        }
+    }
+}
+
+// Phones get an edge-to-edge card, as on Okta's page
+@media (max-width: 480px) {
+    .okta-sign-in-overlay {
+        padding: 0;
+    }
+
+    .okta-sign-in-card {
+        padding: 1.75rem 1.25rem;
+        border-radius: 0;
+    }
+}
 
 /** Shown above navbar sometimes **/
 .test-warning {
@@ -661,15 +820,14 @@ div.navbar-fixed-top {
     background-color: #a63243;
     overflow: hidden;
     transition: margin-top $navbar-transition-length $navbar-transition-easing;
-    transform: translate3d(0,0,0);
+    transform: translate3d(0, 0, 0);
 
     body.scrolled-past-top & {
         margin-top: -52px;
     }
 
     > .container > div.row {
-         > div.text-container {
-    
+        > div.text-container {
             position: relative;
             font-size: 0.844rem;
             text-align: center;
@@ -688,10 +846,10 @@ div.navbar-fixed-top {
                 top: -270px;
                 height: 600px;
                 width: 600px;
-                transform: rotate3d(0,0,1,-40deg);
-                background: rgba(255,255,255,0.08);
+                transform: rotate3d(0, 0, 1, -40deg);
+                background: rgba(255, 255, 255, 0.08);
                 background: #771c2a;
-                box-shadow: 0 0 200px rgba(0,0,0,0.5);
+                box-shadow: 0 0 200px rgba(0, 0, 0, 0.5);
                 z-index: -1;
                 //border-right: 7px solid rgba(255, 255, 255, 0.45);
                 //outline-offset: -14px;
@@ -704,7 +862,7 @@ div.navbar-fixed-top {
 
         > div.close-button-container {
             line-height: 28px;
-            text-align:right;
+            text-align: right;
             padding-right: 20px;
 
             .test-warning-close {
@@ -712,18 +870,17 @@ div.navbar-fixed-top {
                 color: #fff;
                 cursor: pointer;
                 vertical-align: middle;
-                transform: scale3d(1,1,1);
-                transition: transform .3s;
-            
-                &:hover, .test-warning:hover & {
+                transform: scale3d(1, 1, 1);
+                transition: transform 0.3s;
+
+                &:hover,
+                .test-warning:hover & {
                     color: #fff;
                     text-decoration: none;
-                    transform: scale3d(1.5,1.5,1.5) translate3d(0, 0, 0);
+                    transform: scale3d(1.5, 1.5, 1.5) translate3d(0, 0, 0);
                 }
-        
             }
         }
-
     }
 
     .icon-fw.circle-icon {
@@ -735,29 +892,25 @@ div.navbar-fixed-top {
         //line-height: 25px;
         //width: 27px;
     }
-
 }
-
-
 
 /***********************************
 > Remove nav headers and similar when on currentAction=selection or multiselection
 ************************************/
 
-body[data-current-action="selection"],
-body[data-current-action="multiselect"] {
-
-	@include navbar-fixed-position {
-		div#post-navbar-container {
-			padding-top: $navbar-small-height;
-		}
+body[data-current-action='selection'],
+body[data-current-action='multiselect'] {
+    @include navbar-fixed-position {
+        div#post-navbar-container {
+            padding-top: $navbar-small-height;
+        }
     }
-    
+
     // Regardless of window width size, apply "scrolled-past-top" styling.
 
     div#top-nav.navbar-fixed-top {
         // border-color: darken($navbar-background-color, 10%);
-        box-shadow: 0 0 3px rgba(0,0,0,0.2);
+        box-shadow: 0 0 3px rgba(0, 0, 0, 0.2);
 
         > div.navbar-inner-container > nav.navbar-main,
         > nav.navbar-main {
@@ -772,7 +925,8 @@ body[data-current-action="multiselect"] {
             }
 
             > .navbar-collapse {
-                > .navbar-nav { // Left menu, acct menu
+                > .navbar-nav {
+                    // Left menu, acct menu
                     display: none;
                 }
 
@@ -795,15 +949,9 @@ body[data-current-action="multiselect"] {
                     }
                 }
             }
-
-
         }
-
     }
-
 }
-
-
 
 /**********************************************************
         Big NavBar DropDown Menu
@@ -812,403 +960,415 @@ body[data-current-action="multiselect"] {
 
 //#overlays-container {
 
-    .big-dropdown-menu-background {
-		content: '';
-		width: 100%;
-		position: fixed;
-		left: 0;
-		top: $navbar-full-height;
-		right: 0;
-		bottom: 0;
-		opacity: 0;
-        z-index: -1000;
-        
-        transform: translate3d(0px,0px,0px);
-        transition: opacity .2s 0.05s linear, z-index 0s .25s, top $navbar-transition-length $navbar-transition-easing;
+.big-dropdown-menu-background {
+    content: '';
+    width: 100%;
+    position: fixed;
+    left: 0;
+    top: $navbar-full-height;
+    right: 0;
+    bottom: 0;
+    opacity: 0;
+    z-index: -1000;
 
-        // Uncomment if moving from React Portal to directly be rendered under/by NavBar -
-        //line-height: normal; // Unset line-height: 40/80px from NavBar
-        //height: 100vh;
-        //height: calc(100vh - #{$navbar-full-height});
+    transform: translate3d(0px, 0px, 0px);
+    transition: opacity 0.2s 0.05s linear, z-index 0s 0.25s,
+        top $navbar-transition-length $navbar-transition-easing;
 
-        &:first-child,
-        &:first-of-type {
-            background-color: rgba(28,28,30,.7);
-        }
+    // Uncomment if moving from React Portal to directly be rendered under/by NavBar -
+    //line-height: normal; // Unset line-height: 40/80px from NavBar
+    //height: 100vh;
+    //height: calc(100vh - #{$navbar-full-height});
 
-        @include media-breakpoint-between(sm, lg) {
+    &:first-child,
+    &:first-of-type {
+        background-color: rgba(28, 28, 30, 0.7);
+    }
+
+    @include media-breakpoint-between(sm, lg) {
+        top: 0px;
+    }
+
+    // Rules for pages at which to be offset less from top.
+    body.scrolled-past-top &,
+    body.is-select-page &,
+    body.is-item-view &,
+    body.is-full-screen & {
+        top: $navbar-small-height;
+
+        @include media-breakpoint-down(lg) {
             top: 0px;
         }
+    }
 
-        // Rules for pages at which to be offset less from top.
-        body.scrolled-past-top &,
-        body.is-select-page &,
-        body.is-item-view &,
-        body.is-full-screen & {
-            top: $navbar-small-height;
+    @mixin after-big-link-append {
+        &:after {
+            content: '\f105';
+            font-family: $fa-font-family;
+            font-weight: 900;
+            opacity: 0;
+            margin-left: 5px;
+            position: absolute;
+            right: -15px;
+        }
+    }
 
-            @include media-breakpoint-down(lg) {
-                top: 0px;
-            }
+    .big-dropdown-menu {
+        z-index: -100;
+        border-top: 2px solid #333;
+        min-height: 56px;
+        //border-bottom: 1px solid transparent;
+        margin-bottom: -1px;
+        transform: translate3d(0px, 0px, 0px);
+        color: #ddd;
+        left: 0;
+        right: 0;
+        position: absolute;
+        transition: opacity 0.1s linear, z-index 0s 0.2s, visibility 0s 0.3s,
+            background-color 0.2s linear;
+        visibility: hidden;
+        opacity: 0;
+        background-color: transparent;
+        overflow-y: auto;
+        max-height: calc(100vh - 80px);
+
+        h1,
+        h2,
+        h3,
+        h4,
+        h5,
+        h6 {
+            color: #eee;
         }
 
-        @mixin after-big-link-append {
-            &:after {
-                content: "\f105";
-                font-family: $fa-font-family;
-                font-weight: 900;
-                opacity: 0;
-                margin-left: 5px;
+        > .container {
+            padding-bottom: 25px;
+
+            > .mobile-close-button {
                 position: absolute;
-                right: -15px;
-            }
-        }
-
-		.big-dropdown-menu {
-			z-index: -100;
-            border-top: 2px solid #333;
-            min-height: 56px;
-			//border-bottom: 1px solid transparent;
-			margin-bottom: -1px;
-			transform: translate3d(0px,0px,0px);
-			color: #ddd;
-			left: 0;
-			right: 0;
-			position: absolute;
-			transition: opacity 0.1s linear, z-index 0s .2s, visibility 0s .3s, background-color .2s linear;
-			visibility: hidden;
-			opacity: 0;
-            background-color: transparent;
-            overflow-y: auto;
-            max-height: calc(100vh - 80px);
-	
-            h1, h2, h3, h4, h5, h6 {
-                color: #eee;
-            }
-	
-			> .container {
-                padding-bottom: 25px;
-                
-                > .mobile-close-button {
-                    position: absolute;
-                    cursor: pointer;
-                    top: 10px;
-                    right: 15px;
-                    color: #5d5d5d;
-                    &:hover {
-                        color: #999;
-                    }
+                cursor: pointer;
+                top: 10px;
+                right: 15px;
+                color: #5d5d5d;
+                &:hover {
+                    color: #999;
                 }
+            }
 
-                .intro-section,
-                .big-link {
-                    display: block;
-                    border-bottom: 1px solid #5d5d5d;
-                    > div.row {
-                        padding-top: 18px;
-                        padding-bottom: 18px;
-                    }
-                    h4 {
-                        font-weight: 300;
-						margin-top: 0px;
-                        margin-bottom: 0px;
-                        position: relative;
-                    }
-                    .icon-beside-column {
-                        > i.icon {
-                            font-size: 2em;
-                        }
-                    }
-
-                    &.bottom-edge-child {
-                        margin-bottom: -20px; // Negate (most of) container's padding-bottom
-                        border-bottom: none;
-                    }
+            .intro-section,
+            .big-link {
+                display: block;
+                border-bottom: 1px solid #5d5d5d;
+                > div.row {
+                    padding-top: 18px;
+                    padding-bottom: 18px;
                 }
-
-                // Same size, similar styling as intro-section
-                a.big-link {
-                    height: 83px;
-                    @include media-breakpoint-down(sm) {
-                        min-height: 83px;
-                        &:not(.is-fa-icon) {
-                            height: unset;
-                        }
-                        &.is-fa-icon {
-                            height: 83px;
-                        }
-                    }
-                    color: inherit;
+                h4 {
+                    font-weight: 300;
+                    margin-top: 0px;
+                    margin-bottom: 0px;
                     position: relative;
-                    &:hover:not([data-disabled="true"]) {
-                        img {
-                            filter: brightness(0) saturate(100%) invert(58%) sepia(15%) saturate(6456%) hue-rotate(179deg) brightness(106%) contrast(101%);
-                        }
-                        color: #2DB3FF;
-                        text-shadow: 0 0 0;
-                        text-decoration: none;
+                }
+                .icon-beside-column {
+                    > i.icon {
+                        font-size: 2em;
+                    }
+                }
+
+                &.bottom-edge-child {
+                    margin-bottom: -20px; // Negate (most of) container's padding-bottom
+                    border-bottom: none;
+                }
+            }
+
+            // Same size, similar styling as intro-section
+            a.big-link {
+                height: 83px;
+                @include media-breakpoint-down(sm) {
+                    min-height: 83px;
+                    &:not(.is-fa-icon) {
+                        height: unset;
+                    }
+                    &.is-fa-icon {
+                        height: 83px;
+                    }
+                }
+                color: inherit;
+                position: relative;
+                &:hover:not([data-disabled='true']) {
+                    img {
+                        filter: brightness(0) saturate(100%) invert(58%)
+                            sepia(15%) saturate(6456%) hue-rotate(179deg)
+                            brightness(106%) contrast(101%);
+                    }
+                    color: #2db3ff;
+                    text-shadow: 0 0 0;
+                    text-decoration: none;
+                    &:after {
+                        opacity: 1;
+                    }
+                }
+                &[data-disabled='true'] {
+                    color: #aaa;
+                    > div > div > h3,
+                    > div > div > h5,
+                    > div > div > h4 {
+                        color: #aaa;
+                    }
+                    cursor: default;
+                    &:after {
+                        opacity: 0 !important;
+                    }
+                }
+                > div,
+                > div > div,
+                > div > div > h3,
+                > div > div > h5,
+                > div > div > h4 {
+                    color: inherit;
+                }
+                > div > div > h3,
+                > div > div > h5,
+                > div > div > h4 {
+                    color: #eee;
+                    display: inline-block;
+                    @include after-big-link-append;
+                }
+                &:hover:not([data-disabled='true']),
+                &.active {
+                    > div > div > h3,
+                    > div > div > h5,
+                    > div > div > h4 {
+                        color: inherit; // Highlight color
                         &:after {
                             opacity: 1;
                         }
                     }
-                    &[data-disabled="true"] {
-                        color: #aaa;
-                        > div > div > h3,
-                        > div > div > h5,
-                        > div > div > h4 {
-                            color: #aaa;
-                        }
-                        cursor: default;
-                        &:after {
-                            opacity: 0 !important;
-                        }
+                }
+                &.primary-big-link {
+                    // "Browse All"
+                    h4 {
+                        font-weight: 600;
                     }
-                    > div,
-                    > div > div,
-                    > div > div > h3,
-                    > div > div > h5,
-                    > div > div > h4 {
-                        color: inherit;
-                    }
-                    > div > div > h3,
-                    > div > div > h5,
-                    > div > div > h4 {
-                        color: #eee;
+                }
+
+                img.big-link-icon-svg {
+                    width: 40px;
+                    filter: brightness(0) saturate(100%) invert(80%) sepia(0%)
+                        saturate(1720%) hue-rotate(168deg) brightness(105%)
+                        contrast(107%);
+                }
+            }
+
+            .intro-section {
+                h4 {
+                    > a,
+                    > span {
                         display: inline-block;
+                        color: #fff;
+                        position: relative;
                         @include after-big-link-append;
-                    }
-                    &:hover:not([data-disabled="true"]),
-                    &.active {
-                        > div > div > h3,
-                        > div > div > h5,
-                        > div > div > h4 {
-                            color: inherit; // Highlight color
+                        &:hover {
+                            color: #2db3ff;
+                            text-shadow: 0 0 0;
+                            text-decoration: none;
                             &:after {
                                 opacity: 1;
                             }
                         }
                     }
-                    &.primary-big-link {
-                        // "Browse All"
-                        h4 {
-                            font-weight: 600;
-                        }
-                    }
-                    
-                    img.big-link-icon-svg {
-                        width: 40px;
-                        filter: brightness(0) saturate(100%) invert(80%) sepia(0%) saturate(1720%) hue-rotate(168deg) brightness(105%) contrast(107%);
-                    }
-
                 }
-	
-				.intro-section {
-					h4 {
+
+                &.active {
+                    h4 {
                         > a,
                         > span {
-                            display: inline-block;
-                            color: #fff;
-                            position: relative;
-							@include after-big-link-append;
-							&:hover {
-								color: #2DB3FF;
-								text-shadow: 0 0 0;
-								text-decoration: none;
-								&:after {
-									opacity: 1;
-								}
-							}
-						}
+                            text-shadow: 0 0 0;
+                            &:after {
+                                opacity: 1;
+                            }
+                        }
+                    }
+                }
+            }
+
+            > .tree-menu-container {
+                .custom-static-links {
+                    @include media-breakpoint-down(md) {
+                        gap: 20px;
+                    }
+                    @include media-breakpoint-up(md) {
+                        gap: 2%;
+                    }
+                    .text-medium {
+                        font-size: 0.85rem !important;
+                    }
+                    @include media-breakpoint-down(xxl) {
+                        .text-large {
+                            font-size: 1rem !important;
+                        }
+                        .text-medium {
+                            font-size: 0.8rem !important;
+                        }
+                    }
+                }
+
+                > .help-menu-tree {
+                    margin-top: 15px;
+
+                    > .level-1-title-container > .level-1-title,
+                    > a.level-2-title {
+                        display: block;
                     }
 
-                    &.active {
-                        h4 {
-                            > a, > span {
+                    > .level-1-title-container {
+                        border-bottom: 1px solid #ddd;
+                        margin-top: 0;
+                        margin-bottom: 4px;
+                        > .level-1-title {
+                            display: inline-block;
+                            color: #333;
+                            color: #fff;
+                            font-weight: 500;
+                            padding: 8px 0 6px 0;
+                            border-radius: 2px;
+                            &:not(div, span):hover {
+                                border-color: #5d8a8e;
+                                text-decoration: none;
+                                color: #2db3ff;
                                 text-shadow: 0 0 0;
-                                &:after {
-                                    opacity: 1;
+                            }
+                            > * {
+                                vertical-align: middle;
+                            }
+                        }
+
+                        &.active {
+                            //background-color: #484848;
+                            position: relative;
+                            > .level-1-title {
+                                text-shadow: 0 0 0;
+                                text-decoration: none;
+                                &:before {
+                                    font-family: $fa-font-family;
+                                    font-weight: 900;
+                                    content: '\f105';
+                                    position: absolute;
+                                    left: -15px;
+                                    top: 9px;
                                 }
                             }
                         }
                     }
-                }
-                
-                > .tree-menu-container {
 
-                    .custom-static-links {
-                        @include media-breakpoint-down(md) {
-                            gap: 20px;
-                        }
-                        @include media-breakpoint-up(md) {
-                            gap: 2%;
-                        }
-                        .text-medium {
-                            font-size: 0.85rem !important;
-                        }
-                        @include media-breakpoint-down(xxl) {
-                            .text-large {
-                                font-size: 1rem !important;
+                    &.level-1-no-child-links {
+                        > .level-1-title-container {
+                            margin-bottom: 0;
+                            border-top-color: #5d5d5d;
+                            border-bottom: none;
+                            &:not(:first-child) {
+                                border-top-width: 1px;
+                                border-top-style: solid;
                             }
-                            .text-medium {
-                                font-size: 0.8rem !important;
+                            > a.level-1-title {
+                                padding-top: 7px;
+                                padding-bottom: 7px;
                             }
                         }
                     }
-	
-                    > .help-menu-tree {
 
-                        margin-top: 15px;
-    
-                        > .level-1-title-container > .level-1-title,
-                        > a.level-2-title {
-                            display: block;
+                    > a.level-2-title {
+                        position: relative;
+                        color: #fff;
+                        font-weight: 400;
+                        padding: 4px 10px 3px;
+                        z-index: 2;
+                        line-height: 22px;
+                        &:hover {
+                            z-index: 5;
+                            background-color: #2db3ff91;
+                            color: #fff;
+                            text-decoration: none;
                         }
-    
-                        > .level-1-title-container {
-                            border-bottom: 1px solid #ddd;
+                        &:active {
+                            background-color: #2db3ff87;
+                        }
+                    }
+
+                    // Really only used for Data nav item ATM
+                    // TODO: make more specific in case styles are needed elsewhere
+                    .level-2 {
+                        .level-2-title-container {
                             margin-top: 0;
-                            margin-bottom: 4px;
-                            > .level-1-title {
+                            margin-bottom: 0;
+                        }
+                        .level-3 {
+                            .level-3-title {
                                 display: inline-block;
                                 color: #333;
                                 color: #fff;
-                                font-weight: 500;
-                                padding: 8px 0 6px 0;
+                                padding: 4px 0 4px 10px;
                                 border-radius: 2px;
-                                &:not(div, span):hover {
-                                    border-color: #5d8a8e;
+                                &:hover {
+                                    background-color: #2db3ff91;
+                                    color: #fff;
                                     text-decoration: none;
-                                    color: #2DB3FF; 
-                                    text-shadow: 0 0 0;
                                 }
                                 > * {
                                     vertical-align: middle;
                                 }
                             }
-
-                            &.active {
-                                //background-color: #484848;
-                                position: relative;
-                                > .level-1-title {
-                                    text-shadow: 0 0 0;
-                                    text-decoration: none;
-                                    &:before {
-                                        font-family: $fa-font-family;
-                                        font-weight: 900;
-                                        content: "\f105";
-                                        position: absolute;
-                                        left: -15px;
-                                        top: 9px;
-                                    }
-                                }
-                            }
-                        }
-
-                        &.level-1-no-child-links {
-                            > .level-1-title-container {
-                                margin-bottom: 0;
-                                border-top-color: #5d5d5d;
-                                border-bottom: none;
-                                &:not(:first-child) {
-                                    border-top-width: 1px;
-                                    border-top-style: solid;
-                                }
-                                > a.level-1-title {
-                                    padding-top: 7px;
-                                    padding-bottom: 7px;
-                                }
-                            }
-                        }
-    
-                        > a.level-2-title {
-                            position: relative;
-                            color: #fff;
-                            font-weight: 400;
-                            padding: 4px 10px 3px;
-                            z-index: 2;
-                            line-height: 22px;
-                            &:hover {
-                                z-index: 5;
-                                background-color: #2db3ff91;
-                                color: #fff;
-                                text-decoration: none;
-                            }
-                            &:active {
-                                background-color: #2db3ff87;
-                            }
-                        }
-                        
-                        // Really only used for Data nav item ATM
-                        // TODO: make more specific in case styles are needed elsewhere
-                        .level-2 {
-                            .level-2-title-container {
-                                margin-top: 0;
-                                margin-bottom: 0;
-                            }
-                            .level-3 {
-                                .level-3-title {
-                                    display: inline-block;
-                                    color: #333;
-                                    color: #fff;
-                                    padding: 4px 0 4px 10px;
-                                    border-radius: 2px;
-                                    &:hover {
-                                        background-color: #2db3ff91;
-                                        color: #fff;
-                                        text-decoration: none;
-                                    }
-                                    > * {
-                                        vertical-align: middle;
-                                    }
-                                }
-                            }
-                        }
-    
-                    }
-                }
-
-                @include media-breakpoint-up(md) {
-                    margin: auto 50px;
-                }
-                @media screen and (min-width: 1800px) {
-                    padding-left: 85px;
-                    transition: padding-left $navbar-transition-length
-                        $navbar-transition-easing;
-                    .intro-section,
-                    .big-link {
-                        .icon-beside-column {
-                            width: 75px;
-                            opacity: 1;
-                            transition: opacity 0.5s ease-out;
                         }
                     }
                 }
-			}
-        }
+            }
 
-        &[data-is-test-warning-visible="true"] {
-            top: 132px;
-            .big-dropdown-menu {
-                max-height: calc(100vh - 132px);
+            @include media-breakpoint-up(md) {
+                margin: auto 50px;
+            }
+            @media screen and (min-width: 1800px) {
+                padding-left: 85px;
+                transition: padding-left $navbar-transition-length
+                    $navbar-transition-easing;
+            }
+            @media screen and (min-width: 1600px) {
+                // padding-left: 85px;
+                // transition: padding-left $navbar-transition-length $navbar-transition-easing;
+                .intro-section,
+                .big-link {
+                    .icon-beside-column {
+                        width: 75px;
+                        opacity: 1;
+                        transition: opacity 0.5s ease-out;
+                    }
+                }
             }
         }
+    }
 
-        @include media-breakpoint-down(lg) {
-            .big-dropdown-menu {
-                max-height: 100vh;
-                height: 100vh;
-            }
+    &[data-is-test-warning-visible='true'] {
+        top: 132px;
+        .big-dropdown-menu {
+            max-height: calc(100vh - 132px);
         }
+    }
 
-        &[data-is-mobile-view="true"]{
-            top: 0px;
-            .big-dropdown-menu {
-                max-height: 100vh;
-                height: 100vh;
-            }
+    @include media-breakpoint-down(lg) {
+        .big-dropdown-menu {
+            max-height: 100vh;
+            height: 100vh;
         }
+    }
 
-        /*
+    &[data-is-mobile-view='true'] {
+        top: 0px;
+        .big-dropdown-menu {
+            max-height: 100vh;
+            height: 100vh;
+        }
+    }
+
+    /*
         &[data-is-other-dropdown-closing="true"] {
             transition: none !important;
             > .big-dropdown-menu {
@@ -1217,51 +1377,49 @@ body[data-current-action="multiselect"] {
         }
         */
 
-		&.big-dropdown-menu-transition-enter-done {
-			opacity: 1;
-			z-index: 205;
-            transition: opacity .2s ease-out, top $navbar-transition-length $navbar-transition-easing;
+    &.big-dropdown-menu-transition-enter-done {
+        opacity: 1;
+        z-index: 205;
+        transition: opacity 0.2s ease-out,
+            top $navbar-transition-length $navbar-transition-easing;
 
-			.big-dropdown-menu {
-                //transition: opacity 0.2s ease-out, background-color .2s linear;
-                transition: none; // Fade in along with background
-				visibility: visible;
-				z-index: 5;
-				background-color: #343741;
-				&.fade.in {
-					overflow-y: auto;
-                }
-                &.is-open {
-                    opacity: 1;
-                }
+        .big-dropdown-menu {
+            //transition: opacity 0.2s ease-out, background-color .2s linear;
+            transition: none; // Fade in along with background
+            visibility: visible;
+            z-index: 5;
+            background-color: #343741;
+            &.fade.in {
+                overflow-y: auto;
             }
-            
-            &[data-is-other-dropdown-closing="true"] {
+            &.is-open {
+                opacity: 1;
+            }
+        }
+
+        &[data-is-other-dropdown-closing='true'] {
+            transition: none;
+            .big-dropdown-menu {
                 transition: none;
-                .big-dropdown-menu {
-                    transition: none;
+            }
+        }
+
+        &[data-is-closing='true'] {
+            .big-dropdown-menu {
+                transition: z-index 0s 0.5s, opacity 0.2s 0.01s;
+                > * {
+                    visibility: hidden;
+                    transition: visibility 0s 0.01s;
                 }
             }
-
-            &[data-is-closing="true"] {
-                .big-dropdown-menu {
-                    transition: z-index 0s .5s, opacity 0.2s 0.01s;
-                    > * {
-                        visibility: hidden;
-                        transition: visibility 0s 0.01s;
-                    }
-                }
-            }
-
-		}
-	}
+        }
+    }
+}
 
 //}
 
-
 body.scrolled-past-top {
     div.navbar-fixed-top {
-
         @include media-breakpoint-up(lg) {
             nav.navbar-main {
                 .navbar-brand {
@@ -1274,24 +1432,21 @@ body.scrolled-past-top {
                 }
                 .navbar-collapse {
                     .navbar-nav {
-    
                         a.nav-link {
                             font-size: 1rem;
-    
+
                             &.helpdesk {
                                 .icon {
                                     &.icon-envelope {
                                         font-size: 0.938rem;
                                     }
                                 }
-    
                             }
-                
                         }
                     }
                 }
             }
-        
+
             #account-menu-item {
                 img.account-icon-image {
                     width: 24px !important;
@@ -1317,6 +1472,18 @@ body.scrolled-past-top {
                     }
                 }
             }
+        }
+    }
+}
+
+@include media-breakpoint-between(xl, xxxl) {
+    .big-dropdown-menu-background .big-dropdown-menu > .container {
+        max-width: 95%;
+        padding-left: 0px;
+
+        .intro-section .icon-beside-column,
+        .big-link .icon-beside-column {
+            width: auto;
         }
     }
 }

@@ -7,6 +7,38 @@ import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util'
 import { BROWSE_STATUS_FILTERS } from '../../../browse/BrowseView';
 
 /**
+ * Formats a donor's age for display. Ages of 89 and above are stored as 89 to
+ * remove identifiable information, so a value of 89 is rendered as "89+".
+ * @param {number} age - The donor's age.
+ * @returns {(string|number|undefined)} "89+" when age is 89, otherwise the age as-is.
+ */
+export const formatDonorAge = (age) => (age === 89 ? '89+' : age);
+
+/**
+ * Bootstrap Popover explaining the "89+" age display convention.
+ * @param {function} handleShowPopover - function to handle popover visibility
+ * @param {string} customId - custom id for popover
+ * @returns {JSX.Element} Popover component describing the age convention
+ *
+ * Note: Use regular function here, as Bootstrap relies on `this`.
+ */
+export function renderAgeDescriptionPopover(handleShowPopover, customId) {
+    return (
+        <Popover
+            id={customId ?? 'description-definitions-popover-age'}
+            className="w-auto description-definitions-popover"
+            onMouseEnter={() =>
+                handleShowPopover ? handleShowPopover(true) : null
+            }
+            onMouseLeave={() =>
+                handleShowPopover ? handleShowPopover(false) : null
+            }>
+            <PopoverBody>Ages 89 and above are denoted as 89+</PopoverBody>
+        </Popover>
+    );
+}
+
+/**
  * Bootstrap Popover element for the description field in the sample information
  * data card. Contains a table with definitions for the terms used in the
  * description field.
@@ -45,7 +77,7 @@ export function renderHardyScaleDescriptionPopover(
                                 className="fw-light text-left px-4 py-3"
                                 colSpan={2}>
                                 The Hardy scale is a way to provide standardized
-                                information about a donor's death processes
+                                information about a donor&apos;s death processes
                                 without providing specific (potentially
                                 identifiable) information about the cause or
                                 manner of death. <br />
@@ -140,7 +172,7 @@ export function renderAlcoholFrequencyDescriptionPopover(customId) {
                     <thead>
                         <tr>
                             <th className="text-left" colSpan={2}>
-                                Frequency: The extent of the donor's regular
+                                Frequency: The extent of the donor&apos;s regular
                                 exposure to alcohol
                             </th>
                         </tr>
@@ -196,7 +228,7 @@ export function renderTobaccoFrequencyDescriptionPopover(customId) {
                     <thead>
                         <tr>
                             <th className="text-left" colSpan={2}>
-                                Frequency: The extent of the donor's regular
+                                Frequency: The extent of the donor&apos;s regular
                                 exposure to tobacco
                             </th>
                         </tr>
@@ -252,7 +284,9 @@ const default_donor_information = [
     },
     {
         title: 'Age',
-        getProp: (context = {}) => context?.age,
+        getProp: (context = {}) => formatDonorAge(context?.age),
+        titlePopover: (handleShowPopover) =>
+            renderAgeDescriptionPopover(handleShowPopover),
     },
     {
         title: 'Sex',
@@ -266,50 +300,48 @@ const default_donor_information = [
     },
 ];
 
-const DonorStatistics = ({ data, isLoading }) => {
-    return (
-        <div className="data-summary d-flex flex-column gap-3">
-            <div className="d-flex gap-3">
-                <div className="donor-statistic tissues d-flex flex-column p-2 gap-2">
-                    <div className="donor-statistic-label text-center">
-                        <i className="icon icon-lungs fas"></i>Tissues
-                    </div>
-                    <div className="donor-statistic-value text-center">
-                        {!isLoading ? (
-                            <span>{data.tissues}</span>
-                        ) : (
-                            <i className="icon icon-circle-notch icon-spin fas" />
-                        )}
-                    </div>
+const DonorStatistics = ({ data, isLoading }) => (
+    <div className="data-summary d-flex flex-column gap-3">
+        <div className="d-flex gap-3">
+            <div className="donor-statistic tissues d-flex flex-column p-2 gap-2">
+                <div className="donor-statistic-label text-center">
+                    <i className="icon icon-lungs fas"></i>Tissues
                 </div>
-                <div className="donor-statistic assays d-flex flex-column p-2 gap-2">
-                    <div className="donor-statistic-label text-center">
-                        <i className="icon icon-dna fas"></i>Assays
-                    </div>
-                    <div className="donor-statistic-value text-center">
-                        {!isLoading ? (
-                            <span>{data.assays}</span>
-                        ) : (
-                            <i className="icon icon-circle-notch icon-spin fas" />
-                        )}
-                    </div>
+                <div className="donor-statistic-value text-center">
+                    {!isLoading ? (
+                        <span>{data.tissues}</span>
+                    ) : (
+                        <i className="icon icon-circle-notch icon-spin fas" />
+                    )}
                 </div>
-                <div className="donor-statistic files d-flex flex-column p-2 gap-2">
-                    <div className="donor-statistic-label text-center">
-                        <i className="icon icon-file fas"></i>Files
-                    </div>
-                    <div className="donor-statistic-value text-center">
-                        {!isLoading ? (
-                            <span>{data?.files}</span>
-                        ) : (
-                            <i className="icon icon-circle-notch icon-spin fas" />
-                        )}
-                    </div>
+            </div>
+            <div className="donor-statistic assays d-flex flex-column p-2 gap-2">
+                <div className="donor-statistic-label text-center">
+                    <i className="icon icon-dna fas"></i>Assays
+                </div>
+                <div className="donor-statistic-value text-center">
+                    {!isLoading ? (
+                        <span>{data.assays}</span>
+                    ) : (
+                        <i className="icon icon-circle-notch icon-spin fas" />
+                    )}
+                </div>
+            </div>
+            <div className="donor-statistic files d-flex flex-column p-2 gap-2">
+                <div className="donor-statistic-label text-center">
+                    <i className="icon icon-file fas"></i>Files
+                </div>
+                <div className="donor-statistic-value text-center">
+                    {!isLoading ? (
+                        <span>{data?.files}</span>
+                    ) : (
+                        <i className="icon icon-circle-notch icon-spin fas" />
+                    )}
                 </div>
             </div>
         </div>
-    );
-};
+    </div>
+);
 
 /**
  * A card component that displays exposure data for a donor. It shows the
@@ -469,7 +501,7 @@ const DonorDSAValue = ({ donorId }) => {
 
     return link ? (
         <span>
-            <a href={link} target="_blank">
+            <a href={link} target="_blank" rel="noreferrer">
                 Available
             </a>
         </span>
@@ -487,15 +519,13 @@ export const ProtectedDonorViewDataCards = ({
     statisticValues = {},
     isLoading = false,
 }) => {
-    let donor_information = default_donor_information;
+    const donor_information = default_donor_information;
 
     // Isolate medical history properties
     const medical_history = context?.medical_history?.[0] || {};
 
     // Check if there is family cancer history
-    const familyCancerHistory = Object.keys(medical_history)?.filter((key) => {
-        return key?.includes('family') && key?.includes('cancer');
-    });
+    const familyCancerHistory = Object.keys(medical_history)?.filter((key) => key?.includes('family') && key?.includes('cancer'));
     const hasFamilyCancerHistory = familyCancerHistory.some(
         (key) => medical_history[key] === 'Yes'
     );
@@ -524,16 +554,14 @@ export const ProtectedDonorViewDataCards = ({
                             <div className="section-body split d-flex mb-2">
                                 <div className="d-flex flex-column">
                                     {donor_information.map(
-                                        ({ title, getProp, titlePopover }) => {
-                                            return (
-                                                <DataCardRow
-                                                    key={title}
-                                                    title={title}
-                                                    value={getProp(context)}
-                                                    titlePopover={titlePopover}
-                                                />
-                                            );
-                                        }
+                                        ({ title, getProp, titlePopover }) => (
+                                            <DataCardRow
+                                                key={title}
+                                                title={title}
+                                                value={getProp(context)}
+                                                titlePopover={titlePopover}
+                                            />
+                                        )
                                     )}
                                 </div>
                                 <div className="d-flex flex-column">
@@ -579,10 +607,10 @@ export const ProtectedDonorViewDataCards = ({
                                 <span>
                                     {medical_history?.cancer_type?.[0] ??
                                         medical_history?.cancer_history ?? (
-                                            <span className="text-secondary">
-                                                N/A
-                                            </span>
-                                        )}
+                                        <span className="text-secondary">
+                                            N/A
+                                        </span>
+                                    )}
                                 </span>
                             </div>
                         </div>

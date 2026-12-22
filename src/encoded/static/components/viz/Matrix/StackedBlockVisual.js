@@ -15,6 +15,18 @@ import { roundLargeNumber } from '@hms-dbmi-bgm/shared-portal-components/es/comp
 import { isPrimitive } from '@hms-dbmi-bgm/shared-portal-components/es/components/util/misc';
 
 const FALLBACK_GROUP_NAME = 'N/A';
+
+// Whether the browser can move the sticky column header with the body's horizontal scroll by
+// itself (CSS scroll-driven animation); same condition as the `@supports` in _charts.scss.
+let scrollDrivenHeaderSupport = null;
+function supportsScrollDrivenHeader() {
+    if (scrollDrivenHeaderSupport === null) {
+        scrollDrivenHeaderSupport = typeof window !== 'undefined' && typeof window.CSS !== 'undefined' &&
+            typeof window.CSS.supports === 'function' &&
+            window.CSS.supports('(animation-timeline: scroll()) and (timeline-scope: none)');
+    }
+    return scrollDrivenHeaderSupport;
+}
 const DEFAULT_MATRIX_BLOCK_WIDTH = 35;
 const DEFAULT_MATRIX_BLOCK_HORIZONTAL_EXTEND = 5;
 
@@ -243,6 +255,378 @@ export function extendListObjectsWithIndex(objList){
     });
 }
 
+// Reduces the currently-visible matrix (same data/countFor state the grid renders from) into a
+// flat, JSON-serializable table: one row per leaf row-group (donor, donor+tissue, or tissue),
+// one field per visible column, plus row/column/grand totals sourced the same way the on-screen
+// summary cells are (from rowTotals/columnTotals, not by re-summing `data`).
+// Example: buildMatrixExportData({ data, rowTotals, columnTotals, groupingProperties: ['donor','tissue'], columnGrouping: 'assay', countFor: 'files' })
+const EXPORT_FALLBACK_GROUP_KEY = 'N/A';
+
+export function buildMatrixExportData({
+    data = [],
+    rowTotals = [],
+    columnTotals = [],
+    groupingProperties = [],
+    columnGrouping = null,
+    countFor = 'files',
+    overallCounts = null,
+    matrixMode = null,
+    rowAxisLabel = null,
+    columnAxisLabel = null,
+    rowGroups = null,
+    showRowGroups = false,
+    columnGroups = null,
+    showColumnGroups = false,
+    rawRegularCountOverrides = null,
+    dedupeBenchmarkingDsaAcrossTissues = false
+} = {}) {
+    const countField = countFor === 'tissue_files' ? 'files' : countFor;
+
+    const computeValueForField = (items, field) => {
+        if (!Array.isArray(items) || items.length === 0) return 0;
+        if (field === 'donors') {
+            const uniqueDonorCount = getUniqueDonorCountFromItems(items);
+            if (uniqueDonorCount !== null) return uniqueDonorCount;
+            return _.reduce(items, (max, item) => Math.max(max, getCountValueFromItem(item, field)), 0);
+        }
+        return _.reduce(items, (sum, item) => sum + getCountValueFromItem(item, field), 0);
+    };
+    const computeCellValue = (items) => computeValueForField(items, countField);
+
+    // The grid always shows a secondary summary band counting distinct *rows* of the primary
+    // grouping entity - "Total Donors" for Donor x Assay/Donor x Tissue, but "Total Tissues" for
+    // Tissue x Assay (see rowGroupsSummary's `primarySummaryEntity` / renderSummaryBlocks'
+    // `getPrimaryGroupCountFromGroupedRows`, which key off `groupingProperties[0]`, not a fixed
+    // "donor" field) - regardless of what the Files/Coverage/Donors toggle is currently on. Mirror
+    // that here instead of hardcoding "donors", which would silently mislabel this as a donor
+    // count in Tissue x Assay when it's actually counting tissues.
+    const primaryEntityField = groupingProperties[0] || null;
+    const PRIMARY_ENTITY_LABELS = { donor: 'Donors', tissue: 'Tissues' };
+    const primaryEntityLabel = primaryEntityField
+        ? (PRIMARY_ENTITY_LABELS[primaryEntityField] || `${primaryEntityField.charAt(0).toUpperCase()}${primaryEntityField.slice(1)}s`)
+        : 'Entities';
+    const computePrimaryEntityCount = (items) => {
+        if (!primaryEntityField || !Array.isArray(items)) return 0;
+        const valueSet = new Set();
+        items.forEach((item) => {
+            const value = item && item[primaryEntityField];
+            if (Array.isArray(value)) {
+                value.forEach((v) => { if (v != null) valueSet.add(String(v)); });
+            } else if (value != null) {
+                valueSet.add(String(value));
+            }
+        });
+        return valueSet.size;
+    };
+
+    // A benchmarking DSA-like file can be linked to more than one tissue for the same donor
+    // (see DataMatrix.buildRawRegularCountOverrides's depth-0 case), so the backend reports the
+    // same file count on every one of that donor's tissue rows rather than splitting it - naively
+    // summing the "DSA" column across those rows (as computeCellValue does) counts that file once
+    // per linked tissue. The on-screen grid corrects for this in its collapsed per-donor summary
+    // band; this reproduces the same correction (max per donor, not sum) for the export's
+    // aggregate totals - `columnFiles`/`sectionFiles` here - which read straight off `data`/
+    // `sectionItems` and would otherwise silently over-count "DSA" the same way. Per-row leaf
+    // values (buildLeafRow) are unaffected: each tissue's own row is supposed to show that file's
+    // full count.
+    const dedupeDsaTotalByPrimaryEntity = (items) => {
+        if (!dedupeBenchmarkingDsaAcrossTissues || !primaryEntityField || countField !== 'files') return null;
+        const maxByEntity = {};
+        (items || []).forEach((item) => {
+            const entityValue = item?.[primaryEntityField];
+            if (entityValue == null) return;
+            const key = String(entityValue);
+            const value = Number(item?.counts?.files) || 0;
+            maxByEntity[key] = Math.max(maxByEntity[key] || 0, value);
+        });
+        return _.reduce(maxByEntity, (sum, value) => sum + value, 0);
+    };
+    const dsaColumnDedupExcess = (items) => {
+        const dsaItems = _.filter(items, (item) => item?.[columnGrouping] === 'DSA');
+        if (!dsaItems.length) return 0;
+        const dedupedTotal = dedupeDsaTotalByPrimaryEntity(dsaItems);
+        if (dedupedTotal == null) return 0;
+        return Math.max(0, computeCellValue(dsaItems) - dedupedTotal);
+    };
+
+    // Name the count fields after the metric they actually hold (columnFiles/columnCoverage/
+    // columnDonors) instead of a generic "columnTotals" whose meaning would otherwise only be
+    // discoverable by cross-referencing the top-level `countFor` field.
+    const countFieldLabel = countField === 'total_coverage' ? 'Coverage' : (countField === 'donors' ? 'Donors' : 'Files');
+    const columnMetricKey = `column${countFieldLabel}`;
+    const totalMetricKey = `total${countFieldLabel}`;
+    const sectionMetricKey = `section${countFieldLabel}`;
+    // Same idea for each row's own per-column breakdown/total (was the generic "counts"/
+    // "rowTotal").
+    const rowCountsKey = countFieldLabel.toLowerCase();
+    const rowMetricKey = `row${countFieldLabel}`;
+    const columnEntityKey = `column${primaryEntityLabel}`;
+    const totalEntityKey = `total${primaryEntityLabel}`;
+    const sectionEntityKey = `section${primaryEntityLabel}`;
+    // The always-shown entity count is only a true duplicate of the toggle-driven metric when
+    // they're both literally "distinct donors" (Donor x Assay/Donor x Tissue with the Donors
+    // toggle on) - in Tissue x Assay, toggling to "Donors" counts donors while this band still
+    // counts tissues, so both are meaningful and neither should be dropped.
+    const includeEntityCountAlias = !(primaryEntityField === 'donor' && countField === 'donors');
+
+    const safeData = Array.isArray(data) ? data : [];
+    const nestedData = groupByMultiple(safeData, groupingProperties);
+    const groupedByColumn = typeof columnGrouping === 'string' ? _.groupBy(safeData, columnGrouping) : {};
+    // `_.groupBy` preserves first-occurrence order, matching the grid's own `groupedDataIndices`.
+    // The grid then reorders these via `columnGroups` (assay-family bands for Donor/Tissue x
+    // Assay, auto-populated germLayer bands for Donor x Tissue - see
+    // DataMatrix.getNextStateForMatrixMode's `effectiveAutoPopulateColumnGroupsMapFields`) using
+    // the exact same sortByArray/mergeValues pair reused here, so this must NOT alphabetize
+    // independently - that would visibly scramble the on-screen grouped order.
+    const unorderedColumns = _.keys(groupedByColumn);
+    const hasColumnGroups = !!(showColumnGroups && columnGroups && _.keys(columnGroups).length > 0);
+    const columns = hasColumnGroups
+        ? StackedBlockGroupedRow.sortByArray(unorderedColumns, StackedBlockGroupedRow.mergeValues(columnGroups))
+        : unorderedColumns;
+
+    // germLayer (Ectoderm/Mesoderm/Endoderm/Germline) is intrinsic to a *tissue*, so when the
+    // columns are tissues (e.g. Donor x Tissue) it's the columns - not the rows - that map
+    // cleanly onto a single germLayer each; expose that mapping so it isn't lost on export just
+    // because it isn't one of the explicit row/column grouping fields.
+    const columnGermLayers = {};
+    columns.forEach((col) => {
+        const germLayerValues = _.chain(groupedByColumn[col] || [])
+            .map((item) => item?.germLayer)
+            .compact()
+            .uniq()
+            .value();
+        if (germLayerValues.length === 1) {
+            columnGermLayers[col] = germLayerValues[0];
+        }
+    });
+
+    // The same `columnGroups` band shown on-screen above the column headers (e.g. "Bulk WGS" /
+    // "RNA-seq" / "Duplex-seq" for Donor x Assay, Tissue x Assay, and Benchmarking) - expose which
+    // band each column belongs to, since that grouping is otherwise only implied by column order.
+    // Donor x Tissue's columns are tissues, already covered by `columnGermLayers` above (its
+    // `columnGroups` bands ARE germLayers) - only add this for the assay-family case so the two
+    // fields don't just duplicate each other.
+    const isTissueColumnGrouping = columnGrouping === 'tissue';
+    const columnAssayGroups = {};
+    if (hasColumnGroups && !isTissueColumnGrouping) {
+        _.each(columnGroups, (groupConfig, groupKey) => {
+            _.each(groupConfig?.values || [], (col) => {
+                if (unorderedColumns.includes(col)) {
+                    columnAssayGroups[col] = groupKey;
+                }
+            });
+        });
+    }
+
+    // Row/column totals come from the backend-aggregated totals arrays (same source the
+    // row-summary/col-summary blocks use), keyed by the same grouping-property values.
+    const rowTotalsByPath = _.groupBy(
+        Array.isArray(rowTotals) ? rowTotals : [],
+        (row) => JSON.stringify(groupingProperties.map((prop) => row?.[prop]))
+    );
+    const columnTotalsByKey = _.groupBy(Array.isArray(columnTotals) ? columnTotals : [], columnGrouping);
+
+    // Same lookup the grid's regular blocks use (see StackedBlockGroupedRow.
+    // getRawRegularOverrideForColumn) - a row/column value present here means that column's raw
+    // file count before some of its rows got relabeled onto a synthetic "Variant Call
+    // Sets"/"DSA" column (resultTransformedPostProcessFuncs.analysisDerivedColumns), which would
+    // otherwise make this export silently undercount the original assay the same way summing
+    // `data` naively would.
+    const overrideDepth = groupingProperties.length - 1;
+    const getRawRegularOverride = (pathValues, col) => {
+        if (!rawRegularCountOverrides || countField !== 'files' || overrideDepth < 0) return null;
+        const pathKey = pathValues.map((value) => String(value)).join('||');
+        const overrideValue = rawRegularCountOverrides?.[overrideDepth]?.[pathKey]?.[String(col)];
+        return typeof overrideValue === 'number' ? overrideValue : null;
+    };
+
+    // Sum of the same per-row overrides above, one level up: the backend's `columnTotals`
+    // aggregation buckets purely by the raw assay/platform key, with no `data_type` awareness, so
+    // a DSA-like (DSA/Chain File/Sequence Interval) file tagged with e.g. "Fiber-Seq" is still
+    // counted in that bucket even though `getRawRegularOverride` above (and the on-screen grid)
+    // excludes that same row from ever appearing under "Fiber-Seq" - leaving the backend bucket's
+    // total higher than what the column's own exported rows actually sum to. Reuse the override
+    // map wholesale here so every column's total always equals the sum of its rows, instead of
+    // only patching the one column (Fiber-Seq) this happened to surface on.
+    const overrideColumnTotals = {};
+    if (rawRegularCountOverrides && countField === 'files' && overrideDepth >= 0) {
+        _.each(rawRegularCountOverrides[overrideDepth] || {}, (colValues) => {
+            _.each(colValues, (value, col) => {
+                overrideColumnTotals[col] = (overrideColumnTotals[col] || 0) + (Number(value) || 0);
+            });
+        });
+    }
+
+    const buildLeafRow = (items, pathValues) => {
+        const rowKeyFields = _.object(groupingProperties, pathValues);
+        const byColumn = _.groupBy(items, columnGrouping);
+        const counts = {};
+        columns.forEach((col) => {
+            const overrideValue = getRawRegularOverride(pathValues, col);
+            counts[col] = overrideValue != null ? overrideValue : computeCellValue(byColumn[col] || []);
+        });
+        const matchingRowTotals = rowTotalsByPath[JSON.stringify(pathValues)];
+        // Prefer the backend-aggregated row-totals value, but backend `row_totals` rows aren't
+        // guaranteed to carry every metric - e.g. benchmarking's donor+tissue row_totals track
+        // `files`/`donors` but not `total_coverage`, so computeCellValue(matchingRowTotals) comes
+        // back 0 for every row under the Coverage toggle even though the row's own cells (summed
+        // from `items` below) are clearly non-zero. Falling back to `items` only when the
+        // row-totals figure is 0 keeps the backend total authoritative whenever it actually has
+        // this metric, without resurrecting a genuine 0 as if it were missing data.
+        const rowTotalsValue = matchingRowTotals && matchingRowTotals.length ? computeCellValue(matchingRowTotals) : null;
+        const itemsValue = computeCellValue(items);
+        const rowMetricValue = (rowTotalsValue != null && rowTotalsValue !== 0) ? rowTotalsValue : itemsValue;
+        // germLayer (e.g. Ectoderm/Mesoderm/Endoderm/Germline) is shown on-screen as a colored
+        // vertical row-group label when a row represents a single tissue (e.g. Donor x Assay's
+        // donor+tissue rows). Only surface it here when every underlying item actually shares one
+        // germLayer - for views where a row spans multiple tissues (e.g. Donor x Tissue's
+        // donor-only rows), picking one item's value would misrepresent the row as a whole.
+        const rowGermLayerValues = _.chain(items).map((item) => item?.germLayer).compact().uniq().value();
+        const germLayerValue = rowGermLayerValues.length === 1 ? rowGermLayerValues[0] : null;
+        return {
+            ...rowKeyFields,
+            ...(germLayerValue != null ? { germLayer: germLayerValue } : {}),
+            [rowCountsKey]: counts,
+            [rowMetricKey]: rowMetricValue
+        };
+    };
+
+    // Columns are already sorted alphabetically (above); sort rows the same way so the export
+    // reads consistently rather than in whatever order rows first appeared in the raw data.
+    const sortRowsAlphabetically = (rows) => _.sortBy(rows, (row) => groupingProperties.map((prop) => String(row?.[prop] ?? '')).join(' '));
+
+    const collectLeafRowsInto = (node, pathValues, depth, out) => {
+        if (depth >= groupingProperties.length) {
+            out.push(buildLeafRow(Array.isArray(node) ? node : [], pathValues));
+            return;
+        }
+        _.each(node, (childNode, key) => collectLeafRowsInto(childNode, [...pathValues, key], depth + 1, out));
+    };
+
+    const flattenGroupItems = (node) => {
+        if (Array.isArray(node)) return node;
+        return _.reduce(_.values(node || {}), (memo, child) => memo.concat(flattenGroupItems(child)), []);
+    };
+
+    const columnTotalsMap = {};
+    const columnEntityCounts = {};
+    columns.forEach((col) => {
+        const matchingColumnTotals = columnTotalsByKey[col];
+        const columnItems = matchingColumnTotals && matchingColumnTotals.length ? matchingColumnTotals : (groupedByColumn[col] || []);
+        // DSA's cross-tissue duplication (see dedupeDsaTotalByPrimaryEntity above) affects the raw
+        // per-item rows regardless of which source `columnItems` came from, so recompute from
+        // `groupedByColumn` - the raw rows - rather than `matchingColumnTotals`, which may already
+        // be a backend pre-aggregate without a usable `primaryEntityField` to dedupe by.
+        const dedupedDsaTotal = col === 'DSA' ? dedupeDsaTotalByPrimaryEntity(groupedByColumn[col] || []) : null;
+        columnTotalsMap[col] = dedupedDsaTotal != null
+            ? dedupedDsaTotal
+            : (overrideColumnTotals[col] != null ? overrideColumnTotals[col] : computeCellValue(columnItems));
+        // Mirrors the always-visible "Total Donors"/"Total Tissues" band shown above "Total
+        // Files"/"Total Coverage" on screen - computed the same way regardless of `countFor` so
+        // it doesn't just repeat columnTotals when the toggle happens to already match. Uses the
+        // raw per-item rows (`groupedByColumn`), NOT the backend-aggregated `columnTotals` entries
+        // used above for the metric value - those are already summed across donors/tissues and
+        // carry no raw `donor`/`tissue` field to count unique values from, which would silently
+        // compute 0 whenever a backend column-total row happened to be available.
+        columnEntityCounts[col] = computePrimaryEntityCount(groupedByColumn[col] || []);
+    });
+
+    const grandTotal = overallCounts && Number.isFinite(Number(overallCounts?.[countField]))
+        ? Number(overallCounts[countField])
+        : computeCellValue(Array.isArray(columnTotals) && columnTotals.length ? columnTotals : safeData);
+
+    // The backend-provided overall shortcut is specifically a donor count, so it only applies
+    // when the primary entity actually is "donor" - Tissue x Assay's tissue count has no
+    // equivalent backend field and must always be derived from the data. Always derive from the
+    // raw `safeData` (not the aggregated `columnTotals`) for the same reason as columnEntityCounts
+    // above.
+    const overallEntityCount = primaryEntityField === 'donor' ? (overallCounts?.donors ?? overallCounts?.donor_count) : null;
+    // `Number(null)` is `0`, and `Number.isFinite(0)` is `true` - so checking finiteness alone
+    // silently treats "no backend shortcut available" (null) as a real, valid count of zero
+    // instead of falling through to the raw-data derivation below. That's exactly what happened
+    // for Tissue x Assay: `overallEntityCount` is intentionally null there, `Number.isFinite(0)`
+    // still passed, and every export reported "totalTissues": 0 instead of the real count.
+    const totalEntityCount = overallEntityCount != null && Number.isFinite(Number(overallEntityCount))
+        ? Number(overallEntityCount)
+        : computePrimaryEntityCount(safeData);
+
+    const baseExport = {
+        matrixMode,
+        countFor,
+        rowFields: groupingProperties,
+        columnField: columnGrouping,
+        rowAxisLabel,
+        columnAxisLabel,
+        columns,
+        ...(_.keys(columnGermLayers).length > 0 ? { columnGermLayers } : {}),
+        ...(_.keys(columnAssayGroups).length > 0 ? { columnAssayGroups } : {}),
+        [columnMetricKey]: columnTotalsMap,
+        ...(includeEntityCountAlias ? { [columnEntityKey]: columnEntityCounts } : {}),
+        [totalMetricKey]: grandTotal,
+        ...(includeEntityCountAlias ? { [totalEntityKey]: totalEntityCount } : {}),
+        generatedAt: new Date().toISOString()
+    };
+
+    const hasRowGroups = !!(showRowGroups && rowGroups && Object.keys(rowGroups).length > 0);
+    if (!hasRowGroups) {
+        const rows = [];
+        collectLeafRowsInto(nestedData, [], 0, rows);
+        return { ...baseExport, rows: sortRowsAlphabetically(rows) };
+    }
+
+    // Some views (e.g. benchmarking) split the top-level row axis into named sections
+    // (e.g. "Cell Lines" vs "Benchmarking Donors"), each with its own subtotal row on-screen.
+    // Reproduce that same section split/order/subtotals here instead of flattening rows,
+    // reusing the exact ordering/matching helpers the grid itself renders with.
+    const topLevelKeys = _.keys(nestedData);
+    const orderedTopLevelKeys = StackedBlockGroupedRow.sortByArray(topLevelKeys, StackedBlockGroupedRow.mergeValues(rowGroups));
+    const allGroupedValues = StackedBlockGroupedRow.mergeValues(rowGroups);
+    const rowGroupKeysInOrder = [..._.keys(rowGroups), EXPORT_FALLBACK_GROUP_KEY];
+
+    const rowGroupSections = _.compact(_.map(rowGroupKeysInOrder, (groupKey) => {
+        const matchedTopLevelKeys = groupKey === EXPORT_FALLBACK_GROUP_KEY
+            ? StackedBlockGroupedRow.difference(orderedTopLevelKeys, allGroupedValues)
+            : StackedBlockGroupedRow.intersection(orderedTopLevelKeys, (rowGroups[groupKey] || {}).values || []);
+        if (!matchedTopLevelKeys.length) return null;
+
+        const sectionRows = [];
+        matchedTopLevelKeys.forEach((topKey) => {
+            collectLeafRowsInto(nestedData[topKey], [topKey], 1, sectionRows);
+        });
+
+        const sectionItems = _.chain(matchedTopLevelKeys)
+            .map((topKey) => flattenGroupItems(nestedData[topKey]))
+            .flatten()
+            .value();
+        const sectionByColumn = _.groupBy(sectionItems, columnGrouping);
+        const sectionColumnTotals = {};
+        const sectionColumnEntityCounts = {};
+        columns.forEach((col) => {
+            const sectionColumnItems = sectionByColumn[col] || [];
+            const dedupedDsaTotal = col === 'DSA' ? dedupeDsaTotalByPrimaryEntity(sectionColumnItems) : null;
+            sectionColumnTotals[col] = dedupedDsaTotal != null ? dedupedDsaTotal : computeCellValue(sectionColumnItems);
+            sectionColumnEntityCounts[col] = computePrimaryEntityCount(sectionColumnItems);
+        });
+        // computeCellValue(sectionItems) below sums every item including "DSA"'s raw
+        // (undeduped) rows - subtract exactly the excess those contributed so the section total
+        // still matches sum(sectionColumnTotals) instead of double-counting the same fix twice.
+        const sectionDsaDedupExcess = dsaColumnDedupExcess(sectionItems);
+
+        return {
+            key: groupKey,
+            label: groupKey === EXPORT_FALLBACK_GROUP_KEY ? EXPORT_FALLBACK_GROUP_KEY : `Total ${StackedBlockVisual.pluralize(groupKey)}`,
+            entityCount: matchedTopLevelKeys.length,
+            rows: sectionRows,
+            [columnMetricKey]: sectionColumnTotals,
+            ...(includeEntityCountAlias ? { [columnEntityKey]: sectionColumnEntityCounts } : {}),
+            [sectionMetricKey]: computeCellValue(sectionItems) - sectionDsaDedupExcess,
+            ...(includeEntityCountAlias ? { [sectionEntityKey]: computePrimaryEntityCount(sectionItems) } : {})
+        };
+    }));
+
+    return { ...baseExport, rowGroups: rowGroupSections };
+}
+
 // VisualBody renders the matrix wrapper with popovers and count formatting.
 // Example: <VisualBody results={{ all: data, row_totals: totals }} groupingProperties={['donor','tissue']} columnGrouping="assay" />
 export class VisualBody extends React.PureComponent {
@@ -299,16 +683,16 @@ export class VisualBody extends React.PureComponent {
         const blockSum = typeof blockProps?.computedBlockValue === 'number'
             ? blockProps.computedBlockValue
             : (Array.isArray(data)
-            ? (countField === 'donors'
-                ? (() => {
-                    const uniqueDonorCount = getUniqueDonorCountFromItems(data);
-                    if (uniqueDonorCount !== null) return uniqueDonorCount;
-                    return _.reduce(data, function (maxValue, item) {
-                        return Math.max(maxValue, getCountValueFromItem(item, countField));
-                    }, 0);
-                })()
-                : _.reduce(data, function (sum, item) { return sum + getCountValueFromItem(item, countField); }, 0))
-            : (data ? getCountValueFromItem(data, countField) : 0));
+                ? (countField === 'donors'
+                    ? (() => {
+                        const uniqueDonorCount = getUniqueDonorCountFromItems(data);
+                        if (uniqueDonorCount !== null) return uniqueDonorCount;
+                        return _.reduce(data, function (maxValue, item) {
+                            return Math.max(maxValue, getCountValueFromItem(item, countField));
+                        }, 0);
+                    })()
+                    : _.reduce(data, function (sum, item) { return sum + getCountValueFromItem(item, countField); }, 0))
+                : (data ? getCountValueFromItem(data, countField) : 0));
 
         // For total_coverage, we want to display the value with "X" and
         // use a different formatting logic. For other count types, we display the raw count with standard formatting.
@@ -1054,7 +1438,7 @@ export class StackedBlockVisual extends React.PureComponent {
         }
 
         const shouldSkipParsing = Array.isArray(skipParsingKeys) && skipParsingKeys.length > 0
-            ? _.object(_.map(skipParsingKeys, k => [k, true]))
+            ? _.object(_.map(skipParsingKeys, (k) => [k, true]))
             : null;
 
         const finalizeAggregatedValue = (value, key) => {
@@ -1064,7 +1448,7 @@ export class StackedBlockVisual extends React.PureComponent {
 
             // Convert Set to Array and remove falsy values
             const valuesArray = _.filter(Array.from(value));
-            const isObjectArray = _.any(valuesArray, v => v && typeof v === 'object');
+            const isObjectArray = _.any(valuesArray, (v) => v && typeof v === 'object');
 
             if (valuesArray.length === 0) {
                 return undefined;
@@ -1143,47 +1527,39 @@ export class StackedBlockVisual extends React.PureComponent {
             sortBlock: memoize(StackedBlockGroupedRow.sortBlock)
         };
 
-        this.containerRef = null;
-        this.headerUpperEl = null;
-        this.headerUpperOriginalStyle = null;
-        this.headerPinned = false;
-        this.scrollContainerEl = null;
-        this.scrollRaf = null;
-        this.syncStickyHeaderOnScroll = this.syncStickyHeaderOnScroll.bind(this);
-        this.requestStickySync = this.requestStickySync.bind(this);
-        this.resetStickyHeaderStyles = this.resetStickyHeaderStyles.bind(this);
+        this.scrollSyncEl = null;
+        this.headerScrollEl = null;
+        this.bodyScrollEl = null;
+        this.headerContainerEl = null;
+        this.bodyContainerEl = null;
+        this.widthObserver = null;
+        this.widthSyncFrame = null;
+        this.syncHeaderScroll = this.syncHeaderScroll.bind(this);
+        this.syncBodyScroll = this.syncBodyScroll.bind(this);
+        this.syncContainerWidths = this.syncContainerWidths.bind(this);
+        this.setHeaderContainerEl = this.setHeaderContainerEl.bind(this);
+        this.setBodyContainerEl = this.setBodyContainerEl.bind(this);
+        this.setBodyScrollEl = this.setBodyScrollEl.bind(this);
+        this.handleHeaderWheel = this.handleHeaderWheel.bind(this);
+        this.setHeaderScrollEl = this.setHeaderScrollEl.bind(this);
 
         this.state = state;
     }
 
     componentDidMount(){
         this.setState({ 'mounted' : true });
-        this.headerUpperEl = this.containerRef ? this.containerRef.querySelector('.grouping.header-section-upper') : null;
-        this.scrollContainerEl = this.containerRef
-            ? (this.containerRef.closest('.matrix-visual-scroll-region') || this.containerRef.closest('.matrix-mode-scroll-region'))
-            : null;
-        if (this.headerUpperEl) {
-            this.headerUpperOriginalStyle = this.headerUpperEl.getAttribute('style');
-        }
-        this.requestStickySync();
-        window.addEventListener('scroll', this.requestStickySync, { passive: true });
-        window.addEventListener('resize', this.requestStickySync);
-        if (this.scrollContainerEl) {
-            this.scrollContainerEl.addEventListener('scroll', this.requestStickySync, { passive: true });
-        }
+        this.startObservingWidths();
     }
 
     componentWillUnmount(){
-        window.removeEventListener('scroll', this.requestStickySync);
-        window.removeEventListener('resize', this.requestStickySync);
-        if (this.scrollContainerEl) {
-            this.scrollContainerEl.removeEventListener('scroll', this.requestStickySync);
+        if (this.widthObserver) {
+            this.widthObserver.disconnect();
+            this.widthObserver = null;
         }
-        if (this.scrollRaf) {
-            window.cancelAnimationFrame(this.scrollRaf);
-            this.scrollRaf = null;
+        if (this.widthSyncFrame !== null) {
+            window.cancelAnimationFrame(this.widthSyncFrame);
+            this.widthSyncFrame = null;
         }
-        this.resetStickyHeaderStyles();
         this.setState({ 'mounted' : false });
     }
 
@@ -1203,113 +1579,118 @@ export class StackedBlockVisual extends React.PureComponent {
             return;
         }
 
-        const nextScrollContainerEl = this.containerRef
-            ? (this.containerRef.closest('.matrix-visual-scroll-region') || this.containerRef.closest('.matrix-mode-scroll-region'))
-            : null;
-        if (nextScrollContainerEl !== this.scrollContainerEl) {
-            if (this.scrollContainerEl) {
-                this.scrollContainerEl.removeEventListener('scroll', this.requestStickySync);
-            }
-            this.scrollContainerEl = nextScrollContainerEl;
-            if (this.scrollContainerEl) {
-                this.scrollContainerEl.addEventListener('scroll', this.requestStickySync, { passive: true });
-            }
-        }
-        this.requestStickySync();
+        this.syncHeaderScroll();
     }
 
-    getStickyTopOffset() {
-        let topOffset = 40; // sticky top navbar offset
-        if (!this.containerRef) return topOffset;
-        const tabsRow = this.containerRef.closest('.matrix-panel-content')?.querySelector('.matrix-mode-tabs-row');
-        if (!tabsRow) return topOffset;
-        const tabsRect = tabsRow.getBoundingClientRect();
-        // If mode tabs are in/near sticky zone, pin matrix header below them.
-        if (tabsRect.bottom > topOffset && tabsRect.top <= topOffset + 1) {
-            topOffset = Math.max(topOffset, Math.round(tabsRect.bottom));
-        }
-        return topOffset;
-    }
-
-    requestStickySync() {
-        if (this.scrollRaf) return;
-        this.scrollRaf = window.requestAnimationFrame(this.syncStickyHeaderOnScroll);
-    }
-
-    resetStickyHeaderStyles() {
-        if (!this.headerUpperEl) return;
-        const headerUpperRowEl = this.headerUpperEl.querySelector('.row.grouping-row');
-        this.headerUpperEl.style.position = '';
-        this.headerUpperEl.style.top = '';
-        this.headerUpperEl.style.left = '';
-        this.headerUpperEl.style.width = '';
-        this.headerUpperEl.style.zIndex = '';
-        this.headerUpperEl.style.background = '';
-        this.headerUpperEl.style.overflow = '';
-        if (headerUpperRowEl) {
-            headerUpperRowEl.style.transform = '';
-        }
-        if (this.headerPinned) {
-            this.containerRef.style.paddingTop = '';
-            this.headerPinned = false;
-        }
-        this.headerPinnedBaseHorizontalOffset = null;
-        if (this.headerUpperOriginalStyle) {
-            this.headerUpperEl.setAttribute('style', this.headerUpperOriginalStyle);
-        } else {
-            this.headerUpperEl.removeAttribute('style');
+    /**
+     * The column header sits in its own `position: sticky` box, outside the body's
+     * horizontal scroller (a sticky element can't stick to the window from inside an
+     * `overflow-x: auto` ancestor), so it has to be moved sideways along with the body.
+     *
+     * Where scroll-driven animations are supported, CSS does that (see `.matrix-scroll-sync`
+     * in _charts.scss): the browser moves the header in the same frame as the body, even when
+     * the page's scripts are busy. Elsewhere (e.g. Firefox), copy the scroll position over on
+     * each scroll event, in both directions so the header can be scrolled sideways directly.
+     */
+    syncHeaderScroll() {
+        if (supportsScrollDrivenHeader()) return;
+        if (this.headerScrollEl && this.bodyScrollEl && this.headerScrollEl.scrollLeft !== this.bodyScrollEl.scrollLeft) {
+            this.headerScrollEl.scrollLeft = this.bodyScrollEl.scrollLeft;
         }
     }
 
-    syncStickyHeaderOnScroll() {
-        this.scrollRaf = null;
-        if (!this.containerRef) return;
-        if (!this.headerUpperEl || !this.containerRef.contains(this.headerUpperEl)) {
-            this.headerUpperEl = this.containerRef.querySelector('.grouping.header-section-upper');
+    syncBodyScroll() {
+        if (supportsScrollDrivenHeader()) return;
+        if (this.headerScrollEl && this.bodyScrollEl && this.bodyScrollEl.scrollLeft !== this.headerScrollEl.scrollLeft) {
+            this.bodyScrollEl.scrollLeft = this.headerScrollEl.scrollLeft;
         }
-        if (!this.headerUpperEl) return;
-        const headerUpperRowEl = this.headerUpperEl.querySelector('.row.grouping-row');
+    }
 
-        const containerRect = this.containerRef.getBoundingClientRect();
-        const headerRect = this.headerUpperEl.getBoundingClientRect();
-        const topOffset = this.getStickyTopOffset();
-        const scrollViewportRect = this.scrollContainerEl
-            ? this.scrollContainerEl.getBoundingClientRect()
-            : containerRect;
-        const scrollViewportWidth = this.scrollContainerEl
-            ? this.scrollContainerEl.clientWidth
-            : Math.round(scrollViewportRect.width);
-        const scrollLeft = this.scrollContainerEl ? this.scrollContainerEl.scrollLeft : 0;
-        const pinnedLeft = Math.round(scrollViewportRect.left);
-        const pinnedWidth = Math.max(0, Math.round(scrollViewportWidth));
-        const initialHorizontalOffset = Math.round(headerRect.left - scrollViewportRect.left);
-        if (!this.headerPinned || this.headerPinnedBaseHorizontalOffset == null) {
-            this.headerPinnedBaseHorizontalOffset = initialHorizontalOffset;
+    // With the CSS-driven header the header box itself can't scroll, so pass horizontal
+    // wheel/trackpad gestures made over it on to the body. While the body can still move that
+    // way, cancel the event, or the browser takes the swipe as back/forward page navigation.
+    handleHeaderWheel(evt) {
+        if (!supportsScrollDrivenHeader() || !this.bodyScrollEl) return;
+        // ctrlKey: pinch zoom
+        if (evt.ctrlKey || Math.abs(evt.deltaX) <= Math.abs(evt.deltaY)) return;
+        const { scrollLeft, scrollWidth, clientWidth } = this.bodyScrollEl;
+        // 1px tolerance: scrollLeft can be fractional
+        const canScroll = evt.deltaX < 0 ? scrollLeft > 0 : scrollLeft < scrollWidth - clientWidth - 1;
+        if (!canScroll) return;
+        if (evt.cancelable) evt.preventDefault();
+        this.bodyScrollEl.scrollLeft += evt.deltaX;
+    }
+
+    // Attached natively because React's `onWheel` is passive, where preventDefault has no effect.
+    setHeaderScrollEl(el) {
+        if (this.headerScrollEl) this.headerScrollEl.removeEventListener('wheel', this.handleHeaderWheel);
+        if (el) el.addEventListener('wheel', this.handleHeaderWheel, { passive: false });
+        this.headerScrollEl = el;
+    }
+
+    /**
+     * Header and body are sized by their own contents (e.g. the body has a totals column, the
+     * header has rotated labels running past the last column), so give both the wider of the
+     * two widths: otherwise one box runs out of horizontal scroll range before the other and
+     * the columns drift apart at the far right.
+     */
+    syncContainerWidths() {
+        const { headerContainerEl: headerEl, bodyContainerEl: bodyEl } = this;
+        if (!headerEl || !bodyEl) return;
+        headerEl.style.minWidth = '';
+        bodyEl.style.minWidth = '';
+        const width = Math.max(headerEl.offsetWidth, bodyEl.offsetWidth);
+        headerEl.style.minWidth = `${width}px`;
+        bodyEl.style.minWidth = `${width}px`;
+        if (this.scrollSyncEl && this.bodyScrollEl) {
+            // How far the CSS-driven header travels over the body's full scroll range.
+            const maxScroll = Math.max(0, this.bodyScrollEl.scrollWidth - this.bodyScrollEl.clientWidth);
+            this.scrollSyncEl.style.setProperty('--matrix-scroll-max', String(maxScroll));
         }
-        const horizontalOffset = Math.round(this.headerPinnedBaseHorizontalOffset - scrollLeft);
+        this.syncHeaderScroll();
+    }
 
-        // Keep header fixed only while the matrix container intersects viewport and
-        // there is enough remaining room for header to stay visible.
-        const shouldPin = containerRect.top <= topOffset && (containerRect.bottom - headerRect.height) > topOffset;
+    // Created on mount (not from the ref callbacks) so it is recreated if React unmounts and
+    // remounts the instance without re-attaching refs (as StrictMode does in development).
+    // syncContainerWidths resizes the very boxes being observed, so it runs in the next frame
+    // rather than inside the observer callback: resizing them there makes the browser report
+    // "ResizeObserver loop completed with undelivered notifications" (seen on the screenshot
+    // export, which switches the matrix to its full width). Several notifications in one frame
+    // share a single sync.
+    startObservingWidths() {
+        if (this.widthObserver || typeof window === 'undefined' || typeof window.ResizeObserver !== 'function') return;
+        this.widthObserver = new window.ResizeObserver(() => {
+            if (this.widthSyncFrame !== null) return;
+            this.widthSyncFrame = window.requestAnimationFrame(() => {
+                this.widthSyncFrame = null;
+                this.syncContainerWidths();
+            });
+        });
+        [this.headerContainerEl, this.bodyContainerEl, this.bodyScrollEl].forEach((el) => {
+            if (el) this.widthObserver.observe(el);
+        });
+    }
 
-        if (shouldPin) {
-            this.headerUpperEl.style.position = 'fixed';
-            this.headerUpperEl.style.top = `${topOffset}px`;
-            this.headerUpperEl.style.left = `${pinnedLeft}px`;
-            this.headerUpperEl.style.width = `${pinnedWidth}px`;
-            this.headerUpperEl.style.zIndex = '20';
-            this.headerUpperEl.style.background = '#ffffff';
-            this.headerUpperEl.style.overflow = 'hidden';
-            if (headerUpperRowEl) {
-                headerUpperRowEl.style.transform = `translateX(${horizontalOffset}px)`;
-            }
-            if (!this.headerPinned) {
-                this.containerRef.style.paddingTop = `${Math.round(headerRect.height)}px`;
-                this.headerPinned = true;
-            }
-        } else {
-            this.resetStickyHeaderStyles();
-        }
+    observeContainerWidth(prevEl, nextEl) {
+        if (!this.widthObserver || prevEl === nextEl) return;
+        if (prevEl) this.widthObserver.unobserve(prevEl);
+        if (nextEl) this.widthObserver.observe(nextEl);
+    }
+
+    setHeaderContainerEl(el) {
+        this.observeContainerWidth(this.headerContainerEl, el);
+        this.headerContainerEl = el;
+    }
+
+    setBodyContainerEl(el) {
+        this.observeContainerWidth(this.bodyContainerEl, el);
+        this.bodyContainerEl = el;
+    }
+
+    // Also observed: the scroll range changes when the window (not the matrix) is resized.
+    setBodyScrollEl(el) {
+        this.observeContainerWidth(this.bodyScrollEl, el);
+        this.bodyScrollEl = el;
     }
 
     handleSorterClick(evt){
@@ -1349,13 +1730,6 @@ export class StackedBlockVisual extends React.PureComponent {
     };
 
     handleBlockClick = (columnIdx, rowIdx, rowKey, rowGroupKey, summaryRowType = null) => {
-        // Donor x Tissue view keeps blocks non-interactive to avoid accidental "open" white-state styling.
-        if (this.props.disableBlockOpen) {
-            if (this.state.openBlock !== null) {
-                this.setState({ openBlock: null });
-            }
-            return;
-        }
         const openBlock = (columnIdx !== null || rowIdx !== null) ? { columnIdx, rowIdx, rowKey, rowGroupKey, summaryRowType } : null;
         if (openBlock) {
             setTimeout(() => {
@@ -1454,9 +1828,10 @@ export class StackedBlockVisual extends React.PureComponent {
         };
 
         let outerIdx = -1;
-        return (
+        const header = StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps);
+        const body = (
             <React.Fragment>
-                {StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps)}
+                {StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps, 'summary')}
                 {
                     _.map(rowGroupsKeys, (groupKey, groupKeyIdx) => {
                         const { values, backgroundColor, textColor } = rowGroups[groupKey] || { values: [], backgroundColor: '#ffffff', textColor: '#000000' };
@@ -1517,12 +1892,13 @@ export class StackedBlockVisual extends React.PureComponent {
                 }
             </React.Fragment>
         );
+        return { header, body };
     }
 
     renderContents(){
         const { data : propData, rowTotals: propRowTotals, columnTotals: propColumnTotals, groupingProperties, columnGrouping, columnGroups, showColumnGroups, rowGroups, showRowGroups, rowGroupsExtended, showRowGroupsExtended, showColumnSummary, blockHeight, blockVerticalSpacing, shrinkEmptyColumns = true, hideFallbackRowGroupHeader = false } = this.props;
         const { mounted, sorting, sortField, activeBlock, openBlock } = this.state;
-        if (!mounted) return null;
+        if (!mounted) return { header: null, body: null };
         // prepare data
         const data = extendListObjectsWithIndex([].concat(propData));
         const nestedData = groupByMultiple(data, groupingProperties); // { 'Grant1' : { Lab1: { PI1: [...], PI2: [...] }, Lab2: {} } }
@@ -1544,7 +1920,7 @@ export class StackedBlockVisual extends React.PureComponent {
         }
 
         if (Array.isArray(nestedData) || !nestedData) {
-            return null;
+            return { header: null, body: null };
         }
 
         const sortLeftAxisKeys = (keys) => {
@@ -1644,13 +2020,19 @@ export class StackedBlockVisual extends React.PureComponent {
             columnTotals: propColumnTotals,
         };
 
+        const header = StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps);
+        const columnSummary = StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps, 'summary');
+
         if(groupedDataIndices && _.keys(groupedDataIndices).length === 0){
-            return (
-                <React.Fragment>
-                    {StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps)}
-                    <div className="p-3 text-center text-muted no-data-available"><em>No data available</em></div>
-                </React.Fragment>
-            );
+            return {
+                header,
+                body: (
+                    <React.Fragment>
+                        {columnSummary}
+                        <div className="p-3 text-center text-muted no-data-available"><em>No data available</em></div>
+                    </React.Fragment>
+                )
+            };
         }
 
         if (rowGroupsExtendedKeys) {
@@ -1662,9 +2044,9 @@ export class StackedBlockVisual extends React.PureComponent {
             }, {});
             let outerIdx = -1;
 
-            return (
+            const body = (
                 <React.Fragment>
-                    {StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps)}
+                    {columnSummary}
                     <div className="grouping depth-0 open">
                         <div className="child-blocks">
                             {renderVerticalRowGroupsExtended({
@@ -1692,6 +2074,7 @@ export class StackedBlockVisual extends React.PureComponent {
                     </div>
                 </React.Fragment>
             );
+            return { header, body };
         }
 
         if (rowGroupsKeys) {
@@ -1708,9 +2091,9 @@ export class StackedBlockVisual extends React.PureComponent {
                 columnToRowsMappingFunc
             });
         } else {
-            return (
+            const body = (
                 <React.Fragment>
-                    {StackedBlockGroupedRow.columnsAndHeader(columnsAndHeaderProps)}
+                    {columnSummary}
                     {
                         _.map(leftAxisKeys, (k, idx) =>
                             <StackedBlockGroupedRow
@@ -1726,6 +2109,7 @@ export class StackedBlockVisual extends React.PureComponent {
                     }
                 </React.Fragment>
             );
+            return { header, body };
         }
 
     }
@@ -1752,11 +2136,23 @@ export class StackedBlockVisual extends React.PureComponent {
         if (isGridRefreshing) {
             className += ' is-refreshing-grid';
         }
+        const { header, body } = this.renderContents();
+        // Header and body each get a copy of the container class so the shared paddings,
+        // borders and state classes (active block, refreshing) apply to both.
         return (
-            <div
-                className={className}
-                ref={(el) => { this.containerRef = el; }}>
-                {this.renderContents()}
+            <div className="matrix-scroll-sync" ref={(el) => { this.scrollSyncEl = el; }}>
+                {header ? (
+                    <div className="matrix-sticky-header" ref={this.setHeaderScrollEl} onScroll={this.syncBodyScroll}>
+                        <div className={className + ' is-header'} ref={this.setHeaderContainerEl}>
+                            {header}
+                        </div>
+                    </div>
+                ) : null}
+                <div className="matrix-body-scroll" ref={this.setBodyScrollEl} onScroll={this.syncHeaderScroll}>
+                    <div className={className} ref={this.setBodyContainerEl}>
+                        {body}
+                    </div>
+                </div>
             </div>
         );
     }
@@ -2218,7 +2614,7 @@ export class StackedBlockGroupedRow extends React.PureComponent {
                                     : null;
                                 const explicitOverrideFiles = typeof rawOverrideFiles === 'number' ? rawOverrideFiles : derivedCollapsedCellOverrides[k];
                                 const blockDataForRender = typeof explicitOverrideFiles === 'number'
-                                    ? (blockData || []).map((item, itemIdx) => ({
+                                    ? (blockData || []).map((item, itemIdx) => {return {
                                         ...item,
                                         counts: {
                                             ...(item?.counts || {}),
@@ -2228,7 +2624,7 @@ export class StackedBlockGroupedRow extends React.PureComponent {
                                             // row and zeroing the rest.
                                             files: itemIdx === 0 ? explicitOverrideFiles : 0
                                         }
-                                    }))
+                                    };})
                                     : blockData;
                                 return <Block key={i} {...commonProps} {...{ parentGrouping, subGrouping }} data={blockDataForRender} indexInGroup={i} rowIndex={props.index} colIndex={colIdx} blockType="regular" />;
                             }) }
@@ -2331,7 +2727,7 @@ export class StackedBlockGroupedRow extends React.PureComponent {
      * @param {*} props
      * @returns
      */
-    static columnsAndHeader(props) {
+    static columnsAndHeader(props, part = 'upper') {
         const {
             blockWidth, blockHeight, blockHorizontalSpacing, blockVerticalSpacing, blockHorizontalExtend, headerPadding,
             sorting, sortField, onSorterClick, groupedDataIndices, openBlock, activeBlock,
@@ -2536,25 +2932,28 @@ export class StackedBlockGroupedRow extends React.PureComponent {
 
         const headerUpperClassName = "grouping header-section-upper";
 
+        // `part` lets StackedBlockVisual render the column header ("upper") in its sticky
+        // header box and the column summary band ("summary") at the top of the scrolling body.
+        if (part === 'summary') {
+            return (columnKeys.length > 0 && showColumnSummary) ? StackedBlockGroupedRow.rowGroupsSummary(rowGroupsSummaryProps) : null;
+        }
+
         return (
-            <React.Fragment>
-                <div className={headerUpperClassName}>
-                    <div className="row grouping-row">
-                        <div className="label-section d-flex flex-column" style={labelSectionStyle}>
-                            {renderAxisLabels()}
-                        </div>
-                        {columnKeys.length > 0 && (
-                            <div className="col list-section has-header header-for-viz" style={listSectionStyle}>
-                                {renderColumnHeaders()}
-                                {renderColumnGroupHeaders()}
-                                {renderExtendedColumnGroupHeaders()}
-                                {renderSortingHeaders()}
-                            </div>
-                        )}
+            <div className={headerUpperClassName}>
+                <div className="row grouping-row">
+                    <div className="label-section d-flex flex-column" style={labelSectionStyle}>
+                        {renderAxisLabels()}
                     </div>
+                    {columnKeys.length > 0 && (
+                        <div className="col list-section has-header header-for-viz" style={listSectionStyle}>
+                            {renderColumnHeaders()}
+                            {renderColumnGroupHeaders()}
+                            {renderExtendedColumnGroupHeaders()}
+                            {renderSortingHeaders()}
+                        </div>
+                    )}
                 </div>
-                {columnKeys.length > 0 && showColumnSummary && StackedBlockGroupedRow.rowGroupsSummary(rowGroupsSummaryProps)}
-            </React.Fragment>
+            </div>
         );
     }
 
@@ -2808,15 +3207,15 @@ export class StackedBlockGroupedRow extends React.PureComponent {
                             ? (props.overallCounts?.total_coverage ?? _.reduce(sectionRows, function(sum, item) {
                                 return sum + getCountValueFromItem(item, 'total_coverage');
                             }, 0))
-                        : summaryCountFor === 'tissue_files'
-                            ? (props.overallCounts?.files ?? overallFilesOverride ?? _.reduce(sectionRows, function (sum, item) {
-                                return sum + (Number(item?.counts?.files) || 0);
-                            }, 0))
-                            : summaryCountFor === 'files'
-                                ? (overallFilesOverride ?? _.reduce(sectionRows, function (sum, item) {
+                            : summaryCountFor === 'tissue_files'
+                                ? (props.overallCounts?.files ?? overallFilesOverride ?? _.reduce(sectionRows, function (sum, item) {
                                     return sum + (Number(item?.counts?.files) || 0);
                                 }, 0))
-                                : props.overallCounts?.[summaryCountFor];
+                                : summaryCountFor === 'files'
+                                    ? (overallFilesOverride ?? _.reduce(sectionRows, function (sum, item) {
+                                        return sum + (Number(item?.counts?.files) || 0);
+                                    }, 0))
+                                    : props.overallCounts?.[summaryCountFor];
                     if (overallValue == null) return null;
                     const overallHeaderItemStyle = StackedBlockGroupedRow.getHeaderItemStyleForKey('overall-summary', props);
                     const overallSummaryBlockStyle = getSummaryBlockStyle('overall-summary');
@@ -3014,6 +3413,8 @@ export class StackedBlockGroupedRow extends React.PureComponent {
 
 }
 
+const COVERAGE_FILES_ONLY_BACKGROUND_COLOR = '#E7F1FA';
+
 const Block = React.memo(function Block(props){
     const {
         blockHeight, blockWidth, blockVerticalSpacing, data, rowTotals, parentGrouping, group,
@@ -3078,6 +3479,14 @@ const Block = React.memo(function Block(props){
         return blockValue >= 1000 ? formatLocalizedNumber(blockValue) : null;
     })();
     const hideCoverageBlock = countFor === 'total_coverage' && blockType === 'regular' && blockValue <= 0;
+    // In coverage view, cells that have files but no coverage value get a faint fill so they still
+    // read as the same data as the Files view.
+    const hasFilesWithoutCoverage = hideCoverageBlock && (Array.isArray(argData)
+        ? _.some(argData, (item) => getCountValueFromItem(item, 'files') > 0)
+        : (argData ? getCountValueFromItem(argData, 'files') > 0 : false));
+    if (hideCoverageBlock) {
+        contents = <span>&nbsp;</span>;
+    }
 
     // Build optional popover after blockValue is known so summary popovers can
     // use the exact rendered count instead of re-deriving from grouped rows.
@@ -3122,7 +3531,7 @@ const Block = React.memo(function Block(props){
 
     // Apply open/active styles
     if (hideCoverageBlock) {
-        style['backgroundColor'] = 'transparent';
+        style['backgroundColor'] = hasFilesWithoutCoverage ? COVERAGE_FILES_ONLY_BACKGROUND_COLOR : 'transparent';
         style['borderColor'] = 'transparent';
         style['pointerEvents'] = 'none';
     } else if (isOpenBlock) {
@@ -3155,6 +3564,7 @@ const Block = React.memo(function Block(props){
             data-place="bottom"
             data-block-value={blockValue}
             data-block-type={blockType || 'regular'}
+            {...(hasFilesWithoutCoverage ? { 'data-files-without-coverage': true } : {})}
             {...(compactedCountTooltip ? { 'data-tip': compactedCountTooltip } : {})}
             onMouseEnter={() => typeof handleBlockMouseEnter === 'function' && handleBlockMouseEnter(colIndex, rowIndex, group, rowGroupKey, summaryRowType)}
             onMouseLeave={handleBlockMouseLeave}

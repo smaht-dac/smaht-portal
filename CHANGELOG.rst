@@ -7,7 +7,7 @@ smaht-portal
 Change Log
 ----------
 
-2.2.2
+3.2.4
 =====
 
 `PR 691: feat: homepage updates <https://github.com/smaht-dac/smaht-portal/pull/691>`_
@@ -15,11 +15,959 @@ Change Log
 * Updates to homepage timeline and figure
 
 
+3.2.3
+=====
+
+`PR 811: WF Schema validation for RIN <https://github.com/smaht-dac/smaht-portal/pull/811>`_
+
+* Add Library edit validator requiring ``rna_integrity_number`` on linked RNA analytes, unless the
+  assay is exempt (e.g. ResolveOME RNA). Not run on POST, as loadxl posts Analytes without RIN first
+* Add ``rna_integrity_number_exempt`` to Assay schema to mark exempt assays
+
+
+3.2.2
+=====
+
+`PR 812: Speed up Data Matrix loading <https://github.com/smaht-dac/smaht-portal/pull/812>`_
+
+* Data matrix aggregations return one bucket per combination of values instead of nesting every field,
+  so they no longer exceed Elasticsearch's bucket limit as donors are added
+* Data Matrix loads its properties panel separately, so the matrix no longer waits for all facets
+* The Data Matrix page computes only the facets its properties panel shows
+* Benchmarking Data / Production Data tabs use the same style as the matrix's Donor x Assay tabs,
+  so the selected one stands out
+* The matrix's column header stays at the top of the window with CSS ``position: sticky`` instead
+  of being pinned by script on scroll, so it no longer jumps when it starts or stops sticking
+* On narrow screens the column header follows the matrix's horizontal scroll through a CSS
+  scroll-driven animation (script sync as fallback), so its titles no longer trail the cells
+* Swiping sideways over the column header with a touchpad scrolls the matrix instead of triggering the
+  browser's back/forward navigation
+
+
+3.2.0
+=====
+
+`PR 814: Upgrade Cypress to 16 so all specs run on Chrome 158 <https://github.com/smaht-dac/smaht-portal/pull/814>`_
+
+* Cypress: upgrade to 16.5.1; Cypress 14 aborted every CI runner on its second spec under Chrome 158
+  ("* is not a valid URL"), so only 5 of the 17 specs ran
+* Run the Cypress workflows on Node 22, which Cypress 16 requires
+* Remove ``cy.end()`` and read ``Auth0Secret``, ``JWT_TOKEN`` and ``LOGIN_AS_USER`` with ``cy.env()``,
+  as Cypress 16 dropped ``cy.end()`` and ``Cypress.env()``
+
+
+3.1.1
+=====
+
+`PR 815: Check the Login button without clicking it in 03a/03b Cypress tests <https://github.com/smaht-dac/smaht-portal/pull/815>`_
+
+* Cypress: for unauthenticated users, check that the Login / Register button is visible and enabled
+  instead of clicking it; with Okta the click leaves the portal for the hosted sign-in page, which
+  failed the remaining unauthenticated 03a/03b tests
+
+
+3.1.0
+=====
+
+`PR 807: Support multiple periods and custom date ranges in Recent Releases <https://github.com/smaht-dac/smaht-portal/pull/807>`_
+
+* Select several weeks or months with checkboxes, or apply a Custom date range; Reset returns to a
+  single period, and Daily stays single-day (consecutive days go through Custom)
+* Keep the selection in the URL (``dates``, ``months``, ``view=range&from&to``); homepage widget
+  links still open the same period
+* Show the selected period in the results heading: the month for a whole-month range, "Week of …"
+  for a single week, and the year when the period falls outside the current year
+* List each week once, under the month it ends in, with its combined file count; switching from
+  Custom back to Weekly keeps the range's week selected
+* Keep the current results while a Custom range is edited, until Apply
+* Remove the unused Data Matrix view from Recent Releases
+* Skip default facets in ``/recent_release_days`` to speed up the calendar
+* Update SPC to 0.1.101 for the compound-search serialization fix
+* Cypress: cover the checkbox selection and Custom range, and check that every month and week count
+  in the list matches the file search total
+
+
+3.0.0
+=====
+
+`PR 786: feat(auth): extract Okta PKCE migration <https://github.com/smaht-dac/smaht-portal/pull/786>`_
+
+* Replace the Auth0 login with Okta login (Authorization Code with PKCE, run in the browser),
+  using the new ``/okta_config`` endpoint and ``/okta/callback`` page
+* Verify Okta ID tokens (RS256) against the issuer's JWKS; legacy HS256 tokens, such as admin
+  impersonation, are verified as before. ``email_verified`` is not enforced yet
+* Add ``okta.*`` settings, filled from the identity's ``ENCODED_OKTA_*`` values at startup, and
+  allow the Okta issuer hosts in the Content Security Policy
+* Enforce the NIH CADR restricted-email check on every request (``base.ini`` now names
+  ``SMAHTAuth0AuthenticationPolicy``), and refuse a restricted address at ``/login`` before the
+  session cookie is saved
+* Let accounts the portal refuses, or whose registration is cancelled, sign out of Okta and log in
+  with a different account
+* Show the portal's login steps in a sign-in card that matches Okta's page
+* Add ``@okta/okta-auth-js``, ``@okta/okta-react`` and ``react-router-dom`` (required by Okta React)
+* Resolve frontend lint errors, and document the setup in ``docs/operations/okta_authentication.md``
+
+
+2.15.32
+=======
+
+`PR 806: feat: update smaht data image on homepage <https://github.com/smaht-dac/smaht-portal/pull/806>`_
+
+* Update image on homepage
+
+
+2.15.31
+=======
+
+`PR 810: feat: update create an account doc <https://github.com/smaht-dac/smaht-portal/pull/810>`_
+
+* Update create an account documentation
+* Upload new screenshot images for okta login
+
+
+2.15.30
+=======
+
+`PR 799: feat: documentation and copy updates <https://github.com/smaht-dac/smaht-portal/pull/799>`_
+
+* Update Data Availability and Access page
+* Update dbGaP Documentation page
+* Correct Privacy Policy link in self registration modal
+* Update Browse View Modal Text
+* Fix documentation banner text overflowing its padding
+
+
+2.15.29
+=======
+
+`PR 802: Group release summaries by donor and improve notification errors <https://github.com/smaht-dac/smaht-portal/pull/802>`_
+
+* Groups the release summary's full list by donor, with tissue codes after the donor label
+  (e.g. ``SMHT004 (Male, 57 yrs-old): 3AD, 3Q``) and file-format counts summed over its tissues
+* Splits the overview into Core-assay, Non-core assay and Other data sections, with a count for
+  each description and file format
+* Removes the unused ``/get_released_files_text/`` endpoint
+* Returns fixed user-facing errors from the notification status, email recipient and send endpoints,
+  and logs the exception on the server instead of exposing its details
+
+
+2.15.28
+=======
+
+`PR 805: Data Matrix: IngestionSubmission facets and columns <https://github.com/smaht-dac/smaht-portal/pull/805>`_
+
+* Add facets and columns to the IngestionSubmission page
+
+
+2.15.27
+=======
+
+`PR 798: Add props to ontology term for tissue info <https://github.com/smaht-dac/smaht-portal/pull/798>`_
+
+* add internal_code and standardized_recovery_description props to ontology term for tissue browser
+
+
+2.15.26
+=======
+
+`PR 800: Data Matrix: Reorder colums for Bulk WGS <https://github.com/smaht-dac/smaht-portal/pull/800>`_
+
+* Move Fiber-seq next to WGS - PacBio in the Data Matrix's Bulk WGS column group
+
+
+2.15.25
+=======
+
+`PR 803: feat: add status facet back to browse and search tables <https://github.com/smaht-dac/smaht-portal/pull/803>`_
+
+* Add status facet to file tables
+
+
+2.15.24
+=======
+
+`PR 804: feat: reorder benchmarking page tissue codes <https://github.com/smaht-dac/smaht-portal/pull/804>`_
+
+* Reorder tissue names on benchmarking pages to include the code first
+* Correct the benchmarking tissue description to list five tissue types (adding skin) instead of four
+
+
+2.15.23
+=======
+
+`PR 801: Add Sequencing Center to Browse by File chart's Group By menu <https://github.com/smaht-dac/smaht-portal/pull/801>`_
+
+* Adds a "Sequencing Center" (``sequencing_center.display_title``) option to the Browse by File bar chart's
+  Group By menu; Donor and Protected Donor charts keep their default list
+* Resets an already-initialized chart to its page's default fields on mount, so a Group By picked on
+  Browse by File no longer carries over to Browse by Donor as a raw field name
+
+
+2.15.22
+=======
+
+`PR 797: Bump nginx to 1.31.9 (CVE-2026-123633, CVE-2026-123007) <https://github.com/smaht-dac/smaht-portal/pull/797>`_
+
+* Bumps the production nginx pin in ``deploy/docker/production/install_nginx_bookworm.sh`` from
+  stable ``1.30.4`` to mainline ``1.31.9`` (njs ``1.0.1`` -> ``1.0.2``, the build matching nginx
+  1.31.9), addressing the HTTP/2 advisories CVE-2026-123633 and CVE-2026-123007 listed at
+  https://nginx.org/en/security_advisories.html (fixed in 1.31.9+ and 1.30.7+). The apt source moves
+  from ``nginx.org/packages/debian/`` to ``nginx.org/packages/mainline/debian/`` (bookworm, amd64
+  and arm64 both publish the exact packages); versions stay exact pins, and the signing-key
+  fingerprint checks, ``signed-by=`` verification, base image, uid/gid 121 and ``nginx.conf`` are unchanged.
+* Updates version references in comments/docstrings (``Dockerfile``, ``nginx.conf``,
+  ``test_nginx_failover.py``).
+
+
+2.15.21
+=======
+
+`PR 794: feat: separate renamed and retracted files in tabs <https://github.com/smaht-dac/smaht-portal/pull/794>`_
+
+* Separate Retracted Files and Renamed Files tables in tabs
+* Consolidate static sections and render just one
+
+
+2.15.20
+=======
+
+`PR 795: eHAT-Seq and scATAC-Seq updates <https://github.com/smaht-dac/smaht-portal/pull/795>`_
+
+* Update annotated file names script so VCFs with germline and somatic variants don't include the string ``germline``
+* Add enums to ``File.data_type`` and ``Software.category`` for scATAC-Seq
+
+
+2.15.19
+=======
+
+`PR 792: feat: publication page update <https://github.com/smaht-dac/smaht-portal/pull/792>`_
+
+* Make publication thumbnails clickable/expandable
+* Pull files using previous_dois in addition to the current doi value
+
+
+2.15.18
+=======
+
+`PR 793: Protected status mixin <https://github.com/smaht-dac/smaht-portal/pull/793>`_
+
+* Add a protected_status mixin and use for ProtectedDonor and other ProtectedDonor linked metadata as a guard against public release.
+* Add a script to allow generation of submitr compatible workbooks for non-submittable items as a convenience
+
+
+2.15.17
+=======
+
+`PR 790: Cord blood release <https://github.com/smaht-dac/smaht-portal/pull/790>`_
+
+* Add cord blood enums
+* Update annotated file names script for cord blood samples
+
+
+2.15.16
+=======
+
+`PR 791: Speed up and stabilize Cypress data tests <https://github.com/smaht-dac/smaht-portal/pull/791>`_
+
+* Fix DataMatrix: clicking the already active matrix mode tab no longer clears results with a permanent spinner
+* Speed up the Cypress data tests (09b covering combinations, single-pass matrix row checks, concurrent popover API total checks, SPA navigation in 09a/11a/11b) without reducing coverage
+* Fix flaky Cypress tests: matrix loading waits, retry cascade in 09a, timeline toggle (01), browse menu navigation (03a/03b), detached rows and detail panels (03b), Hardy Scale N/A donors (11b), Sample Integrity load (09b), benchmarking tab load (06)
+* Fail the Cypress data matrix checks when columns fall under the N/A column group, listing the affected columns
+
+
+2.15.15
+=======
+
+`PR 787: Add SNV callset metadata TSV downloads to the Consortium Hub <https://github.com/smaht-dac/smaht-portal/pull/787>`_
+
+* Rename the "Filtered Somatic Variant Callsets" quick link to "Filtered Somatic SNV Callsets (vcf)"
+* Add download buttons for the v1 and v2 SNV callset metadata TSVs, resolving each file's ``href`` by UUID
+* Disable download buttons for files the user cannot access, with a tooltip explaining why
+* Move the ResourceFile search into a shared ``useResourceFileSearch`` hook, also used by the bulk donor metadata download button
+* Add WGS - MGI, WGS - Ultima Genomics and SBX-D - Roche to the Bulk WGS column group in the data matrix
+* Show HG002 as the donor label for hg002 in the data matrix
+
+
+2.15.14
+=======
+
+`PR 773: feat: update donor browse dropdown requests <https://github.com/smaht-dac/smaht-portal/pull/773>`_
+
+* Remove redundant fetches
+* Update donor assay and tissue data to use context provider
+
+
+2.15.13
+======
+
+`PR 782: fix: update facet overrides on portal pages <https://github.com/smaht-dac/smaht-portal/pull/782>`_
+
+* Fix facet overrides in embedded search tables and data release page
+
+
+2.15.12
+=======
+
+`PR 789: publication schema updates <https://github.com/smaht-dac/smaht-portal/pull/789>`_
+
+* Add previous dois property to publication schema for easier provenance tracking of publication items
+* add uniqueKey = true for doi (aleady is required) to enforce uniqueness.
+
+
+2.15.11
+=======
+
+`PR 788: improve release email summary <https://github.com/smaht-dac/smaht-portal/pull/788>`_
+
+* Release email summary (``/get_released_files_summary/``): add a compact overview of new and
+  retracted data (file, donor, tissue and assay counts, with links) above the full per-tissue
+  list; list tissues alphabetically with spelled-out donor sex and age
+* Read released files with a single search instead of the ``recent_files_summary`` aggregation
+
+
+2.15.10
+=======
+
+`PR 775: feat: improve renamed files table UI <https://github.com/smaht-dac/smaht-portal/pull/775>`_
+
+* Add facets to retracted and renamed files tables
+* Add a default-hidden "Retraction Date" facet to File, shown first in the retracted files table
+* Show a scroll shadow on both tables while there are more rows below
+
+
+2.15.9
+======
+
+`PR 785: update lock file <https://github.com/smaht-dac/smaht-portal/pull/785>`_
+
+* Update pyproject.toml and lock file to reflect new dcicutils version
+
+
+2.15.8
+======
+
+`PR 784: style: align publication thumbnails to top <https://github.com/smaht-dac/smaht-portal/pull/784>`_
+
+* Align thumbnails on publication items to the top of container
+
+
+2.15.7
+======
+
+`PR 761: WF Sample and File Nomenclature v3.0 <https://github.com/smaht-dac/smaht-portal/pull/761>`_
+
+* Update Sample and File Nomenclature documentation to version 3.0
+
+
+2.15.6
+======
+
+`PR 771: feat: pathology manifest download <https://github.com/smaht-dac/smaht-portal/pull/771>`_
+
+* Create new pathology manifest download button
+
+
+2.15.5
+======
+
+`PR 779: Data matrix: Benchmarking Donor x Assay tab and WGS Coverage view updates <https://github.com/smaht-dac/smaht-portal/pull/779>`_
+
+* Show the matrix-mode tab bar in the Benchmarking data matrix with only the Donor x Assay tab, via a
+  new ``matrixModeTabs`` DataMatrix prop that limits which mode tabs render (default: all)
+* Rename the data matrix Coverage toggle to "WGS Coverage"
+* In coverage view, fill cells that have files but no coverage value with a light blue (``#E7F1FA``)
+  so they read as the same data as the Files view
+
+
+2.15.4
+======
+
+`PR 781: Update path report outcome description <https://github.com/smaht-dac/smaht-portal/pull/781>`_
+
+* Add specific information regarding unacceptable pathology report outcomes.
+
+
+2.15.3
+======
+
+`PR 780: Update publication view to use citation_addon property <https://github.com/smaht-dac/smaht-portal/pull/780>`_
+
+* Update publication view to use citation_addon property
+
+
+2.15.2
+======
+
+`PR 778: Fix typo in facet <https://github.com/smaht-dac/smaht-portal/pull/778>`_
+
+* Fix "SMaHT Variant Call Sets" facet title
+
+
+2.15.1
+=======
+
+`PR 776: feat: add new files to genome reference table <https://github.com/smaht-dac/smaht-portal/pull/776>`_
+
+* Update Genome Reference Page
+
+
+2.15.0
+======
+
+`PR #716: Data-release email notifications <https://github.com/smaht-dac/smaht-portal/pull/716>`_
+
+* Users with dbGaP access can subscribe to data-release emails from their profile page
+* New admin-only Notification Status page to compose plain-text announcements, preview
+  them, insert a summary of released and retracted files, and send a test email or an email
+  to all subscribers (sending to all is limited to named accounts)
+* New ``EmailNotification`` item type recording sent announcements
+
+
+2.14.0
+======
+
+`PR 777: Add call_set to output files <https://github.com/smaht-dac/smaht-portal/pull/777>`_
+
+* Add admin-only ``call_set`` (``name``, ``category``) to ``OutputFile`` and ``ExternalOutputFile``
+* Replace the Data Description file facet with a Call Set facet grouped by category
+
+
+2.13.13
+=======
+
+`PR 774 Another User management script update <https://github.com/smaht-dac/smaht-portal/pull/774>`_
+
+* submits_for is set from submission-center code(s) in OC spreadsheet (used to be Yes or blank). 
+* On update they replace the existing value; a change in order alone is not treated as a change.
+* A blank or NIH-only cell removes submits_for (delete_fields).
+
+
+2.13.12
+=======
+
+`PR 763 Generate static section workbooks <https://github.com/smaht-dac/smaht-portal/pull/763>`_
+
+* Add new command for generating StaticSection workbook for publication static sections
+
+
+2.13.11
+=======
+
+`PR 770: Update User management script <https://github.com/smaht-dac/smaht-portal/pull/770>`_
+
+* include submission_center updating functionality
+* if user is revoked=Yes in sheet their groups, submission_centers and consortia are removed
+* updated warnings/logging
+
+
+2.13.10
+=======
+
+`PR 767: Data matrix: case-insensitive assay mapping, auto row grouping, and reliable Benchmarking tab visibility <https://github.com/smaht-dac/smaht-portal/pull/767>`_
+
+* Fix the Benchmarking tab sometimes being hidden or never loading: tab visibility now comes from an
+  up-front ``/search/`` file count per tab instead of a 10s fallback timer and the selected matrix's
+  (facet-filtered) results. Failed counts keep the tab visible.
+* Make DataMatrix ``valueChangeMap`` lookups case-insensitive and align default column groups with
+  backend spelling (e.g. ``Fiber-seq``, ``RNA-seq - Illumina``); remove redundant assay mappings.
+* Resolve unknown composite assay values (e.g. ``Hi-C - NewSequencer``) onto their base column group
+  and use the resolved map for browse links.
+* Keep all raw assay/platform values mapping to one display value when filtering Donor x Tissue browse links.
+* Assign row values not listed in any row group (e.g. new cell lines) to the single group whose
+  ``customUrlParams`` they satisfy.
+* Add ``COLO829VAI`` to the Benchmarking "Cell Line" row group.
+
+
+2.13.9
+======
+
+`PR 768: feat: add colo829 vai tab on benchmarking table <https://github.com/smaht-dac/smaht-portal/pull/768>`_
+
+* Add new benchmarking tab for colo829 vai
+
+
+2.13.8
+======
+
+`PR 744: Add sample_summary.cell_lines to File calculated properties <https://github.com/smaht-dac/smaht-portal/pull/744>`_
+
+* Adds ``sample_summary.cell_lines`` to File calculated properties, reporting resolved CellLine
+  ``code`` values for files linked through direct ``CellCulture`` sample sources or
+  ``CellCultureMixture`` component cultures.
+* Refactors File cell culture/cell line item utility traversal to compute sample sources once and
+  avoid redundant CellCultureMixture-to-CellLine expansion.
+* Adds focused non-workbook unit coverage for tissue-only, direct CellCulture, and
+  CellCultureMixture cell-line traversal paths.
+* Documents testing guidance in ``AGENTS.md`` to prefer targeted non-workbook tests for new behavior
+  and avoid mutating workbook items unless mutation is explicitly under test.
+
+
+2.13.7
+======
+
+`PR 766: VAI COLO cell lines dataset and access status  <https://github.com/smaht-dac/smaht-portal/pull/766>`_
+
+* Added new dataset for VAI COLO cell lines to the release_file command and dataset schema mixin.
+* Added new access status mapping for sequencing supplement files for STORM-seq
+
+
+2.13.6
+======
+
+`PR 762: Add tissue sample metadata transfer command <https://github.com/smaht-dac/smaht-portal/pull/762>`_
+
+* Added a command to transfer selected metadata from NDRI TPC tissue samples to matching non-TPC samples.
+
+2.13.5
+======
+
+`PR 764: Publication schema updates <https://github.com/smaht-dac/smaht-portal/pull/764>`_
+
+* Properties
+  - publication_categories - an array of categories with a suggested enum of 5 values
+  - citation_addon - a string for text that can be added to end of citation in overview page - eg. accepted in Cell
+* Adjusted facets - added categories and scope
+* Adjusted columns - added categories as hidden. 
+
+
+2.13.4
+======
+
+`PR 765: Update donor browse test limits and align Data Matrix button heights <https://github.com/smaht-dac/smaht-portal/pull/765>`_
+
+* Increased the maximum expected count from 25 to 150 for three tissue-sequencer
+  pairs in the donor browse Cypress tests.
+* Matched the Data Matrix Refresh button height to Export using a shared line-height.
+
+
+2.13.3
+======
+
+`PR 748: Pathology manifest backend <https://github.com/smaht-dac/smaht-portal/pull/748>`_
+
+* Adds SAMPLE_PATHOLOGY metadata manifest backend functionality to smaht-portal.
+* Adds to document describing the pathology manifest generation and download process to ``docs/source/manifest.rst``.
+* Added unit tests
+* NOTE: UI updates will be needed to support the new pathology manifest download functionality.
+
+
+2.13.2
+======
+
+`PR 755: Publication updates <https://github.com/smaht-dac/smaht-portal/pull/755>`_
+
+* Added Coming Soon styling and disabled publication title links for publications
+  tagged with ``suppress_links``.
+* Hide data analyzed statistics and the supplementary file table for publications
+  tagged with ``suppress_data_banner``.
+* Added clickable images with an enlarged modal view for static content.
+* Updated publication citations, navigation, supplementary data labels, and page styling.
+* Refreshed the publication collection header image and Benchmarking page layout.
+
+2.13.1
+======
+
+`PR 760: Add user subscription property <https://github.com/smaht-dac/smaht-portal/pull/760>`_
+
+* Added boolean property to User schema to indicate if the user has enrolled in the data release subscription service - default=false.
+
+2.13.0
+======
+
+`PR 757: Harden OC user loading <https://github.com/smaht-dac/smaht-portal/pull/757>`_
+
+* Hardened OC user loading with explicit create, update-changed, update-all,
+  and validation-only modes.
+* Added duplicate-email detection, safe link normalization, fresh database-backed
+  reads, and idempotent update behavior.
+* Preserved existing values for blank spreadsheet flags and protected DAC
+ submission access during updates.
+* Removed unsafe write retries to prevent accidental duplicate updates.
+* Added comprehensive loader and safety tests and restored enforcement of the
+ repository lint gate.
+* Hardened manifest filename assertions and resolved the related Checkmarx
+ unchecked-input finding.
+
+
+2.12.3
+======
+
+`PR 758: fix(docker): move production image off EOL Debian bullseye to bookworm <https://github.com/smaht-dac/smaht-portal/pull/758>`_
+
+* Moves the production image base from ``python:3.11.12-slim-bullseye`` to
+  ``python:3.11.16-slim-bookworm``. Debian 11 bullseye LTS ended 2026-08-31, after which
+  ``bullseye-security`` kept advertising package versions whose ``.deb`` files had been pruned
+  from the pool, so a clean-cache ``docker build`` failed with apt 404s (exit 100) in both the
+  builder and runtime stages. Debian 12 is under Debian LTS through 2028-06-30, outlasting
+  Python 3.11's own 2027-10 EOL.
+* Pins nginx to the nginx.org stable series at ``1.30.4-1~bookworm`` (njs ``1.0.1``), renaming
+  ``install_nginx_bullseye.sh`` to ``install_nginx_bookworm.sh``. The previous ``1.21.6`` mainline
+  pin required ``libssl1.1``, which bookworm does not ship and bullseye no longer serves.
+* Enables apt signature verification for the nginx.org repository: the ``deb [ trusted=yes ]``
+  source and deprecated ``apt-key adv`` keyserver fetch are replaced by a ``signed-by=`` keyring
+  built from nginx.org's published key bundle, with all three expected fingerprints checked.
+* Removes two unreferenced nginx install scripts:
+  ``deploy/docker/production/install_nginx.sh`` (half-templated and syntactically broken) and
+  ``deploy/docker/local/install_nginx.sh`` (buster-era).
+* Adds static contract checks that keep ``BASE_IMAGE`` off an end-of-life Debian release, keep the
+  nginx script's apt suite on the same release as the base image, and fail if remote apt signature
+  verification is disabled again.
+* No behavior change: the nginx user/group stay at uid/gid 121, ``nginx.conf`` is comment-only
+  changed, and all 10 cases of the offline failover/retry harness pass against nginx 1.30.4.
+* ``deploy/docker/postgres`` (already bookworm) and ``deploy/docker/elasticsearch`` (Amazon Linux,
+  no apt) were verified unaffected and are unchanged.
+
+
+2.12.2
+======
+
+`PR 753: feat: add smaht snv pipeline v2 to pipeline docs <https://github.com/smaht-dac/smaht-portal/pull/753>`_
+
+* Update pipeline docs with new pipeline
+* Move badge styles into larger scope
+
+
+2.12.1
+======
+
+`PR 754: Fix transcript info code check for RNA QC files <https://github.com/smaht-dac/smaht-portal/pull/754>`_
+
+* Annotated filename generation no longer requires a transcript information code for
+  RNA Quantification files that are also in the ``Quality Control`` data category.
+
+
+2.12.0
+======
+
+`PR 747: Archive source files during the file release <https://github.com/smaht-dac/smaht-portal/pull/747>`_
+
+* Adds an opt-in ``--archive`` option to ``release-file``. When a final output BAM or CRAM is
+  released with it, the source files of the associated file set(s) are archived, i.e.
+  ``s3_lifecycle_category`` is set to ``long_term_archive`` on the submitted unaligned reads,
+  the submitted CRAMs and the FASTQs that were generated from those CRAMs. This replaces the
+  manual ``archive_unaligned_reads`` and ``archive_broad_crams_and_fastqs`` steps in magma.
+* The archive patches are part of the regular two-step release flow, so they are listed in
+  the release summary (counted by item type and file format), validated, and applied
+  together with the other patches.
+* Files that already have an ``s3_lifecycle_category`` are never archived. A warning is
+  reported for those unless they are already set to ``long_term_archive``.
+
+
+2.11.2
+======
+
+`PR 750: update VISTA-seq mapping in data matrix <https://github.com/smaht-dac/smaht-portal/pull/750>`_
+
+* Renames the ``VISTA-META-seq``, ``scVISTA-META-seq``, and ``Microbulk VISTA-META-seq`` data matrix
+  assay mappings to ``META-VISTA-seq``, ``scMETA-VISTA-seq``, and ``Microbulk META-VISTA-seq``,
+  matching the updated backend assay display titles.
+* Updates the corresponding Cypress post-deploy data matrix assertions.
+
+
+2.11.1
+======
+
+`PR 749: feat: popover update to publication view <https://github.com/smaht-dac/smaht-portal/pull/749>`_
+
+* Add popover for statistics link button and file search view when users are logged out
+* Add string at the end of citation for SNV paper
+
+
+2.11.0
+======
+
+`PR 736: Add validators for donor linked protected items <https://github.com/smaht-dac/smaht-portal/pull/736>`_
+
+* Adds validators to enforce that a donor's linked protected items ('MedicalHistory', 'Demographic', 'FamilyHistory', 'DeathCircumstances' and 'TissueCollection') are only linked to ProtectedDonor items.
+* Pulls in new snovault for fix for skip_links options
+
+
+2.10.0
+======
+
+`PR 746: Add publication author_info schema support <https://github.com/smaht-dac/smaht-portal/pull/746>`_
+
+* Adds optional ``author_info`` on ``Publication.authors`` as an array of constrained strings,
+  supporting ``co-first author``, ``co-corresponding author``, and ``corresponding author``.
+* Adds focused publication schema/type test coverage and workbook fixture updates to exercise
+  ``author_info`` while preserving existing citation and short-citation behavior.
+* Includes the publication author formatting and table-rendering follow-up already present on this
+  branch, covering helper-based author formatting and the updated publication table/view rendering.
+
+
+2.9.1
+======
+
+`PR 743: feat: publication pages followup <https://github.com/smaht-dac/smaht-portal/pull/743>`_
+
+* Fixes ``PublicationView``'s static content sections to fall back correctly when a linked
+  ``StaticSection`` is redacted for the viewer (e.g. still ``in review``), instead of rendering an
+  empty "Reference Set Generation" or "Key / Novel Findings" section.
+* Adds borders and spacing around the publication search tables and their facet dropdowns, and
+  makes long facet lists horizontally scrollable on mobile.
+* Bumps ``@hms-dbmi-bgm/shared-portal-components`` to ``0.1.101``.
+
+
+2.9.0
+======
+
+`PR 637: feat: publication view <https://github.com/smaht-dac/smaht-portal/pull/637>`_
+
+* Implement page for publication items
+
+
+2.8.2
+=====
+
+`PR 734: WF Add annotated file names for scRNA-Seq data <https://github.com/smaht-dac/smaht-portal/pull/734>`_
+
+* Update annotated file names script for scRNA-Seq data
+
+
+2.8.1
+=====
+
+`PR 742: Rename VISTA-Seq to VISTA-META-seq in data matrix <https://github.com/smaht-dac/smaht-portal/pull/742>`_
+
+* Renames the VISTA assay label from ``VISTA-Seq`` to ``VISTA-META-seq`` in the Donor x Tissue
+  data matrix and its Cypress coverage.
+* Raises ``MAX_BUCKET_COUNT`` (30 -> 200) in ``data_matrix_aggregations``, fixing a silent
+  undercount where donors with low file counts in a tissue could be dropped from the Donor x
+  Tissue matrix once that tissue's donor cardinality exceeded the old limit.
+
+
+2.8.0
+=====
+
+`PR 728: Link fixed TissueSamples to their fresh/frozen source samples <https://github.com/smaht-dac/smaht-portal/pull/728>`_
+
+* Adds a ``linked_fixed_samples`` field on fresh/frozen ``TissueSample``\ s, linking to
+  TPC-submitted fixed ``TissueSample``\ s from the same tissue block (donor + protocol-pair
+  match), restricted to admin-editable (``restricted_fields``).
+* Adds a validator enforcing that ``linked_fixed_samples`` can only be set on a GCC-submitted
+  fresh/frozen sample, targeting valid TPC-submitted fixed samples of the matching protocol and
+  donor.
+* Adds calculated properties ``pathology_reports`` (rev-link) and ``associated_pathology_reports``
+  on ``TissueSample``, so a fresh/frozen sample surfaces the pathology reports of its linked fixed
+  samples.
+* Adds a new admin CLI command, ``associate-fixed-samples``, to populate or remove
+  ``linked_fixed_samples`` across TissueSamples (supports ``--all``, ``--search-query``,
+  ``--identifiers``/``--identifiers-file`` scopes, ``--delete``, and dry-run), including
+  reconciliation of stale links and warnings for orphaned fresh/fixed groups.
+* Adds ``FRESH_TO_FIXED_PROTOCOL_MAP`` and related helpers (``get_fixed_to_fresh_protocols``,
+  ``get_protocol_id_from_external_id`` usage) centralizing the fresh/fixed protocol-code mapping
+  used by both the validator and the linking script.
+* Expands test coverage for ``TissueSample`` item utils and types to cover the new field,
+  calculated properties, and validation logic.
+
+
+2.7.1
+=====
+
+`PR 740: Fix: Donor x Tissue matrix cells don't dim on click <https://github.com/smaht-dac/smaht-portal/pull/740>`_
+
+* Fixes the Data Matrix's Donor x Tissue tab so clicking a cell dims the other cells, matching the
+  existing Donor x Assay / Tissue x Assay behavior.
+* Removes the ``disableBlockOpen`` flag that was preventing ``openBlock`` state from ever being set
+  in Donor x Tissue mode, and the now-dead early-return branch in ``StackedBlockVisual``'s
+  ``handleBlockClick``.
+
+
+2.7.0
+=====
+
+* Add an admin-only control panel to the User profile page that lets administrators edit a
+  user's ``status``, ``groups``, and ``submits_for`` (submission centers) through searchable
+  controls, applied as a single atomic PATCH of only the changed fields after a confirmation
+  modal. The full ``status`` enum and all schema groups (including ``admin`` and
+  ``read-only-admin``) are exposed, and an admin may edit their own account (warn-only). The
+  panel is frontend-only: authorization is enforced by the existing backend
+  ``restricted_fields`` permission, and the client-side admin gate is cosmetic. The panel is
+  client-rendered only (never in server-rendered output).
+
+
+2.6.6
+=====
+
+`PR 738: fix: remove symlink node_modules <https://github.com/smaht-dac/smaht-portal/pull/738>`_
+
+* Remove node_modules symlink
+* Change gitignore to include symlink
+
+
+2.6.5
+=====
+
+`PR 735: fix 500 on self-registration when no Auth0 email was established <https://github.com/smaht-dac/smaht-portal/pull/735>`_
+
+* Fixes an HTTP 500 (``IndexError``) on ``POST /create-unauthorized-user``: the restricted-email
+  check ran ahead of the Auth0 email-match check, so the internal "no auth0 authenticated e-mail
+  supplied" placeholder was passed to ``email_is_not_restricted`` and failed to parse. Callers with
+  no established Auth0 email now get the intended 401.
+* ``email_is_not_restricted`` now refuses an address whose domain cannot be determined with
+  ``HTTPForbidden`` instead of raising ``IndexError``.
+* Restricted domain/email semantics and self-registration privilege stripping are unchanged.
+
+
+2.6.4
+=====
+
+`PR 733: update bulk donor manifest script to represent 89 as '89+' <https://github.com/smaht-dac/smaht-portal/pull/733>`_
+
+* Handles the case where donor age is 89 and represents it as "89+" in the bulk donor manifest
+* Ensures no newline characters are present in the bulk donor manifest output
+
+
+2.6.3
+=====
+
+`PR 732: add SMAHT tissue color scheme data and fix donor x tissue column ordering <https://github.com/smaht-dac/smaht-portal/pull/732>`_
+
+* Add the SMAHT tissue color scheme JSON data file
+* Sort Donor x Tissue matrix columns by TPC tissue code within each germ layer
+
+
+2.6.2
+=====
+
+`PR 723: test: add Cypress coverage for Data Matrix Export dropdown (Screenshot PNG / Export JSON) <https://github.com/smaht-dac/smaht-portal/pull/723>`_
+
+* Add Cypress spec for the Data Matrix Export dropdown, covering both Screenshot PNG and Export JSON functionality
+
+
+2.6.1
+=====
+
+`PR 727: add annotation mixin to supp file <https://github.com/smaht-dac/smaht-portal/pull/727>`_
+
+* Add annotation mixin to supplementary file schema to support the `annotated_file_name` script
+
+
+2.6.0
+=====
+
+`PR 719: Add restore-devtest-db command for snapshot-based devtest DB restore <https://github.com/smaht-dac/smaht-portal/pull/719>`_
+
+* Add the ``restore-devtest-db`` operator command, which rebuilds the ``smaht-devtest``
+  RDS database from a fresh snapshot of production and repoints the devtest IDENTITY
+  secret at the new instance. See ``docs/operations/restore_devtest_db.md``.
+* Update ``dcicsnovault`` to the newest compatible release ``11.34.0`` (within the
+  existing ``^11.30.0`` constraint). ``11.34.0`` drops its ``pmdarima`` dependency,
+  which had been transitively supplying ``pandas``; ``pandas`` is now declared
+  directly (``^3.0.0``, unchanged resolution ``3.0.3``) so the existing
+  ``create-bulk-donor-manifest`` command keeps working.
+
+
+2.5.1
+=====
+
+* Disable Postgres revision-history tracking for ``Workflow`` and ``MetaWorkflowRun`` items, and add a deployment command that uses set-based deletion per item type to purge already-stored historical propsheet rows while preserving each item's current version.
+* Emit bounded, structured progress events (initialization, resource/revision inventory scan start/periodic/complete, target-RID discovery, and cleanup phase/per-type boundaries) so a long-running ``delete-revision-history`` invocation stays visible instead of appearing silent, without changing its SQL, transaction, or batching behavior. Production evidence then showed the ``logger.info``-only path was not reliably reaching CloudWatch, so every operator-critical event and inventory summary line (per-type and database-total) is now also written directly and flushed to stdout, the one channel confirmed to reach CloudWatch, independent of logger level/handler configuration.
+* Add ``create-mapping-on-deploy-verbose`` and use it in the deployment path in place of ``create-mapping-on-deploy``: it raises only the two logger namespaces that own this infrequent command's own mapping/reindex decision narration (previously silently dropped by a ``dcicsnovault`` logger-scoping gap the same package's source has acknowledged since January 2022) to INFO, and adds one narrow log line distinguishing an existing index being rebuilt due to a mapping/signature mismatch from a first-time index creation, without altering mapping comparison, signature generation, index deletion/recreation, reindex selection, or queueing behavior.
+* Split ``delete-revision-history``'s single ``--batch-size`` into two independently configurable settings: a new ``--scan-batch-size`` (default 2000) bounding the read-only resource/revision inventory scans, and the existing ``--batch-size`` (default 500, unchanged) bounding deletion/would-be-deletion candidate pages and write transactions. Progress/boundary output now reports each phase's own batch size unambiguously; SQL predicates, ordering, transaction/commit boundaries, keyset advancement, interruption/resume, idempotency, and dry-run non-mutation are unchanged - this is page sizing only.
+* Expand the ``delete-revision-history`` purge list from ``Workflow``/``MetaWorkflowRun`` to eight item types (``AccessKey``, ``FileFormat``, ``Workflow``, ``WorkflowRun``, ``MetaWorkflow``, ``MetaWorkflowRun``, ``Page``, ``StaticSection``), setting ``track_revisions = False`` on each type's own leaf class (never on a shared abstract base also extended by unrelated types like ``CellCulture``/``CellSample``/``CellCultureSample``), fixing a missing-comma adjacent-string-literal bug that had silently merged two of the intended targets into one bogus tuple element, and adding a registry-wide invariant test plus per-type revision-history-disabled coverage for every newly-added type.
+* ``Tissue`` and ``TissueSample`` were briefly added to the purge list above and then removed on the same (still unreleased) branch: the captain decided both may need revision history in the future, so their Postgres revision tracking remains enabled (the ordinary Snovault default) and neither is ever selected for cleanup. Added a registry-level test proving both stay tracked and unpurged, and positive coverage proving representative edits continue to produce accessible ``@@revision-history`` entries.
+
+  
+2.5.0
+=====
+
+`PR 718: Submission Status: Add Auto-review QC <https://github.com/smaht-dac/smaht-portal/pull/718>`_
+
+* Add automated file set QC review to the Submission Status page: evaluate Warn/Fail QC
+  metrics on submitted and processed files and group coverage against target, then tag
+  file sets ("reviewed", plus "ready_to_release" when they pass) and record an
+  auto-review comment for each QC problem. Existing manual tags and comments are kept.
+* Add an "Auto-review QC" action in the "QC status" column header (admin-only, with
+  confirmation) that reviews every file set in the current view at once.
+* Fix tissue filtering so benchmarking file sets (whose ``tissue_type`` omits the code
+  prefix) are no longer dropped, and add ``tissue_type`` to the file set embedded list.
+
+
+2.4.4
+=====
+
+`PR 714: fix: decrease select-all file limit to 3000 <https://github.com/smaht-dac/smaht-portal/pull/714>`_
+
+* Decrease the "Select All" upper limit from 8000 to 3000 files
+* Update the disabled-state tooltip to reflect the new limit
+
+
+2.4.3
+=====
+
+`PR 724: fix: donor age on donor view <https://github.com/smaht-dac/smaht-portal/pull/724>`_
+
+* Support "+" age in donor view
+* Add popover for age field
+
+
+2.4.2
+=====
+
+`PR 721: Harden nginx failover and observability while deferring the RSS-limit increase <https://github.com/smaht-dac/smaht-portal/pull/721>`_
+
+nginx failover reliability and observability for worker SIGKILL/restart churn. The
+per-worker ``rss_limit`` remains at ``450MB`` pending task-wide capacity evidence.
+
+* ``deploy/docker/production/nginx.conf`` changes:
+
+  * Make all 5 workers active in ``upstream app`` (port 6547 was ``backup``). This is a
+    request-distribution change at the unchanged 450MB cap; failover is preserved by
+    ``proxy_next_upstream``. (Note: warming the formerly-cold worker's lazy Node SSR
+    children can raise task RSS even though the parent-process cap is unchanged.)
+  * Reduce upstream ``fail_timeout`` from ``45s`` to ``15s`` so a recovered peer becomes
+    selectable again sooner; ``max_fails`` left at its default (1). (The real pserve
+    socket-ready time after SIGKILL is unmeasured; 15s is revisited once measured.)
+  * Bound retry fan-out with ``proxy_next_upstream_tries 2`` (at most **two total** upstream
+    attempts, not two retries) and ``proxy_next_upstream_timeout 30s`` (bounds only when a
+    handoff to another peer may be *initiated* -- **not** an end-to-end request deadline).
+    Deliberate availability trade: a request that hits two failed peers can error even if a
+    third is healthy, in exchange for bounded amplification. Retry method policy is nginx's
+    default: POST/LOCK/PATCH are not retried once sent to an upstream (after-send protection
+    against duplicate side effects), while a pre-send connection failure and non-protected
+    methods (GET/HEAD/PUT/DELETE/OPTIONS/...) may retry -- it is **not** "GET/HEAD only".
+  * Add a targeted ``upstream_debug`` access log (to ``/dev/stdout``) for multiple-attempt
+    failover and upstream 502/504 gateway failures. It logs ``$request_method`` and ``$uri``
+    (no query string) plus ``$request_id``, but not the client address; ordinary application
+    5xx responses remain solely in the LB log. This separate stream's retention/access
+    controls must match the LB log's.
+* Add ``RUN nginx -t`` to the production ``Dockerfile`` so the config is validated against the
+  pinned nginx 1.21.6 during the CI Docker build, and add an offline behavioral harness
+  (``deploy/docker/production/test_nginx_failover.py``) for the retry/method/logging cases.
+
+
+2.4.1
+=====
+
+`PR 722: Down-sample Sentry performance transactions for the internal /index endpoint <https://github.com/smaht-dac/smaht-portal/pull/722>`_
+
+* Replaces the flat ``traces_sample_rate`` with a ``traces_sampler`` in ``init_sentry`` (``src/encoded/__init__.py``) that samples the continuously-polled indexer ``/index`` transaction at a very low nonzero rate (0.001), preserves inherited sampling decisions for other transactions, and keeps locally started user-facing transactions at the normal 0.1 rate. This contains Sentry transaction-quota burn driven by the indexer without changing error/exception capture, which remains governed by the separate ``sample_rate`` (kept at its default 1.0).
+
+
+2.4.0
+=====
+
+`PR 704: feat: add JSON and PNG screenshot export for Data Matrix <https://github.com/smaht-dac/smaht-portal/pull/704>`_
+
+* Add JSON export of the current Data Matrix view, including all row/column data and summary counts, with a timestamped filename
+* Add PNG screenshot export of the current Data Matrix view, including the visible matrix and its surrounding UI, with a timestamped filename
+
+
+2.3.9
+=====
+
+`PR 720: fix: preserve Donor/Cohort toggle state across href changes (facet selection, "Explore Donors", etc.) <https://github.com/smaht-dac/smaht-portal/pull/720>`_
+
+* Fixes a bug where the Donor/Cohort toggle state was lost when navigating to a new URL (e.g. selecting a facet, clicking "Explore Donors", etc.) by preserving the toggle state in the URL query string and restoring it on page load.
+
+
 2.3.8
 =====
 
 * Preserve the Donor and Protected Donor browse ``/peek-metadata/`` optimization while using the progressive, concurrency-limited row-data queue: both callers share an explicit URL contract with ``skip_default_facets=true`` and request only ``sample_summary.tissues``, ``assays.display_title``, and ``file_size``.
 * Avoid the HTTP 400 caused by combining ``skip_default_facets=true`` with ``additional_facet=type``. The File count now comes from the GET ``/peek-metadata/`` response's ``total`` alongside its ``facets``.
+
 
 2.3.7  
 =====

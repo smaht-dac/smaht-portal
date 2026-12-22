@@ -68,12 +68,14 @@
             "title": "DOI",
             "description": "DOI for the publication or preprint",
             "type": "string",
+            "uniqueKey": true,
             "comment": "Please provide in the form of 10.1234/abc123"
         },
         "pubmed_id":{
             "title": "Publication Identifier",
             "description": "PMID for the publication (if available).",
-            "type": "string"
+            "type": "string",
+            "permission": "restricted_fields"
         },
         "title": {
             "title": "Title",
@@ -90,7 +92,7 @@
         },
         "authors": {
             "title": "Authors",
-            "description": "All authors, with format Bernstein BE, Birney E, Dunham I,...",
+            "description": "All authors of publication",
             "type": "array",
             "items": {
                 "title": "Author",
@@ -108,6 +110,19 @@
                         "title": "Surname",
                         "description": "An author's surname (last name)",
                         "type": "string"
+                    },
+                    "author_info": {
+                        "title": "Author Info",
+                        "description": "Optional author role annotations.",
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "co-first author",
+                                "co-corresponding author",
+                                "corresponding author"
+                            ]
+                        }
                     }
                 }
             },
@@ -186,6 +201,32 @@
             },
             "permission": "restricted_fields"
         },
+        "previous_dois": {
+            "title": "Previous DOIs",
+            "description": "If the doi of a publication is updated eg. it is published in a journal under a new doi the previous doi is added here",
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+                "type": "string",
+                "format": "doi"
+            },
+            "permission": "restricted_fields"
+        },
+        "publication_categories": {
+            "title": "Categories",
+            "description": "Categories of the publication",
+            "type": "array",
+            "items": {
+                "type": "string",
+                "suggested_enum": [
+                    "Data / Methods",
+                    "Review",
+                    "News & Views",
+                    "Perspective",
+                    "Resource"
+                ]
+            }
+        },
         "publication_groups": {
             "title": "Publication Group(s)",
             "description": "Field to specify this publication as belonging to specific group(s).",
@@ -197,8 +238,7 @@
                     "Production",
                     "P25"
                 ]
-            },
-            "permission": "restricted_fields"
+            }
         },
         "scope": {
             "title": "Scope",
@@ -219,6 +259,12 @@
                 "Single-cell",
                 "Functional"
             ]
+        },
+        "citation_addon": {
+            "title": "Add On",
+            "description": "Text that can be added to the end of the citation e.g. accepted in Cell",
+            "type": "string",
+            "permission": "restricted_fields"
         }
     },
     "facets": {
@@ -230,6 +276,12 @@
         },
         "date_published": {
             "title": "Year"
+        },
+        "publication_categories": {
+            "title": "Category"
+        },
+        "scope": {
+            "title": "Scope"
         }
     },
     "columns": {
@@ -244,6 +296,10 @@
         },
         "journal": {
             "title": "Journal"
+        },
+        "publication_categories": {
+            "title": "Category",
+            "default_hidden": true
         }
     }
 }

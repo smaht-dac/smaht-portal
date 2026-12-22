@@ -53,6 +53,14 @@ export function EmbeddedItemSearchTable({
         selectedItems,
         onSelectItem,
         onResetSelectedItems,
+        hideHeaderRow,
+        hideFacetHeader,
+        defaultClosedFacets,
+        toggleIcons,
+        renderResultRow,
+        isOwnPage = false,
+        termTransformFxn = Term.toName,
+        facetListSortFxns,
     } = props;
 
     const schemas = propSchemas || getSchemas() || null; // We might not have this e.g. in placeholders in StaticSections
@@ -101,7 +109,8 @@ export function EmbeddedItemSearchTable({
         onLoad,
         facetColumnClassName,
         tableColumnClassName,
-        termTransformFxn: Term.toName,
+        termTransformFxn,
+        facetListSortFxns,
         separateSingleTermFacets: false,
         allowPostRequest: true,
         defaultColAlignment: ' ',
@@ -111,6 +120,12 @@ export function EmbeddedItemSearchTable({
         onResetSelectedItems,
         // Should only be used if wrapped in SelectedItemsController
         clearSelectedItemsOnFilter,
+        hideHeaderRow,
+        hideFacetHeader,
+        defaultClosedFacets,
+        toggleIcons,
+        renderResultRow,
+        isOwnPage,
     };
 
     return (
@@ -172,7 +187,7 @@ export const SearchTableTitle = React.memo(function (props) {
                 typeof titleSuffix === 'string' &&
                 titleSuffix.length > 0 ? (
                     <span className="text-500">{' - ' + titleSuffix}</span>
-                ) : null}
+                    ) : null}
             </span>
             {externalSearchLinkVisible && currentSearchHref ? (
                 <a

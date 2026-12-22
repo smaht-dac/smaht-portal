@@ -27,6 +27,17 @@ def get_file_format(properties: Dict[str, Any]) -> Union[str, Dict[str, Any]]:
     return properties.get("file_format", "")
 
 
+def get_file_format_display_title(properties: Dict[str, Any]) -> str:
+    """Get file format display title from properties.
+
+    Only available if the file format is embedded.
+    """
+    file_format = get_file_format(properties)
+    if isinstance(file_format, dict):
+        return item.get_display_title(file_format)
+    return ""
+
+
 def get_file_size(properties: Dict[str, Any]) -> Union[int, None]:
     """Get file size from properties."""
     return properties.get("file_size")
@@ -356,7 +367,7 @@ def get_accepted_file_extensions(
                 get_file_format(properties),
                 file_format.get_standard_file_extension,
             )
-                + get_property_value_from_identifier(
+            + get_property_value_from_identifier(
                     request_handler,
                     get_file_format(properties),
                     file_format.get_other_allowed_extensions,
@@ -401,6 +412,12 @@ def is_variant_calls(file: Dict[str, Any]) -> bool:
 def is_germline(file: Dict[str, Any]) -> bool:
     """Check if file is germline variant calls."""
     return "Germline Variant Calls" in get_data_category(file)
+
+
+def is_somatic(file: Dict[str, Any]) -> bool:
+
+    """Check if file is somatic variant calls."""
+    return "Somatic Variant Calls" in get_data_category(file)
 
 
 def get_alignment_details(file: Dict[str, Any]) -> List[str]:

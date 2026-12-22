@@ -64,7 +64,7 @@ authoritative files over copied details; use `README.rst` for the longer macOS s
   is copied into the image; `.github/workflows/main.yml` and `buildspec.yml` do the same. Build with
   `DOCKER_BUILDKIT=1 docker build .` when BuildKit is not already the default.
 - The production image installs the pinned nginx.org build via
-  `deploy/docker/production/install_nginx_bullseye.sh`, rather than Debian nginx. `supervisord.conf`
+  `deploy/docker/production/install_nginx_bookworm.sh`, rather than Debian nginx. `supervisord.conf`
   runs nginx and multiple non-root Pyramid processes; role entrypoints build runtime configuration
   before serving, indexing, ingesting, or deploying.
 - `buildspec.yml` builds and pushes the ECR image. GitHub Actions in `.github/workflows/main.yml`
@@ -79,6 +79,8 @@ authoritative files over copied details; use `README.rst` for the longer macOS s
 - `make build` installs frontend dependencies with `npm ci`, builds assets, installs Poetry 1.8.5
   and Python dependencies, and generates local INI files. It also downloads AWS IP ranges and
   restricted-domain data, so it requires network access.
+- `poetry.toml` keeps Poetry's installer serial because Poetry 1.8.5 can race `packaging` while
+  building legacy sdists such as `future`; revisit this when the Poetry bootstrap is upgraded.
 - Start PostgreSQL/OpenSearch/nginx and load local data with `make deploy1`, then serve Pyramid in a
   second terminal with `make deploy2`; the portal is proxied at `http://localhost:8000`. Variants
   `deploy1a`/`deploy1b` separate the ingestion listener for debugging. These commands clear the local
@@ -93,13 +95,17 @@ authoritative files over copied details; use `README.rst` for the longer macOS s
   and start PostgreSQL/OpenSearch; fixtures and shared settings are in `src/encoded/tests/conftest.py`
   and `conftest_settings.py`.
 - Focus first: `pytest -vv src/encoded/tests/test_<area>.py` or add `-k <name>`. Pure utility tests can
-  run alone, but schema/type/view tests usually need the fixture stack. Add
+  run alone, but schema/type/view tests usually need the fixture stack. For fully mocked/unit tests,
+  `NO_SERVER_FIXTURES=true` makes the session-scoped PostgreSQL/ES fixtures no-ops so they run without
+  local database binaries (the gate lives in `dcicutils.ff_mocks` and `snovault.tests.serverfixtures`). Add
   `--cov=encoded.<module> --cov-report=term-missing` for focused coverage; conftest imports before
   coverage starts can make import-time lines appear missed.
 - `make test` runs both marker groups. Despite legacy target names, `make test-unit` means
   `-m "not workbook"` and `make test-npm` means `-m workbook`; trust the recipes in `Makefile`.
-  `make test-static` runs static pytest checks plus frontend lint. `make remote-test` uses the shared
-  AWS-authenticated OpenSearch test service and is the CI path, not a credential-free local check.
+  `make test-static` runs static pytest checks plus `make lint`, which runs Python flake8 on both
+  `deploy/` and `src/encoded/` and propagates failures. Frontend lint is `npm run lint`.
+  `make remote-test` uses the shared AWS-authenticated OpenSearch test service and is the CI path,
+  not a credential-free local check.
 - React/Jest tests live in `src/encoded/static/components/__tests__/`; Cypress specifications and
   configuration live under `deploy/post_deploy_testing/`. Use the `cypress:*` scripts in
   `package.json`; they require Auth0 credentials and an explicit/local or deployed target.
@@ -120,6 +126,16 @@ authoritative files over copied details; use `README.rst` for the longer macOS s
 - Schema changes are migrations, not only JSON edits: update `src/encoded/upgrade/` when existing
   stored data must transform, bump schema versions according to neighboring types, and cover both
   schema validation and upgrader behavior.
+- When a Debian release goes EOL, its `-security` suite keeps publishing an index for package
+  versions whose `.deb` files have been pruned, so a clean-cache `docker build` fails with apt 404s
+  (exit 100) even though a warm cache or mirror still succeeds. No pin, retry, or `Acquire::Retries`
+  setting fixes it - the base image has to move. The `test_docker_base_image_*` /
+  `test_nginx_install_script_*` checks in `src/encoded/tests/test_static.py` (run by
+  `make test-static`) keep `Dockerfile`'s `BASE_IMAGE` off an EOL release and keep the nginx.org
+  pin in `deploy/docker/production/install_nginx_bookworm.sh` on that same release; add newly
+  EOL codenames to `END_OF_LIFE_DEBIAN_CODENAMES` there. `deploy/docker/postgres` and
+  `deploy/docker/elasticsearch` track upstream images and are not pinned to a Debian release
+  by this repository.
 
 ## `skip_default_facets=true` + `additional_facet=type` is an HTTP 400 in Snovault
 

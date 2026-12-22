@@ -43,8 +43,7 @@ const TimelineItem = ({
                 </h3>
             </div>
             <div className="timeline-content">
-                <TimelineAccordion
-                    defaultActiveKey={['1']}>
+                <TimelineAccordion defaultActiveKey={['1']}>
                     {categories.map((category, j) => {
                         return (
                             <TimelineAccordionDrawer
@@ -177,39 +176,35 @@ function TimelineAccordionDrawer(props) {
     );
 }
 
-const TimelineCardContent = ({ values, isError }) => {
-    return (
-        <>
-            {values.map(({ value = null, unit }, i) => {
-                return (
-                    <div className="number-group" key={i}>
-                        {isError ? (
-                            <i
-                                className="icon icon-exclamation-circle fas text-warning"
-                                data-tip="Error: something went wrong while fetching statistics"
-                            />
-                        ) : (
-                            <>
-                                <h4>
-                                    {value === null ? (
-                                        <i className="icon icon-spin icon-circle-notch fas" />
-                                    ) : (
-                                        value || '-'
-                                    )}
-                                </h4>
-                            </>
-                        )}
-                        <div>
-                            {unit.split(' ').map((line, j) => {
-                                return <span key={j}>{line}</span>;
-                            })}
-                        </div>
-                    </div>
-                );
-            })}
-        </>
-    );
-};
+const TimelineCardContent = ({ values, isError }) => (
+    <>
+        {values.map(({ value = null, unit }, i) => (
+            <div className="number-group" key={i}>
+                {isError ? (
+                    <i
+                        className="icon icon-exclamation-circle fas text-warning"
+                        data-tip="Error: something went wrong while fetching statistics"
+                    />
+                ) : (
+                    <>
+                        <h4>
+                            {value === null ? (
+                                <i className="icon icon-spin icon-circle-notch fas" />
+                            ) : (
+                                value || '-'
+                            )}
+                        </h4>
+                    </>
+                )}
+                <div>
+                    {unit.split(' ').map((line, j) => (
+                        <span key={j}>{line}</span>
+                    ))}
+                </div>
+            </div>
+        ))}
+    </>
+);
 
 /**
  * Create empty data to render template before data loads
@@ -321,19 +316,17 @@ export default function SMaHTTimeline({ currentTier, setCurrentTier }) {
                     )}
                 </span>
 
-                {data.timeline_content.map((d, i) => {
-                    return (
-                        <TimelineItem
-                            currentTier={currentTier}
-                            setCurrentTier={setCurrentTier}
-                            data={d}
-                            itemKey={i}
-                            key={i}
-                            isError={isError}
-                            loadData={loadData}
-                        />
-                    );
-                })}
+                {data.timeline_content.map((d, i) => (
+                    <TimelineItem
+                        currentTier={currentTier}
+                        setCurrentTier={setCurrentTier}
+                        data={d}
+                        itemKey={i}
+                        key={i}
+                        isError={isError}
+                        loadData={loadData}
+                    />
+                ))}
             </div>
         </div>
     );

@@ -82,7 +82,7 @@ const ROLE_MATRIX = {
 
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 
 function logoutIfNeeded(roleKey) {
@@ -127,7 +127,7 @@ function stepNavAndRedirection(caps, roleKey) {
             )
                 .should("be.visible")
                 .then(($listItems) => {
-                    expect($listItems).to.have.length(3);
+                    expect($listItems).to.have.length(2);
 
                     const items = Array.from($listItems);
 
@@ -177,8 +177,7 @@ function stepNavAndRedirection(caps, roleKey) {
                                 prevTitle = titleText;
 
                                 cy.title()
-                                    .should("equal", `${titleText} – SMaHT Data Portal`)
-                                    .end();
+                                    .should("equal", `${titleText} – SMaHT Data Portal`);
 
                                 if (titleText !== "COLO829 SNV/Indel Detection Challenge") {
                                     // Toggle the sticky info block collapsed/expanded
@@ -189,15 +188,13 @@ function stepNavAndRedirection(caps, roleKey) {
                                         .should("have.attr", "aria-expanded", "false")
                                         .get("#benchmarking-page-description-container")
                                         .should("have.class", "collapsed")
-                                        .end()
                                         .get(
                                             ".benchmarking-layout .information-container button.toggle-information-text-button"
                                         )
                                         .click({ force: true })
                                         .should("have.attr", "aria-expanded", "true")
                                         .get("#benchmarking-page-description-container")
-                                        .should("have.class", "expanded")
-                                        .end();
+                                        .should("have.class", "expanded");
 
                                     // Visit each tab, assert active, spinner gone, sidebar active link and results count match
                                     cy.location("pathname").then((currentPath) => {
@@ -212,15 +209,16 @@ function stepNavAndRedirection(caps, roleKey) {
                                                     .click({ force: true })
                                                     .should("have.class", "active");
 
+                                                // the attribute is only rendered once the tab's embedded search has its first response
                                                 cy.get(
-                                                    ".tab-pane.active .search-results-outer-container"
+                                                    ".tab-pane.active .search-results-outer-container",
+                                                    { timeout: 60000 }
                                                 )
                                                     .should(
                                                         "have.attr",
                                                         "data-context-loading",
                                                         "false"
-                                                    )
-                                                    .end();
+                                                    );
 
                                                 cy.get(
                                                     ".sliding-sidebar-nav-container .accordion .sidenav-link.active a"
@@ -256,7 +254,6 @@ function stepNavAndRedirection(caps, roleKey) {
                                     // COLO829 challenge: different layout - currently not allowed to display this page
                                     cy.get(".search-results-container.fully-loaded")
                                         .should("be.visible")
-                                        .end()
                                         .get(
                                             '.search-results-container .search-result-row .search-result-column-block input[type="checkbox"]'
                                         )
@@ -296,8 +293,7 @@ function stepNavAndRedirection(caps, roleKey) {
                             testVisit();
                         });
                 });
-        })
-        .end();
+        });
 }
 
 /** 2) Left sliding sidebar toggle */
@@ -307,13 +303,11 @@ function stepSidebarToggle(caps) {
         .should("have.attr", "aria-expanded", "false")
         .get(".sliding-sidebar-ui-container")
         .should("have.class", "collapse-nav")
-        .end()
         .get(".sliding-sidebar-nav-container .toggle-button")
         .click({ force: true })
         .should("have.attr", "aria-expanded", "true")
         .get(".sliding-sidebar-ui-container")
-        .should("have.class", "show-nav")
-        .end();
+        .should("have.class", "show-nav");
 }
 
 /** 3) File selection + download modal validations */
@@ -326,8 +320,7 @@ function stepFileSelectionSuite(caps) {
         return cy
             .wrap($checkBox)
             .scrollToCenterElement()
-            .check({ force: true })
-            .end();
+            .check({ force: true });
     };
 
     const unCheckFileCheckbox = ($checkBox) => {
@@ -336,8 +329,7 @@ function stepFileSelectionSuite(caps) {
             return cy
                 .wrap($checkBox)
                 .scrollToCenterElement()
-                .uncheck({ force: true })
-                .end();
+                .uncheck({ force: true });
         }
     };
 
@@ -347,13 +339,12 @@ function stepFileSelectionSuite(caps) {
     // 3.1 Check all visible checkboxes
     cy.get("#page-title-container .page-title")
         .should("have.text", "COLO829")
-        .end()
         .get(
             '.search-results-container .search-result-row .search-result-column-block input[type="checkbox"]'
         )
         .should("have.length.greaterThan", 0)
         .each(($checkBox) => {
-            checkFileCheckbox($checkBox).end();
+            checkFileCheckbox($checkBox);
         });
 
     if (caps.expectedDownloadButtonStatus === "enabled") {
@@ -377,7 +368,7 @@ function stepFileSelectionSuite(caps) {
         verifyTabContent("curl", "curl");
         verifyTabContent("aws", "AWS_ACCESS_KEY_ID");
 
-        cy.get(".modal-header > .btn-close").click({ force: true }).end();
+        cy.get(".modal-header > .btn-close").click({ force: true });
     } else if (caps.expectedDownloadButtonStatus === "disabled") {
         // Handle the case where the download button is disabled
         cy.get('.download-button.btn.btn-primary[disabled]').then(($selectedIndexCount) => {
@@ -405,7 +396,7 @@ function stepFileSelectionSuite(caps) {
         const originalFileText = $origTotalResults.text();
         allResultTotalCount = parseInt(originalFileText.match(/\d+/)[0]);
 
-        cy.get("#select-all-files-button").click({ force: true }).end();
+        cy.get("#select-all-files-button").click({ force: true });
         cy.get("#select-all-files-button i.icon-circle-notch").should("not.exist");
 
         cy.get("#download_tsv_multiselect, .download-button.btn.btn-primary[disabled]") //handle both enabled and disabled cases
@@ -415,7 +406,7 @@ function stepFileSelectionSuite(caps) {
                 expect(allResultTotalCount).to.equal(selectedFile);
             });
 
-        cy.get("#select-all-files-button").click({ force: true }).end();
+        cy.get("#select-all-files-button").click({ force: true });
         cy.get("#select-all-files-button i.icon-circle-notch").should("not.exist");
 
         cy.get("#download_tsv_multiselect, .download-button.btn.btn-primary[disabled]") //handle both enabled and disabled cases
@@ -433,13 +424,11 @@ function stepFacetSuite(caps) {
 
     let externalDataCount, initialDataCount, includeDataCount;
 
-    cy.get("#slow-load-container").should("not.have.class", "visible").end()
+    cy.get("#slow-load-container").should("not.have.class", "visible")
         .get(".benchmarking-layout .icon-circle-notch")
         .should("not.exist")
-        .end()
         .get(".search-results-container .icon-circle-notch")
-        .should("not.exist")
-        .end();
+        .should("not.exist");
 
     // Baseline results
     cy.get(".tab-pane.active.show #results-count")
@@ -447,28 +436,23 @@ function stepFacetSuite(caps) {
         .then((count) => {
             initialDataCount = parseInt(count);
             expect(initialDataCount).to.be.greaterThan(0);
-        })
-        .end();
+        });
 
     // Switch to "Excluded Properties"
     cy.get('.facets-header .facets-title')
         .should("have.text", "Included Properties")
         .scrollToCenterElement()
-        .end()
         .get(".facets-header button")
         .first()
         .click({ force: true })
-        .end()
         .get(".facets-header .facets-title")
         .should("have.text", "Excluded Properties")
-        .end()
         .get(
             '.facet.closed[data-field="assays.display_title"] > h5'
         )
         .scrollIntoView()
         .should("be.visible")
         .click()
-        .end()
         .get(
             '.facet[data-field="assays.display_title"] .facet-list-element:not([data-is-grouping="true"]) a'
         )
@@ -478,17 +462,14 @@ function stepFacetSuite(caps) {
                 .then((assayCount) => {
                     externalDataCount = parseInt(assayCount.text());
                     expect(externalDataCount).to.be.greaterThan(0);
-                })
-                .end();
+                });
 
-            cy.wrap($term).scrollIntoView().should("be.visible").click({ force: true }).end();
-        })
-        .end();
+            cy.wrap($term).scrollIntoView().should("be.visible").click({ force: true });
+        });
 
     // Verify count after exclusion
     cy.get(".facets-container")
         .should("have.attr", "data-context-loading", "false")
-        .end()
         .get(".tab-pane.active.show #results-count")
         .invoke("text")
         .then((next1) => {
@@ -496,10 +477,9 @@ function stepFacetSuite(caps) {
         });
 
     // Toggle back to Included
-    cy.get(".facets-header button").first().click({ force: true }).end()
+    cy.get(".facets-header button").first().click({ force: true })
         .get(".facets-header .facets-title")
-        .should("have.text", "Included Properties")
-        .end();
+        .should("have.text", "Included Properties");
 
     // Re-include the first term
     cy.get(
@@ -507,20 +487,17 @@ function stepFacetSuite(caps) {
     )
         .first()
         .within(($term) => {
-            cy.wrap($term).click({ force: true }).end();
-        })
-        .end();
+            cy.wrap($term).click({ force: true });
+        });
 
     // Count should return to initial
     cy.get(".facets-container")
         .should("have.attr", "data-context-loading", "false")
-        .end()
         .get(".tab-pane.active.show #results-count")
         .invoke("text")
         .then((next2) => {
             expect(initialDataCount).to.equal(parseInt(next2));
-        })
-        .end();
+        });
 
     // Exclude again and verify includeDataCount
     cy.get(
@@ -528,49 +505,40 @@ function stepFacetSuite(caps) {
     )
         .first()
         .within(($term) => {
-            cy.wrap($term).click({ force: true }).end();
-        })
-        .end();
+            cy.wrap($term).click({ force: true });
+        });
 
     cy.get(".facets-container")
         .should("have.attr", "data-context-loading", "false")
-        .end()
         .get(".tab-pane.active.show #results-count")
         .invoke("text")
         .then((next3) => {
             includeDataCount = parseInt(next3);
             expect(includeDataCount).to.equal(externalDataCount);
-        })
-        .end();
+        });
 
     // Clear filters → back to initial
-    cy.get('.properties-controls button[data-tip="Clear all filters"]').click({ force: true }).end();
+    cy.get('.properties-controls button[data-tip="Clear all filters"]').click({ force: true });
     cy.get(".facets-container")
         .should("have.attr", "data-context-loading", "false")
-        .end()
         .get(".tab-pane.active.show #results-count")
         .invoke("text")
         .then((next4) => {
             expect(initialDataCount).to.equal(parseInt(next4));
-        })
-        .end();
+        });
 }
 
 /** 5) Embedded search container (collapse facets + edge scroll buttons) */
 function stepEmbeddedSearchSuite(caps) {
-    cy.get("#slow-load-container").should("not.have.class", "visible").end()
+    cy.get("#slow-load-container").should("not.have.class", "visible")
         .get(".benchmarking-layout .icon-circle-notch")
         .should("not.exist")
-        .end()
         .get(".search-results-container .icon-circle-notch")
         .should("not.exist")
-        .end()
         .get('.properties-controls button[data-tip="Collapse all facets below"]')
         .click({ force: true })
-        .end()
         .get(".facets-column .facets-body .facet")
-        .should("not.have.class", "open")
-        .end();
+        .should("not.have.class", "open");
 
     // Edge scroll buttons
     cy.get(
@@ -581,14 +549,12 @@ function stepEmbeddedSearchSuite(caps) {
         .should("have.class", "faded-out")
         .trigger("mouseup", { force: true })
         .wait(1000)
-        .end()
         .get(
             "#content div.shadow-border-layer div.edge-scroll-button.left-edge:not(.faded-out)"
         )
         .trigger("mousedown", { button: 0, force: true })
         .should("have.class", "faded-out")
-        .trigger("mouseup", { force: true })
-        .end();
+        .trigger("mouseup", { force: true });
 }
 
 /* ----------------------------- PARAMETERIZED SUITE ----------------------------- */

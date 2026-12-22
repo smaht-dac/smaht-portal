@@ -34,12 +34,16 @@ import { BrowseLink } from './browse-view/BrowseLink';
 import { BrowseSummaryStatsViewer } from './browse-view/BrowseSummaryStatController';
 import { FacetCharts } from './components/FacetCharts';
 import { navigate } from '../util/navigate';
-import { compareTissueFacetTerms } from '../util/data';
+import {
+    compareTissueFacetTerms,
+    compareCallSetFacetTerms,
+} from '../util/data';
 import { BrowseViewAboveFacetListComponent } from './browse-view/BrowseViewAboveFacetListComponent';
 import { BrowseViewAboveSearchTableControls } from './browse-view/BrowseViewAboveSearchTableControls';
 import { transformedFacets, termTransformFxnWithOverrides } from './SearchView';
 import { BrowseDonorBody } from './browse-view/BrowseDonor';
 import { BrowseProtectedDonorBody } from './browse-view/BrowseProtectedDonor';
+import { BrowsePublicationBody } from './browse-view/BrowsePublication';
 import { renderProtectedAccessPopover } from '../item-pages/PublicDonorView';
 import { useUserDownloadAccess } from '../util/hooks';
 import { DonorMetadataDownloadButton } from '../shared/DonorMetadataDownloadButton';
@@ -57,12 +61,12 @@ export const BROWSE_LINKS = {
     protected_donor:
         '/browse/?type=ProtectedDonor&study=Production&tags=has_released_files&' +
         BROWSE_STATUS_FILTERS,
+    publication: '/browse/?type=Publication&status=open',
 };
 
 export const FILE_BROWSE_HIDE_FACETS = [
     'dataset',
     'file_sets.libraries.analytes.samples.sample_sources.code',
-    'status',
     'validation_errors.name',
     'version',
     'sample_summary.studies',
@@ -87,7 +91,7 @@ const isBaseBrowseParams = (type, filters) => {
     const DUMMY_URL = 'https://dummy.url';
     const baseBrowseFilters = [
         ...new URL(DUMMY_URL + BROWSE_LINKS[type]).searchParams,
-    ].map(([key, value]) => ({ field: key, term: value }));
+    ].map(([key, value]) => {return { field: key, term: value };});
 
     // Convert filter objects to sets of filters
     const setFiltersFromContext = contextFiltersToSetFilters(filters);
@@ -152,14 +156,19 @@ export const NoResultsBrowseModal = ({
                         alt="SMaHT Logo"
                     />
                     <h4>
-                        SMaHT Donor Data: <br />
-                        Official Release - Coming Soon
+                        SMaHT Production Data: <br />
+                        Data will be available through dbGaP
                     </h4>
                     <span>
-                        Production data are available to the SMaHT Network
-                        members at this time. <br />
-                        Please check back for the official release of the SMaHT
-                        data.
+                        Production data are available to SMaHT Network members{' '}
+                        <br />
+                        who signed the Data Use Agreement at this time. <br />
+                        <br />
+                        Please see data access information{' '}
+                        <a href="/docs/access/data-availability-and-access">
+                            here
+                        </a>
+                        .
                     </span>
                 </div>
             </Modal.Body>
@@ -253,6 +262,8 @@ const renderBrowseBody = (props) => {
             return <BrowseDonorBody {...props} />;
         case 'ProtectedDonorSearchResults':
             return <BrowseProtectedDonorBody {...props} />;
+        case 'PublicationSearchResults':
+            return <BrowsePublicationBody {...props} />;
         // case 'TissueSearchResults':
         //     return <BrowseTissueBody {...props} />;
         // case 'AssaySearchResults':
@@ -283,6 +294,11 @@ const BrowseViewContent = (props) => {
         userDownloadAccess,
         isAccessResolved,
     };
+
+    // Don't render sidebar for Publication Browse
+    if (context?.['@type'][0] === 'PublicationSearchResults') {
+        return <div className="browse-body">{renderBrowseBody(passProps)}</div>;
+    }
 
     return (
         <SlidingSidebarLayout openByDefault={false}>
@@ -370,6 +386,7 @@ export const BrowseFileSearchTable = (props) => {
                         placement="top"
                         overlay={renderProtectedAccessPopover()}>
                         <button
+                            type="button"
                             className="download-button btn btn-primary btn-sm me-05 align-items-center"
                             disabled={true}>
                             <i className="icon icon-download fas me-03" />
@@ -385,6 +402,7 @@ export const BrowseFileSearchTable = (props) => {
         createBrowseFileColumnExtensionMap(selectedFileProps);
     const facetListSortFxns = {
         'sample_summary.tissues': compareTissueFacetTerms,
+        'call_set.name': compareCallSetFacetTerms,
     };
 
     return (
@@ -448,6 +466,9 @@ const BrowseViewPageTitle = React.memo(function BrowseViewPageTitle(props) {
         case 'DonorSearchResults':
             BrowseType = 'Donor';
             break;
+        case 'PublicationSearchResults':
+            BrowseType = 'Publication';
+            break;
         default:
             break;
     }
@@ -483,7 +504,9 @@ const BrowseViewPageTitle = React.memo(function BrowseViewPageTitle(props) {
                     </div>
                 </div>
                 <OnlyTitle className={commonCls + ' mx-0 px-0'}>
-                    SMaHT Production Data
+                    {BrowseType === 'Publication'
+                        ? 'Browse by Publication'
+                        : 'SMaHT Production Data'}
                 </OnlyTitle>
             </div>
         </PageTitleContainer>
@@ -556,14 +579,12 @@ export function createBrowseFileColumnExtensionMap({
             hideTooltip: true,
             noSort: true,
             widthMap: { lg: 60, md: 60, sm: 60 },
-            render: (result, parentProps) => {
-                return (
-                    <SelectionItemCheckbox
-                        {...{ selectedItems, onSelectItem, result }}
-                        isMultiSelect={true}
-                    />
-                );
-            },
+            render: (result, parentProps) => (
+                <SelectionItemCheckbox
+                    {...{ selectedItems, onSelectItem, result }}
+                    isMultiSelect={true}
+                />
+            ),
         },
         // Access
         access_status: {
@@ -648,7 +669,7 @@ export function createBrowseFileColumnExtensionMap({
                             protected_donor?.['@id']
                                 ? protected_donor?.['@id']
                                 : donorLink
-                        }>
+                        } rel="noreferrer">
                         {display_title}
                     </a>
                 ) : null;

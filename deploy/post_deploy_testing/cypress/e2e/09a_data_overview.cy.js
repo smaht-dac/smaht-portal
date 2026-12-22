@@ -3,6 +3,7 @@ import { dataNavBarItemSelectorStr } from "../support/selectorVars";
 import {
     testDonorAssayFilesCoverageToggle,
     testDonorTissueMode,
+    testMatrixExportControls,
     testMatrixPopoverValidation,
     testTissueAssayFilesDonorsToggle
 } from "../support/utils/dataMatrixUtils";
@@ -38,7 +39,7 @@ const BASE_DM_BENCHMARKING_OPTS = {
 /* ----------------------------- ROLE MATRIX -----------------------------
    Toggle each step per role:
 
-   - runRetractedFilesList:     "Retracted Files" + "Renamed Files" sections + detail checks
+   - runRetractedFilesList:     "Retracted Files" + "Renamed Files" tabs + detail checks
    - runDataMatrixProduction:   Data Matrix (Production) + popover checks
    - runDataMatrixBenchmarking: Data Matrix (Benchmarking) + popover checks
 ------------------------------------------------------------------------- */
@@ -142,7 +143,7 @@ function goto({ url = "/", headers = cypressVisitHeaders, failOnStatusCode = tru
 
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
-    if (caps.isAuthenticated) cy.loginSMaHT(roleKey).end();
+    if (caps.isAuthenticated) cy.loginSMaHT(roleKey);
 }
 
 function logoutIfNeeded(roleKey) {
@@ -157,46 +158,68 @@ function logoutIfNeeded(roleKey) {
  * runs optional in-page assertions, then returns. Shared by both Retracted and
  * Renamed sections.
  */
-function testVisitRows({ tableSelector, dataField, countCap, rowAlias, assertOnFilePage }) {
-    function visit(index) {
-        if (index >= countCap) return;
+// Lists and file pages can take long to load on a busy server; this is only an upper bound
+const SLOW_LOAD_TIMEOUT = 60000;
 
-        cy.get(`@${rowAlias}`).eq(index).as("currentRow");
+function testVisitRows({ tableSelector, dataField, countCap, assertOnFilePage }) {
+    let listPathname;
+    let listUrl;
+    cy.location().then((loc) => {
+        listPathname = loc.pathname;
+        // Keep the hash, so pages with tabs (e.g. Retracted/Renamed Files) return to the same tab
+        listUrl = `${loc.pathname}${loc.search}${loc.hash}`;
+    });
 
-        cy.get("@currentRow")
-            .find(`[data-field="${dataField}"] .value`)
-            .should("not.be.empty");
-
-        cy.get("@currentRow")
-            .find('[data-field="accession"] a')
-            .then(($a) => {
-                const expectedAccession = $a.text().trim();
-
-                // shadow overlay at table bottom covers rows near the fold;
-                // force bypasses Cypress actionability check
-                cy.wrap($a).invoke("removeAttr", "target").click({ force: true });
-
-                cy.get(".file-view-header", { timeout: 10000 }).should("be.visible");
-
-                if (assertOnFilePage) assertOnFilePage();
-
-                cy.get(".accession")
-                    .should("be.visible")
-                    .and("have.text", expectedAccession);
+    cy.get(`${tableSelector} .search-result-row[data-row-number]`, { timeout: SLOW_LOAD_TIMEOUT })
+        .should("have.length.at.least", countCap)
+        .then(($rows) => {
+            // Collect the rows up front, so each file is opened directly instead of going back to the (re-fetched) list
+            const rows = [...$rows].slice(0, countCap).map((row) => {
+                const $row = Cypress.$(row);
+                const $a = $row.find('[data-field="accession"] a');
+                return {
+                    $fieldValue: $row.find(`[data-field="${dataField}"] .value`),
+                    accession: $a.text().trim(),
+                    href: $a.attr("href"),
+                };
             });
 
-        cy.go("back");
+            rows.forEach(({ $fieldValue, accession, href }, index) => {
+                expect($fieldValue.length, `${dataField} of row ${index + 1} (${accession}) exists`).to.be.greaterThan(0);
+                expect($fieldValue, `${dataField} of row ${index + 1} (${accession})`).to.not.be.empty;
 
-        cy.get(`${tableSelector} .search-result-row[data-row-number]`, { timeout: 10000 })
-            .should("have.length.at.least", countCap)
-            .as(rowAlias);
+                if (index === 0) {
+                    // Open the first file by clicking its link in the list (covers the list → detail navigation);
+                    // shadow overlay at table bottom covers rows near the fold; force bypasses Cypress actionability check
+                    cy.get(`${tableSelector} .search-result-row[data-row-number]`)
+                        .eq(0)
+                        .find('[data-field="accession"] a')
+                        .invoke("removeAttr", "target")
+                        .click({ force: true });
+                } else {
+                    // In-app (SPA) navigation; avoids reloading the list for each file
+                    cy.window().then((w) => w.SMaHT.navigate(href));
+                }
 
-        cy.then(() => visit(index + 1));
-    }
-    visit(0);
+                // check the accession first, so the page checks below cannot pass on the previous file's page
+                cy.get(".accession", { timeout: SLOW_LOAD_TIMEOUT })
+                    .should("be.visible")
+                    .and("have.text", accession);
+
+                cy.get(".file-view-header", { timeout: SLOW_LOAD_TIMEOUT }).should("be.visible");
+
+                if (assertOnFilePage) assertOnFilePage();
+            });
+        });
+
+    // Return to the list page once; other tables (e.g. Renamed Files) live on the same page
+    cy.window().then((w) => w.SMaHT.navigate(listUrl));
+    cy.location("pathname", { timeout: SLOW_LOAD_TIMEOUT }).should((pathname) => {
+        expect(pathname, "back on the list page").to.equal(listPathname);
+    });
 }
 
-/** Retracted and Renamed Files sections + row-by-row detail checks */
+/** Retracted and Renamed Files tabs + row-by-row detail checks */
 function stepVisitRetractedFilesList(caps) {
 
     cy.get(dataNavBarItemSelectorStr)
@@ -207,24 +230,20 @@ function stepVisitRetractedFilesList(caps) {
             cy.get('.big-dropdown-menu.is-open a.big-link[href="/retracted-files"]')
                 .click({ force: true })
                 .then(($linkElem) => {
-                    cy.get("#slow-load-container").should("not.have.class", "visible").end();
+                    cy.get("#slow-load-container").should("not.have.class", "visible");
                     const linkHref = $linkElem.attr("href");
                     cy.location("pathname").should("equal", linkHref);
                 });
 
-            // --- Retracted Files section ---
-            cy.contains("div#retracted-files h2.section-title", "List of Retracted Files")
+            // --- Retracted Files tab (selected by default) ---
+            cy.contains(".data-retraction-tabs h2.data-retraction-panel-title", "Retracted Files")
                 .should("be.visible");
 
             if (caps.expectedRetractedFilesCount > 0) {
-                cy.get(".retracted-files-table .search-result-row[data-row-number]").as("retractedRows");
-                cy.get("@retractedRows").should("have.length.at.least", caps.expectedRetractedFilesCount);
-
                 testVisitRows({
                     tableSelector: ".retracted-files-table",
                     dataField: "retraction_reason",
                     countCap: caps.expectedRetractedFilesCount,
-                    rowAlias: "retractedRows",
                     assertOnFilePage: () => {
                         cy.get(".status-group .file-status")
                             .should("be.visible")
@@ -234,33 +253,40 @@ function stepVisitRetractedFilesList(caps) {
                     },
                 });
             } else if (caps.expectedRetractedFilesCount === 0) {
-                cy.get(".retracted-files-table .search-results-container", { timeout: 10000 })
+                cy.get(".retracted-files-table .search-results-container", { timeout: SLOW_LOAD_TIMEOUT })
                     .should("contain.text", "No Results");
             }
 
-            // --- Renamed Files section ---
-            cy.contains("div#renamed-files h2.section-title", "List of Renamed Files")
+            // --- Renamed Files tab ---
+            // Its table is only mounted once the tab is selected
+            cy.contains(".data-retraction-tabs .dot-tab-nav-list button", "Renamed Files").click();
+            cy.location("hash").should("equal", "#data-retraction.renamed");
+            cy.contains(".data-retraction-tabs h2.data-retraction-panel-title", "Renamed Files")
                 .should("be.visible");
 
             if (caps.expectedRenamedFilesCount > 0) {
-                cy.get(".renamed-files-table .search-result-row[data-row-number]").as("renamedRows");
-                cy.get("@renamedRows").should("have.length.at.least", caps.expectedRenamedFilesCount);
-
                 testVisitRows({
                     tableSelector: ".renamed-files-table",
                     dataField: "renamed_on_tag",
                     countCap: caps.expectedRenamedFilesCount,
-                    rowAlias: "renamedRows",
                 });
             } else if (caps.expectedRenamedFilesCount === 0) {
-                cy.get(".renamed-files-table .search-results-container", { timeout: 10000 })
+                cy.get(".renamed-files-table .search-results-container", { timeout: SLOW_LOAD_TIMEOUT })
                     .should("contain.text", "No Results");
             }
-        })
-        .end();
+        });
 }
 
+// testIsolation is off, so menu navigation to an already open /data-matrix keeps the mounted matrix
+// (mode, filters, a stuck loading state). After a failed attempt, start the next matrix test from a fresh page.
+let resetDataMatrixPage = false;
+
 function openDataMatrixPageFromMenu() {
+    if (resetDataMatrixPage) {
+        resetDataMatrixPage = false;
+        goto({ url: "/" });
+    }
+
     cy.get(dataNavBarItemSelectorStr)
         .should("have.class", "dropdown-toggle")
         .click()
@@ -269,7 +295,7 @@ function openDataMatrixPageFromMenu() {
             cy.get('.big-dropdown-menu.is-open a.big-link[href="/data-matrix"]')
                 .click({ force: true })
                 .then(($linkElem) => {
-                    cy.get("#slow-load-container").should("not.have.class", "visible").end();
+                    cy.get("#slow-load-container").should("not.have.class", "visible");
                     const linkHref = $linkElem.attr("href");
                     cy.location("pathname").should("equal", linkHref);
                 });
@@ -278,8 +304,7 @@ function openDataMatrixPageFromMenu() {
                 .should("be.visible");
 
             cy.get(".tabs-loading-overlay", { timeout: 20000 }).should("not.exist");
-        })
-        .end();
+        });
 }
 
 function activateProductionDataMatrix(caps) {
@@ -414,6 +439,30 @@ function stepDataMatrixBenchmarkingCoverageToggle() {
     testDonorAssayFilesCoverageToggle("#data-matrix-for_benchmarking");
 }
 
+/** Data Matrix (Production) — Export dropdown (Screenshot (PNG) / Export JSON) */
+function stepDataMatrixProductionExportControls(caps) {
+    activateProductionDataMatrix(caps);
+
+    cy.get("body").then(($body) => {
+        const $titleEl = Cypress.$($body)
+            .find(".tab-header .title")
+            .filter((_, el) => Cypress.$(el).text().trim() === "Production Data");
+
+        if ($titleEl.length === 0) {
+            return;
+        }
+
+        testMatrixExportControls("#data-matrix-for_production");
+    });
+}
+
+/** Data Matrix (Benchmarking) — Export dropdown (Screenshot (PNG) / Export JSON) */
+function stepDataMatrixBenchmarkingExportControls() {
+    activateBenchmarkingDataMatrix();
+
+    testMatrixExportControls("#data-matrix-for_benchmarking");
+}
+
 function assertCanSeeRetractedFilesMenu(caps) {
     cy.get(dataNavBarItemSelectorStr)
         .should("have.class", "dropdown-toggle")
@@ -424,8 +473,7 @@ function assertCanSeeRetractedFilesMenu(caps) {
             caps.expectedRetractedFilesMenuVisible
                 ? menuItem.should("be.visible")
                 : menuItem.should("not.exist");
-        })
-        .end();
+        });
 }
 
 function assertCannotAccessRetractedFilesPage(caps) {
@@ -517,6 +565,13 @@ describe("Data Overview by role", () => {
                 logoutIfNeeded(roleKey);
             });
 
+            afterEach(function () {
+                // eslint-disable-next-line no-invalid-this -- Mocha exposes the finished test only on the hook context
+                if (this.currentTest.state === "failed") {
+                    resetDataMatrixPage = true;
+                }
+            });
+
             it(`Retracted and Renamed Files lists (enabled: ${caps.runRetractedFilesList})`, () => {
                 if (!caps.runRetractedFilesList) {
                     assertCanSeeRetractedFilesMenu(caps);
@@ -566,6 +621,14 @@ describe("Data Overview by role", () => {
                     }
                     stepDataMatrixProductionDonorTissueMode(caps);
                 });
+
+                it("Production Data tab — Export dropdown (Screenshot (PNG) / Export JSON)", () => {
+                    if (!caps.runDataMatrixProduction) {
+                        assertCannotAccessDataMatrixPage(caps);
+                        return;
+                    }
+                    stepDataMatrixProductionExportControls(caps);
+                });
             });
 
             context(`Data Matrix — Benchmarking (enabled: ${caps.runDataMatrixBenchmarking})`, () => {
@@ -583,6 +646,14 @@ describe("Data Overview by role", () => {
                         return;
                     }
                     stepDataMatrixBenchmarkingCoverageToggle();
+                });
+
+                it("Benchmarking Data tab — Export dropdown (Screenshot (PNG) / Export JSON)", () => {
+                    if (!caps.runDataMatrixBenchmarking) {
+                        assertCannotAccessDataMatrixPage(caps);
+                        return;
+                    }
+                    stepDataMatrixBenchmarkingExportControls();
                 });
             });
         });

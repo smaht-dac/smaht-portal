@@ -25,7 +25,7 @@ const ROLE_MATRIX = {
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
     if (caps.isAuthenticated) {
-        cy.loginSMaHT(roleKey).end();
+        cy.loginSMaHT(roleKey);
     }
 }
 
@@ -62,8 +62,7 @@ describe('Basic functionality: page loads and can authenticate.', () => {
 
             it('Has correct title', function () {
                 cy.title()
-                    .should('include', 'SMaHT Data Portal')
-                    .end();
+                    .should('include', 'SMaHT Data Portal');
             });
         });
     });

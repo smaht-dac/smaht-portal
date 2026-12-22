@@ -12,8 +12,8 @@ const primaryTissuePageDescription = (
     <>
         <p>
             The SMaHT benchmarking tissues were obtained from four{' '}
-            <i>post mortem</i> donors. From the donors, four tissue types were
-            obtained, in total, i.e., lung, liver, colon, and the brain. The
+            <i>post mortem</i> donors. From the donors, five tissue types were
+            obtained, in total, i.e., lung, liver, colon, skin, and the brain. The
             benchmarking tissues were homogenized (unless otherwise noted) to
             ensure the cellular homogeneity in sample distribution.
         </p>
@@ -24,10 +24,10 @@ const primaryTissuePageDescription = (
             benchmarking donors:
         </p>
         <ul>
-            <li>Donor ST001: Liver 1A, Lung 1D, and Skin 1K</li>
-            <li>Donor ST002: Colon 1G, Lung 1D, and Skin 1K</li>
-            <li>Donor ST003: Brain 1Q</li>
-            <li>Donor ST004: Brain 1Q</li>
+            <li>Donor ST001: 1A - Liver, 1D - Lung, and 1K - Skin</li>
+            <li>Donor ST002: 1G - Colon, 1D - Lung, and 1K - Skin</li>
+            <li>Donor ST003: 1Q - Brain</li>
+            <li>Donor ST004: 1Q - Brain</li>
         </ul>
     </>
 );
@@ -54,6 +54,13 @@ export const BenchmarkingDataMap = {
                     files were created by sampling and merging COLO829T and
                     COLO829BL Illumina WGS data at a mixture ratio of 1:50 at
                     varying sequencing depths (100 - 500X).
+                </p>
+                <p>
+                    The COLO829 VAI datasets utilize the same cell lines, but
+                    they were independently procured and prepared by Washington
+                    University (WashU) and the Van Andel Institute (VAI)
+                    specifically for the STORM-seq assay, distinguishing them
+                    from the samples procured by UWSC.
                 </p>
             </div>
         ),
@@ -91,6 +98,14 @@ export const BenchmarkingDataMap = {
                     '/search/?type=File&' +
                     BENCHMARKING_STATUS_FILTERS +
                     '&dataset=colo829blt_in_silico&sort=-file_status_tracking.release_dates.initial_release',
+            },
+            {
+                eventKey: '#colo829-vai',
+                title: 'COLO829 VAI',
+                searchHref:
+                    '/search/?type=File&' +
+                    BENCHMARKING_STATUS_FILTERS +
+                    '&dataset=colo829_vai&sort=-file_status_tracking.release_dates.initial_release',
             },
         ],
     },
@@ -237,7 +252,7 @@ export const BenchmarkingDataMap = {
         tabMapArray: [
             {
                 eventKey: '#liver',
-                title: 'Liver 1A',
+                title: '1A - Liver',
                 searchHref:
                     '/search/?type=File&' +
                     BENCHMARKING_STATUS_FILTERS +
@@ -245,7 +260,7 @@ export const BenchmarkingDataMap = {
             },
             {
                 eventKey: '#lung',
-                title: 'Lung 1D',
+                title: '1D - Lung',
                 searchHref:
                     '/search/?type=File&' +
                     BENCHMARKING_STATUS_FILTERS +
@@ -253,7 +268,7 @@ export const BenchmarkingDataMap = {
             },
             {
                 eventKey: '#skin',
-                title: 'Skin 1K',
+                title: '1K - Skin',
                 searchHref:
                     '/search/?type=File&' +
                     BENCHMARKING_STATUS_FILTERS +
@@ -271,7 +286,7 @@ export const BenchmarkingDataMap = {
         tabMapArray: [
             {
                 eventKey: '#colon',
-                title: 'Colon 1G',
+                title: '1G - Colon',
                 searchHref:
                     '/search/?type=File&' +
                     BENCHMARKING_STATUS_FILTERS +
@@ -279,7 +294,7 @@ export const BenchmarkingDataMap = {
             },
             {
                 eventKey: '#lung',
-                title: 'Lung 1D',
+                title: '1D - Lung',
                 searchHref:
                     '/search/?type=File&' +
                     BENCHMARKING_STATUS_FILTERS +
@@ -287,7 +302,7 @@ export const BenchmarkingDataMap = {
             },
             {
                 eventKey: '#skin',
-                title: 'Skin 1K',
+                title: '1K - Skin',
                 searchHref:
                     '/search/?type=File&' +
                     BENCHMARKING_STATUS_FILTERS +
@@ -305,7 +320,7 @@ export const BenchmarkingDataMap = {
         tabMapArray: [
             {
                 eventKey: '#brain',
-                title: 'Brain 1Q',
+                title: '1Q - Brain',
                 searchHref:
                     '/search/?type=File&' +
                     BENCHMARKING_STATUS_FILTERS +
@@ -323,7 +338,7 @@ export const BenchmarkingDataMap = {
         tabMapArray: [
             {
                 eventKey: '#brain',
-                title: 'Brain 1Q',
+                title: '1Q - Brain',
                 searchHref:
                     '/search/?type=File&' +
                     BENCHMARKING_STATUS_FILTERS +
