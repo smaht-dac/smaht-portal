@@ -19,7 +19,6 @@ import BrainPathologyReportsTable, {
 } from '../item-pages/components/tissue-overview/BrainPathologyReportsTable';
 import { useUserDownloadAccess } from '../util/hooks';
 import { pageTitleViews } from '../PageTitleSection';
-import { getTissueInternalCodeFromFacetTerm } from '../util/data';
 import {
     getDisplayText,
     dedupeTissuesByDonor,
@@ -317,11 +316,7 @@ export default function TissueTypeView({
     // Brain regions (e.g. "Brain, Frontal Lobe") have BrainPathologyReports,
     // whose aliquot table isn't designed yet -- they keep the donor-level table.
     const isBrainTissue = /^brain\b/i.test(tissueName);
-    // Prefer the OntologyTerm's own internal_code; fall back to the
-    // hand-maintained map until that field is populated for every term.
-    const smahtAcronym =
-        uberon_id?.internal_code ||
-        (tissue_type ? getTissueInternalCodeFromFacetTerm(tissue_type) : null);
+    const smahtAcronym = uberon_id?.internal_code || null;
     // Each distinct TPC code among this tissue_type's Tissues with its
     // preservation type -- sequenced (Frozen/Fresh) codes first, then Fixed.
     const tpcCodeEntries = useMemo(() => {
@@ -367,25 +362,7 @@ export default function TissueTypeView({
         });
         return Array.from(subtypes).sort();
     }, [allTissuesForType, tissueName]);
-    // Prefer the OntologyTerm's standardized_recovery_description (one
-    // canonical value per tissue type). Until that field is populated, fall
-    // back to Tissue.anatomical_location, which is recorded per Tissue so
-    // donors can differ -- each distinct value is listed, as submitted.
-    const standardizedRecoveryDescription =
-        uberon_id?.standardized_recovery_description?.trim() || null;
-    const collectionDetails = useMemo(() => {
-        if (standardizedRecoveryDescription) {
-            return [standardizedRecoveryDescription];
-        }
-        const locations = new Set();
-        allTissuesForType.forEach((t) => {
-            const location = t?.anatomical_location?.trim();
-            if (location) {
-                locations.add(location);
-            }
-        });
-        return Array.from(locations).sort();
-    }, [allTissuesForType, standardizedRecoveryDescription]);
+    const collectionDetails = uberon_id?.standardized_recovery_description?.trim() || null;
 
     const [isLoading, setIsLoading] = useState(true);
     const [fileCount, setFileCount] = useState(0);
@@ -1264,11 +1241,7 @@ export default function TissueTypeView({
                                                 {uberon_id?.display_title}
                                             </SummaryDatum>
                                             <SummaryDatum title="Tissue Collection Details">
-                                                {collectionDetails.length > 0
-                                                    ? collectionDetails.map((location) => (
-                                                        <div key={location}>{location}</div>
-                                                    ))
-                                                    : null}
+                                                {collectionDetails}
                                             </SummaryDatum>
                                         </div>
                                     </div>
