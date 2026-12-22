@@ -471,13 +471,23 @@ function stepDRTCountsCheck(caps) {
     });
 }
 
-// Announcements feed exists
+// Announcements match the published feed, including a legitimately empty feed.
 function stepAnnouncementsChecks(caps) {
     if (!caps.runAnnouncementsChecks) return;
 
-    cy.visit('/', { headers: cypressVisitHeaders })
-        .get('.notifications-panel .announcements .announcement-container')
-        .should('have.length.greaterThan', 0);
+    cy.request({
+        url: '/',
+        headers: { ...cypressVisitHeaders, Accept: 'application/json' },
+    }).then(({ body }) => {
+        expect(body.announcements).to.be.an('array');
+        cy.visit('/', { headers: cypressVisitHeaders });
+        if (!body.announcements.length) {
+            cy.get('.notifications-panel .announcements').should('not.exist');
+            return;
+        }
+        cy.get('.notifications-panel .announcements .announcement-container')
+            .should('have.length', body.announcements.length);
+    });
 }
 
 // Navbar dropdowns (only meaningful for logged-in roles)

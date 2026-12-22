@@ -5225,3 +5225,36 @@ FAQ page styles
     // Greyed: invited but unconfirmed, so nothing is delivered to these.
     color: #868e96;
 }
+
+
+.announcements-archive {
+    max-width: 960px;
+
+    .announcement-container {
+        background: #fcfdfe;
+        border: 1px solid #b4c1f7;
+        border-radius: 9px;
+        padding: 24px;
+        color: #485983;
+        overflow-wrap: anywhere;
+
+        .header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 1.1rem;
+            margin: 0 0 12px;
+
+            .localized-date-time {
+                font-size: 0.85rem;
+                font-weight: 400;
+                color: #65799c;
+            }
+        }
+
+        &.feature .header { color: #3184ef; }
+        &.warning .header { color: #b13535; }
+        .body > div > :last-child { margin-bottom: 0; }
+    }
+}

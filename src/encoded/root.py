@@ -86,6 +86,18 @@ class SMAHTRoot(Root):
         #         pass
         # return return_list
 
+    # Object embeddings are shared/cached as EMBED. Evaluate publication windows
+    # and visitor permissions only when assembling the current page response.
+    @calculated_property(category='page', schema={
+        "title": "Announcements",
+        "type": "array",
+        "items": {"type": "object"},
+    })
+    def announcements(self, request):
+        from .announcements import get_announcements
+
+        return get_announcements(self, request)
+
     @calculated_property(schema={
         "title": "Application version",
         "type": "string",

@@ -191,6 +191,18 @@ def test_home_stats_resolve_from_declared_additional_facets_only(monkeypatch):
 
 
 @pytest.mark.workbook
+def test_home_announcements_workbook(es_testapp, anon_es_testapp, workbook):
+    """The page response carries published cards for guests and logged-in users."""
+    expected = ['home.announcement.data-release-mailing-list', 'home.announcement.new-access-regulation']
+    for client in (anon_es_testapp, es_testapp):
+        cards = client.get('/').json['announcements']
+        assert [card['identifier'] for card in cards] == expected
+        assert cards[0]['filetype'] == 'jsx'
+        assert 'CurrentUserProfileLink' in cards[0]['content']
+        assert cards[1]['announcement_type'] == 'warning'
+
+
+@pytest.mark.workbook
 def test_home_page_workbook(es_testapp, workbook):
     """ Tests that we get appropriate counts based on workbook inserts """
     home = es_testapp.get('/home').json

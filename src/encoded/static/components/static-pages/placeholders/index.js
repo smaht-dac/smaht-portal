@@ -42,12 +42,14 @@ import { PublicationCollectionsNavigation } from '../PublicationCollectionsNavig
 import { PublicationCollection } from '../PublicationCollection';
 import { RecentReleasesTimelineMatrix } from '../components/RecentReleasesTimelineMatrix';
 import { ConsortiumHub } from '../ConsortiumHub';
+import { CurrentUserProfileLink } from '../components/CurrentUserProfileLink';
 
 /**
  * Any placeholder(s) used in a StaticSection _must_ get imported here
  * and be available here.
  */
 const placeholders = {
+    CurrentUserProfileLink,
     EmbeddedItemSearchTable,
     SearchTableTitle,
     YoutubeVideoEmbed,

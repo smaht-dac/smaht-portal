@@ -17,7 +17,7 @@ export const NotificationsPanel = (props) => {
         props.session
     );
 
-    const { session } = props;
+    const { session, context } = props;
     const popover = (
         <Popover className="download-popover">
             <Popover.Header as="h3">P25 Data Freeze</Popover.Header>
@@ -51,7 +51,10 @@ export const NotificationsPanel = (props) => {
                 </div>
             )}
             <DataReleaseTracker session={session} />
-            <AnnouncementsSection session={session} />
+            <AnnouncementsSection
+                session={session}
+                announcements={context?.announcements}
+            />
             <div className="about-consortium section">
                 <h3 className="section-header">Data Overview</h3>
                 <div className="section-body">

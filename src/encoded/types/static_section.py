@@ -1,6 +1,7 @@
 import os
 
 from snovault import collection, calculated_property, load_schema
+from snovault.schema_utils import VALIDATOR_REGISTRY
 from encoded_core.types.user_content import (
     get_local_file_contents,
     get_remote_file_contents,
@@ -9,6 +10,10 @@ from encoded_core.types.user_content import (
 
 from .acl import ONLY_ADMIN_VIEW_ACL
 from .user_content import UserContent
+from ..announcements import validate_announcement_schedule
+
+
+VALIDATOR_REGISTRY['validate_announcement_schedule'] = validate_announcement_schedule
 
 
 @collection(
