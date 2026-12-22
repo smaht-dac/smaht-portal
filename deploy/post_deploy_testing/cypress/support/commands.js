@@ -96,7 +96,7 @@ Cypress.Commands.add('loginSMaHT', function (role, options = { useEnvToken: fals
     if (options.forceLogout) {
         cy.get('body').then(($body) => {
             if ($body.find(navUserAcctDropdownBtnSelector + '#account-menu-item').length > 0) {
-                cy.logoutSMaHT().end();
+                cy.logoutSMaHT();
             }
         });
     }
@@ -135,54 +135,54 @@ Cypress.Commands.add('loginSMaHT', function (role, options = { useEnvToken: fals
                                     w.SMaHT.app.updateAppSessionState();
                                     // Refresh curr page/context
                                     w.SMaHT.navigate('', { inPlace: true });
-                                })
-                                .end();
+                                });
                         }
-                    })
-                    .end();
+                    });
             })
-            .validateUser(userDisplayName)
-            .end();
+            .validateUser(userDisplayName);
     }
 
-    if (options.useEnvToken) {
-        const jwt_token = Cypress.env('JWT_TOKEN');
-        console.log('ENV TOKEN', jwt_token);
-        if (typeof jwt_token === 'string' && jwt_token) {
-            console.log('Logging in with token');
-            return performLogin(jwt_token);
-        }
-    }
-
-    cy.fixture('roles.json').then((roles) => {
-        let email, auth0UserId, shortname;
-        if (roles && roles[role] && roles[role].email && roles[role].auth0UserId) {
-            ({ email, auth0UserId, shortname } = roles[role]);
-        } else {
-            ({ email = options.user || Cypress.env('LOGIN_AS_USER'), auth0UserId, shortname } = options);
+    // Cypress 16 removed Cypress.env(); cy.env() reads the same values (CYPRESS_* vars, --env).
+    cy.env(['JWT_TOKEN', 'LOGIN_AS_USER', 'Auth0Secret'], { log: false }).then((env) => {
+        if (options.useEnvToken) {
+            const jwt_token = env.JWT_TOKEN;
+            console.log('ENV TOKEN', jwt_token);
+            if (typeof jwt_token === 'string' && jwt_token) {
+                console.log('Logging in with token');
+                return performLogin(jwt_token);
+            }
         }
 
-        const auth0secret = Cypress.env('Auth0Secret');
+        return cy.fixture('roles.json').then((roles) => {
+            let email, auth0UserId, shortname;
+            if (roles && roles[role] && roles[role].email && roles[role].auth0UserId) {
+                ({ email, auth0UserId, shortname } = roles[role]);
+            } else {
+                ({ email = options.user || env.LOGIN_AS_USER, auth0UserId, shortname } = options);
+            }
 
-        if (!auth0secret)
-            throw new Error('Cannot test login if no Auth0Secret in ENV vars.');
+            const auth0secret = env.Auth0Secret;
 
-        Cypress.log({
-            name: 'Login SMaHT',
-            message: 'Attempting to impersonate-login for ' + email,
-            consoleProps: () => {
-                return { auth0secret, email, auth0UserId };
-            },
-        });
+            if (!auth0secret)
+                throw new Error('Cannot test login if no Auth0Secret in ENV vars.');
 
-        // Generate JWT
-        cy.signJWT(auth0secret, email, auth0UserId || '').then((token) => {
-            expect(token).to.have.length.greaterThan(0);
             Cypress.log({
                 name: 'Login SMaHT',
-                message: 'Generated own JWT with length ' + token.length,
+                message: 'Attempting to impersonate-login for ' + email,
+                consoleProps: () => {
+                    return { auth0secret, email, auth0UserId };
+                },
             });
-            return performLogin(token, shortname);
+
+            // Generate JWT
+            cy.signJWT(auth0secret, email, auth0UserId || '').then((token) => {
+                expect(token).to.have.length.greaterThan(0);
+                Cypress.log({
+                    name: 'Login SMaHT',
+                    message: 'Generated own JWT with length ' + token.length,
+                });
+                return performLogin(token, shortname);
+            });
         });
     });
 });
@@ -196,7 +196,7 @@ Cypress.Commands.add('validateUser', function (userDisplayName = '') {
                 message: 'Validating user is ' + userDisplayName,
             });
             expect(accountListItem.text()).to.contain(userDisplayName);
-        }).end();
+        });
 });
 
 Cypress.Commands.add('logoutSMaHT', function (options = { useEnvToken: true }) {
@@ -206,13 +206,10 @@ Cypress.Commands.add('logoutSMaHT', function (options = { useEnvToken: true }) {
         .then(() => {
             cy.get('#logoutbtn')
                 .click()
-                .end()
                 .get(navUserAcctLoginBtnSelector)
                 .should('contain', 'Login / Register')
-                .end()
                 .get('#slow-load-container')
-                .should('not.have.class', 'visible')
-                .end();
+                .should('not.have.class', 'visible');
         });
 });
 

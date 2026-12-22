@@ -102,7 +102,7 @@ function goto({ url = "/", headers = cypressVisitHeaders, failOnStatusCode = tru
 function loginIfNeeded(roleKey) {
     const caps = ROLE_MATRIX[roleKey];
     if (caps.isAuthenticated) {
-        cy.loginSMaHT(roleKey).end();
+        cy.loginSMaHT(roleKey);
     }
 }
 
@@ -817,8 +817,7 @@ function testMetricsByFileTab(caps) {
 
                         // Count only VISIBLE titles and svgs to avoid hidden remnants
                         cy.get(".qc-metrics-facets-container + div")
-                            .scrollIntoView()
-                            .end();
+                            .scrollIntoView();
                         if (expected > 0) {
                             cy.get('.qc-boxplot-title', { timeout: 25000 })
                                 .filter(':visible')
@@ -848,8 +847,7 @@ function assertCanSeeQCMetricsMenu(caps) {
             caps.expectedQCMetricsMenuVisible
                 ? menuItem.should("be.visible")
                 : menuItem.should("not.exist");
-        })
-        .end();
+        });
 }
 
 function assertCannotAccessQCMetricsPage(caps) {
