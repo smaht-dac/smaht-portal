@@ -74,6 +74,55 @@ def test_body_or_file_validation(
     patch_item(testapp, patch_body, static_section["uuid"], status=expected_status)
 
 
+@pytest.mark.parametrize('field,value', [
+    ('featured', True),
+    ('announcement_type', 'info'),
+    ('announcement_date', '2026-12-22'),
+    ('display_order', 0),
+    ('publish_at', '2026-12-22'),
+    ('expire_at', '2026-12-31'),
+])
+def test_announcement_settings_rejected_for_page_sections(testapp, static_section, field, value):
+    """Both POST and merged PATCH validation enforce the schema condition."""
+    result = patch_item(testapp, {field: value}, static_section['uuid'], status=422)
+    assert any(error['name'] == 'Schema: section_type' for error in result['errors'])
+    post_item(testapp, {
+        'identifier': 'invalid-announcement-setting',
+        'consortia': static_section['consortia'],
+        'section_type': 'Page Section',
+        field: value,
+    }, 'StaticSection', status=422)
+    item = patch_item(testapp, {'section_type': 'Announcement', field: value}, static_section['uuid'])
+    assert item[field] == value
+
+
+@pytest.mark.parametrize('section_type', ['Page Section', 'Search Info Header', 'Item Page Header', 'Home Page Slide'])
+def test_default_featured_false_remains_valid_for_other_section_types(testapp, static_section, section_type):
+    item = patch_item(testapp, {'section_type': section_type, 'featured': False}, static_section['uuid'])
+    assert item['section_type'] == section_type
+    assert item['featured'] is False
+
+
+def test_announcement_settings_must_be_cleared_when_changing_section_type(testapp, static_section):
+    item = patch_item(testapp, {
+        'section_type': 'Announcement',
+        'featured': True,
+        'announcement_type': 'info',
+        'announcement_date': '2026-12-22',
+        'display_order': 0,
+        'publish_at': '2026-12-22',
+        'expire_at': '2026-12-31',
+    }, static_section['uuid'])
+    patch_item(testapp, {'section_type': 'Page Section'}, item['uuid'], status=422)
+    testapp.patch_json(
+        item['@id'] + '?delete_fields=announcement_type,announcement_date,display_order,publish_at,expire_at',
+        {'featured': False}, status=200,
+    )
+    response = patch_item(testapp, {'section_type': 'Page Section'}, item['uuid'])
+    assert response['section_type'] == 'Page Section'
+    assert response['featured'] is False
+
+
 def test_static_section_revision_history_not_tracked(
     testapp: TestApp, static_section: Dict[str, Any]
 ) -> None:

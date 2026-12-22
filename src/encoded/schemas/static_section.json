@@ -58,6 +58,27 @@
             }
         }
     ],
+    "if": {
+        "anyOf": [
+            {
+                "required": ["featured"],
+                "properties": {
+                    "featured": {"const": true}
+                }
+            },
+            {"required": ["announcement_type"]},
+            {"required": ["announcement_date"]},
+            {"required": ["display_order"]},
+            {"required": ["publish_at"]},
+            {"required": ["expire_at"]}
+        ]
+    },
+    "then": {
+        "required": ["section_type"],
+        "properties": {
+            "section_type": {"const": "Announcement"}
+        }
+    },
     "identifyingProperties": [
         "aliases",
         "identifier",
@@ -103,30 +124,30 @@
     "properties": {
         "featured": {
             "title": "Feature on Homepage",
-            "description": "Show this Announcement on the homepage when its publication dates and the visitor's permissions allow it. Unselected announcements remain in the archive. Independent of the announcement card style.",
+            "description": "Only applicable when Section Type is Announcement. Show on the homepage when publication dates and the visitor's permissions allow it. Unselected announcements remain in the archive. Independent of the announcement card style.",
             "type": "boolean",
             "default": false
         },
         "announcement_type": {
             "title": "Announcement Type",
-            "description": "Homepage card style for an Announcement section. Defaults to info when omitted.",
+            "description": "Only applicable when Section Type is Announcement. Homepage card style. Defaults to info when omitted.",
             "type": "string",
             "enum": ["info", "feature", "warning"]
         },
         "announcement_date": {
             "title": "Announcement Date",
-            "description": "Date displayed on the card and used for sorting after manual priority.",
+            "description": "Only applicable when Section Type is Announcement. Date displayed on the card and used for sorting after manual priority.",
             "type": "string",
             "format": "date"
         },
         "display_order": {
             "title": "Display Order",
-            "description": "Lower values appear first. Omit to place after manually ordered announcements.",
+            "description": "Only applicable when Section Type is Announcement. Lower values appear first. Omit to place after manually ordered announcements.",
             "type": "integer"
         },
         "publish_at": {
             "title": "Publish Date",
-            "description": "First publication day, YYYY-MM-DD, using the shared UTC calendar. No time needed. Omit to publish immediately. Existing timestamps with a timezone are also accepted.",
+            "description": "Only applicable when Section Type is Announcement. First publication day, YYYY-MM-DD, using the shared UTC calendar. No time needed. Omit to publish immediately. Existing timestamps with a timezone are also accepted.",
             "type": "string",
             "anyOf": [
                 {"format": "date"},
@@ -135,7 +156,7 @@
         },
         "expire_at": {
             "title": "Expiration Date",
-            "description": "Last publication day, YYYY-MM-DD. Includes the entire selected day using the shared UTC calendar. No time needed. Omit for no expiration. Existing timestamps retain their exact cutoff.",
+            "description": "Only applicable when Section Type is Announcement. Last publication day, YYYY-MM-DD. Includes the entire selected day using the shared UTC calendar. No time needed. Omit for no expiration. Existing timestamps retain their exact cutoff.",
             "type": "string",
             "anyOf": [
                 {"format": "date"},

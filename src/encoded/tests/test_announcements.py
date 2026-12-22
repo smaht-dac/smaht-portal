@@ -147,12 +147,14 @@ def test_announcement_schema(properties, valid):
         'type': 'object',
         'properties': {
             name: StaticSection.schema['properties'][name]
-            for name in ('featured', 'announcement_type', 'announcement_date', 'display_order', 'publish_at', 'expire_at')
+            for name in ('section_type', 'featured', 'announcement_type', 'announcement_date', 'display_order', 'publish_at', 'expire_at')
         },
+        'if': StaticSection.schema['if'],
+        'then': StaticSection.schema['then'],
         'validators': StaticSection.schema['validators'],
     }
     validator = SchemaValidator(schema, format_checker=format_checker)
-    assert (not list(validator.iter_errors(properties))) is valid
+    assert (not list(validator.iter_errors({'section_type': 'Announcement', **properties}))) is valid
 
 
 @pytest.mark.parametrize('remote_user', [None, 'TEST'])
