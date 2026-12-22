@@ -1333,6 +1333,14 @@ body[data-current-action="multiselect"] {
                     }
                 }
 
+                @include media-breakpoint-up(md) {
+                    margin: auto 50px;
+                }
+                @media screen and (min-width: 1800px) {
+                    padding-left: 85px;
+                    transition: padding-left $navbar-transition-length
+                        $navbar-transition-easing;
+                }
                 @media screen and (min-width: 1600px) {
                     // padding-left: 85px;
                     // transition: padding-left $navbar-transition-length $navbar-transition-easing;
@@ -1341,7 +1349,7 @@ body[data-current-action="multiselect"] {
                         .icon-beside-column {
                             width: 75px;
                             opacity: 1;
-                            transition: opacity .5s ease-out;
+                            transition: opacity 0.5s ease-out;
                         }
                     }
                 }

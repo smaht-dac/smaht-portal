@@ -28,8 +28,7 @@ const TimelineItem = ({
             key={itemKey}>
             <div
                 className="timeline-marker"
-                onClick={() => setCurrentTier(itemKey)}>
-            </div>
+                onClick={() => setCurrentTier(itemKey)}></div>
             <div className="timeline-item-header">
                 <h3 className="text-start">
                     {title}&nbsp;
@@ -44,23 +43,24 @@ const TimelineItem = ({
                 </h3>
             </div>
             <div className="timeline-content">
-                <TimelineAccordion
-                    defaultActiveKey={itemKey === 0 ? ['1'] : ['0']}>
-                    {categories.map((category, j) => (
-                        <TimelineAccordionDrawer
-                            eventKey={(j + 1).toString()}
-                            title={category.title}
-                            tier={itemKey}
-                            currentTier={currentTier}
-                            setCurrentTier={() => setCurrentTier(itemKey)}
-                            values={category.figures}
-                            link={category.link}
-                            categoryKey={j}
-                            key={j}
-                            isError={isError}
-                            loadData={loadData}
-                        />
-                    ))}
+                <TimelineAccordion defaultActiveKey={['1']}>
+                    {categories.map((category, j) => {
+                        return (
+                            <TimelineAccordionDrawer
+                                eventKey={(j + 1).toString()}
+                                title={category.title}
+                                tier={itemKey}
+                                currentTier={currentTier}
+                                setCurrentTier={() => setCurrentTier(itemKey)}
+                                values={category.figures}
+                                link={category.link}
+                                categoryKey={j}
+                                key={j}
+                                isError={isError}
+                                loadData={loadData}
+                            />
+                        );
+                    })}
                 </TimelineAccordion>
             </div>
         </div>
@@ -197,7 +197,9 @@ const TimelineCardContent = ({ values, isError }) => (
                     </>
                 )}
                 <div>
-                    {unit.split(' ').map((line, j) => <span key={j}>{line}</span>)}
+                    {unit.split(' ').map((line, j) => (
+                        <span key={j}>{line}</span>
+                    ))}
                 </div>
             </div>
         ))}
@@ -218,7 +220,6 @@ const loadStateData = {
                     figures: [
                         { unit: 'Cell Lines' },
                         { unit: 'Assays' },
-                        { unit: 'Mutations' },
                         { unit: 'Files Generated' },
                     ],
                 },

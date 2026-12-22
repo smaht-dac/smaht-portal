@@ -7,6 +7,14 @@ smaht-portal
 Change Log
 ----------
 
+3.2.4
+=====
+
+`PR 691: feat: homepage updates <https://github.com/smaht-dac/smaht-portal/pull/691>`_
+
+* Updates to homepage timeline and figure
+
+
 3.2.3
 =====
 
