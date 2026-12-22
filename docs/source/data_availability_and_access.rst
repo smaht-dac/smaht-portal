@@ -34,6 +34,19 @@ SMaHT data can also be obtained through the NIH database of Genotypes and Phenot
 
 Upon approval by the NIH Data Access Committee, researchers can access and download the authorized protected-access data through dbGaP. Please see our `Getting dbGaP Access page </docs/access/getting-dbgap-access>`_ for more information on the SMaHT dbGaP studies and how to request access.
 
+.. raw:: html
+
+    <h3 id="smaht-production-data-on-dbgap">SMaHT Production Data on dbGaP</h3>
+
+The first release of the SMaHT Production Data, covering core-assay data from 25 donors (P25), is now available on dbGaP as study `phs004194.v1.p1 <https://dbgap.ncbi.nlm.nih.gov/study/phs004194.v1.p1/#study>`__ (released December 21, 2026). Researchers outside of the SMaHT Network can now request access to these data.
+
+- **Individual-level data** are available for download by authorized investigators through the `dbGaP Authorized Access System <https://dbgap.ncbi.nlm.nih.gov/aa/landing/>`__.
+- **Data dictionaries and variable summaries** are available on the `dbGaP public FTP site <https://ftp.ncbi.nlm.nih.gov/dbgap/studies/phs004194/phs004194.v1.p1>`__.
+- **Public summary-level phenotype data** may be browsed on the `dbGaP study report page <https://www.ncbi.nlm.nih.gov/projects/gap/cgi-bin/study.cgi?study_id=phs004194.v1.p1>`__.
+- **Subject Sample Telemetry Report (SSTR)**: subject and sample IDs, consents, summary counts, processing status, and molecular and sequence sample uses are available on the `SSTR site <https://www.ncbi.nlm.nih.gov/gap/sstr/report/phs004194.v1.p1>`__.
+
+Please refer to the `release notes <https://ftp.ncbi.nlm.nih.gov/dbgap/studies/phs004194/phs004194.v1.p1/release_notes/Release_Notes.phs004194.SMaHT_Production_Data.v1.p1.MULTI.pdf>`__ (PDF) for more details.
+
 .. _portal-access-to-protected-data:
 
 .. admonition:: Portal Access to Protected Data
