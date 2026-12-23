@@ -17,6 +17,7 @@ class SMaHTProjectLoadxl(SnovaultProjectLoadxl):
         "image",
         "document",
         "static_section",
+        "announcement",
         "page",
         "filter_set",
         "generic_qc_config",

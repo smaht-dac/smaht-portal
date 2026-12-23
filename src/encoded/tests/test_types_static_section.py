@@ -8,8 +8,9 @@ from ..types import static_section as static_section_module
 from .utils import patch_item, post_item
 
 
-@pytest.fixture
+@pytest.fixture(params=['StaticSection', 'Announcement'])
 def static_section(
+    request,
     testapp: TestApp,
     test_consortium: Dict[str, Any],
 ) -> Dict[str, Any]:
@@ -17,9 +18,9 @@ def static_section(
         "identifier": "some-static-section",
         "consortia": [test_consortium["uuid"]],
         "status": "open",
-        "section_type": "Page Section",
+        "section_type": "Announcement" if request.param == "Announcement" else "Page Section",
     }
-    return post_item(testapp, item, "StaticSection")
+    return post_item(testapp, item, request.param)
 
 
 REMOTE_CONTENT_URL = "https://postman-echo.com/response-headers?foo1=bar1&foo2=bar2"

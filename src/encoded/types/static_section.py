@@ -1,7 +1,7 @@
 import os
+from uuid import UUID
 
 from snovault import collection, calculated_property, load_schema
-from snovault.schema_utils import VALIDATOR_REGISTRY
 from encoded_core.types.user_content import (
     get_local_file_contents,
     get_remote_file_contents,
@@ -10,10 +10,6 @@ from encoded_core.types.user_content import (
 
 from .acl import ONLY_ADMIN_VIEW_ACL
 from .user_content import UserContent
-from ..announcements import validate_announcement_schedule
-
-
-VALIDATOR_REGISTRY['validate_announcement_schedule'] = validate_announcement_schedule
 
 
 @collection(
@@ -33,6 +29,21 @@ class StaticSection(UserContent, CoreStaticSection):
     # Postgres revision adds storage growth without useful audit value.
     track_revisions = False
     embedded_list = []
+
+    class Collection(UserContent.Collection):
+        def get(self, name, default=None):
+            item = super().get(name, None)
+            if item is not None:
+                return item
+            # Preserve old announcement URLs. Normal item permissions and the
+            # canonical-URL redirect still run after traversal.
+            item = self.connection.get_by_unique_key('announcement:identifier', name)
+            if item is None:
+                try:
+                    item = self.connection.get_by_uuid(UUID(name))
+                except (ValueError, TypeError, AttributeError):
+                    return default
+            return item if item is not None and item.item_type == 'announcement' else default
 
     @calculated_property(schema={
         "title": "Content",

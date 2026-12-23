@@ -1115,185 +1115,21 @@
         ]
     },
     {
-        "identifier": "home.announcement.data-release-mailing-list",
-        "title": "Data Release Mailing List",
-        "announcement_type": "feature",
-        "announcement_date": "2026-08-27",
-        "body": "<span>The SMaHT Data Portal now supports <b>monthly email notifications</b> for new data releases. To subscribe, visit your <CurrentUserProfileLink session={session} /> after logging in.</span>",
+        "identifier": "portal-announcements.content",
+        "file": "/docs/public/announcements.jsx",
+        "status": "open",
+        "section_type": "Page Section",
         "options": {
-            "filetype": "jsx"
+            "filetype": "jsx",
+            "collapsible": false,
+            "default_open": true
         },
-        "uuid": "3ddb19ac-9eae-583f-84bf-4ad036a38e68",
-        "status": "public",
-        "section_type": "Announcement",
         "consortia": [
             "358aed10-9b9d-4e26-ab84-4bd162da182b"
         ],
-        "featured": true
-    },
-    {
-        "identifier": "home.announcement.new-access-regulation",
-        "title": "New Access Regulation",
-        "announcement_type": "warning",
-        "announcement_date": "2026-03-30",
-        "body": "<span>Due to new data access regulations, all SMaHT Data Portal users <b>MUST</b> use an institutional email address to login to the Data Portal. <br /><br />Gmail, yahoo, hotmail, and other free email accounts will be prohibited from accessing the Data Portal effective 4/1/26.</span>",
-        "options": {
-            "filetype": "html"
-        },
-        "uuid": "4a3a8815-db1f-5653-93b8-758444c78038",
-        "status": "public",
-        "section_type": "Announcement",
-        "consortia": [
-            "358aed10-9b9d-4e26-ab84-4bd162da182b"
+        "submission_centers": [
+            "9626d82e-8110-4213-ac75-0a50adf890ff"
         ],
-        "featured": true
-    },
-    {
-        "identifier": "home.announcement.data-retraction-2025-12-11",
-        "title": "Data Retraction",
-        "announcement_type": "warning",
-        "body": "<span>Illumina bulk WGS data were retracted for production donor samples; SMHT001-3A, SMHT005-3AF, SMHT007-3A, and SMHT022-3A, due to data duplication.</span><div class=\"footer\"><span><a href=\"/retracted-files\">See Full List</a></span></div>",
-        "options": {
-            "filetype": "html"
-        },
-        "uuid": "82d98417-2b40-5ccd-858e-ab5d253fbb53",
-        "status": "public",
-        "section_type": "Announcement",
-        "consortia": [
-            "358aed10-9b9d-4e26-ab84-4bd162da182b"
-        ],
-        "publish_at": "2025-12-11T10:55:59-05:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
-        "announcement_date": "2025-12-11",
-        "featured": false
-    },
-    {
-        "identifier": "home.announcement.bam-tag-change",
-        "title": "Attention: BAM change",
-        "announcement_type": "info",
-        "body": "<span>As of July 8, 2025, DAC will release BAM files without the BI and BD tags, which were originally added after base quality recalibration (BQSR).</span>",
-        "options": {
-            "filetype": "html"
-        },
-        "uuid": "669baec2-7bcc-514f-933d-aa2281afa74b",
-        "status": "public",
-        "section_type": "Announcement",
-        "consortia": [
-            "358aed10-9b9d-4e26-ab84-4bd162da182b"
-        ],
-        "publish_at": "2025-07-28T09:36:24-04:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
-        "announcement_date": "2025-07-23",
-        "featured": false
-    },
-    {
-        "identifier": "home.announcement.data-retraction-2025-03-10",
-        "title": "Data Retraction",
-        "announcement_type": "warning",
-        "body": "<span>One WGS ONT PromethION 24 BAM from COLO829-BLT50, <a href=\"/output-files/beca52fb-ad5b-4eaa-832a-2929c7bf7577/\">SMAFIPHR8QOG</a>, has been retracted due to sample swap.</span><div class=\"footer\"><span><a href=\"/retracted-files\">See Full List</a></span></div>",
-        "options": {
-            "filetype": "html"
-        },
-        "uuid": "19aae1f7-8874-5894-8dec-3b29e53aa0ae",
-        "status": "public",
-        "section_type": "Announcement",
-        "consortia": [
-            "358aed10-9b9d-4e26-ab84-4bd162da182b"
-        ],
-        "publish_at": "2025-03-06T17:00:43-05:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
-        "announcement_date": "2025-03-10",
-        "featured": false
-    },
-    {
-        "identifier": "home.announcement.interactive-qc-assessment",
-        "title": "New Features",
-        "announcement_type": "info",
-        "body": "<span>Explore the <a href=\"/qc-metrics\">Interactive QC Assessment</a> page for data on the portal.</span>",
-        "options": {
-            "filetype": "html"
-        },
-        "uuid": "1ea5129b-dfad-5c71-a17b-c9eb652d055d",
-        "status": "public",
-        "section_type": "Announcement",
-        "consortia": [
-            "358aed10-9b9d-4e26-ab84-4bd162da182b"
-        ],
-        "publish_at": "2025-01-24T16:53:56-05:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
-        "announcement_date": "2025-01-25",
-        "featured": false
-    },
-    {
-        "identifier": "home.announcement.benchmarking-consortium-access",
-        "title": "Attention Users",
-        "announcement_type": "warning",
-        "body": "The V1 Benchmarking data portal will be open to SMaHT consortium members only at this time.",
-        "options": {
-            "filetype": "html"
-        },
-        "uuid": "cbd54bbf-d200-5681-ade2-a9c778337cc4",
-        "status": "public",
-        "section_type": "Announcement",
-        "consortia": [
-            "358aed10-9b9d-4e26-ab84-4bd162da182b"
-        ],
-        "publish_at": "2024-09-27T15:57:30-04:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
-        "featured": false
-    },
-    {
-        "identifier": "home.announcement.data-related-news",
-        "title": "Data-related news",
-        "announcement_type": "info",
-        "body": "<ul><li>The raw sequence files, i.e. unaligned BAM and FASTQ, and the data from the benchmarking tissue samples that were not distributed by TPC will be available upon request at this time (through Globus).</li><li>The SMaHT Data Portal, V1 Benchmarking release, now makes benchmarking data available for download for authenticated consortium members. Users can continue to obtain the access keys for metadata submission.</li></ul>",
-        "options": {
-            "filetype": "html"
-        },
-        "uuid": "e4e84e4c-cfde-5665-9f0c-39ff99548a12",
-        "status": "public",
-        "section_type": "Announcement",
-        "consortia": [
-            "358aed10-9b9d-4e26-ab84-4bd162da182b"
-        ],
-        "publish_at": "2025-01-23T11:22:02-05:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
-        "featured": false
-    },
-    {
-        "identifier": "home.announcement.benchmarking-raw-data-access",
-        "title": "Portal Update",
-        "announcement_type": "info",
-        "body": "The raw sequence files, i.e. unaligned BAM and FASTQ, and the data from the benchmarking tissue samples that were not distributed by TPC will be available upon request at this time (through Globus).",
-        "options": {
-            "filetype": "html"
-        },
-        "uuid": "399cc542-5582-5067-9d13-fd56e884a170",
-        "status": "public",
-        "section_type": "Announcement",
-        "consortia": [
-            "358aed10-9b9d-4e26-ab84-4bd162da182b"
-        ],
-        "publish_at": "2024-09-27T15:57:30-04:00",
-        "expire_at": "2025-01-23T11:22:02-05:00",
-        "featured": false
-    },
-    {
-        "identifier": "home.announcement.benchmarking-release",
-        "title": "New Features",
-        "announcement_type": "feature",
-        "body": "The SMaHT Data Portal, V1 Benchmarking release, now makes benchmarking data available for download for authenticated consortium members. Users can continue to obtain the access keys for metadata submission.",
-        "options": {
-            "filetype": "html"
-        },
-        "uuid": "59b4ec42-e07b-5a1b-b810-75ef3665c426",
-        "status": "public",
-        "section_type": "Announcement",
-        "consortia": [
-            "358aed10-9b9d-4e26-ab84-4bd162da182b"
-        ],
-        "publish_at": "2024-09-27T15:57:30-04:00",
-        "expire_at": "2025-01-23T11:22:02-05:00",
-        "featured": false
+        "uuid": "b1486c4d-4327-5aca-8737-971a78ae7dd4"
     }
 ]

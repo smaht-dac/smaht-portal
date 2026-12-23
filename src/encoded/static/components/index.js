@@ -16,7 +16,6 @@ import StaticPage from './static-pages/StaticPage';
 import DirectoryPage from './static-pages/DirectoryPage';
 
 import HomePage from './static-pages/HomePage';
-import AnnouncementsPage from './static-pages/AnnouncementsPage';
 import StatisticsPageView from './static-pages/StatisticsPageView';
 
 import DefaultItemView from './item-pages/DefaultItemView';
@@ -45,7 +44,6 @@ content_views.register(StaticPage, 'StaticPage');
 content_views.register(DirectoryPage, 'DirectoryPage');
 
 content_views.register(HomePage, 'HomePage');
-content_views.register(AnnouncementsPage, 'AnnouncementsPage');
 content_views.register(StatisticsPageView, 'StatisticsPage');
 
 content_views.register(DefaultItemView, 'Item');
@@ -56,6 +54,7 @@ content_views.register(SchemaView, 'JSONSchema');
 content_views.register(UserView, 'User');
 content_views.register(ImpersonateUserForm, 'User', 'impersonate-user');
 content_views.register(StaticSectionView, 'StaticSection');
+content_views.register(StaticSectionView, 'Announcement');
 content_views.register(FileView, 'File');
 content_views.register(PublicDonorView, 'Donor');
 content_views.register(ProtectedDonorView, 'ProtectedDonor');

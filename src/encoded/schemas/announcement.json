@@ -1,0 +1,259 @@
+{
+    "title": "Announcement",
+    "$id": "/profiles/announcement.json",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "required": [
+        "identifier"
+    ],
+    "anyOf": [
+        {
+            "required": [
+                "submission_centers"
+            ]
+        },
+        {
+            "required": [
+                "consortia"
+            ]
+        }
+    ],
+    "oneOf": [
+        {
+            "allOf": [
+                {
+                    "not": {
+                        "required": [
+                            "body"
+                        ]
+                    }
+                },
+                {
+                    "not": {
+                        "required": [
+                            "file"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "required": [
+                "body"
+            ],
+            "not": {
+                "required": [
+                    "file"
+                ]
+            }
+        },
+        {
+            "required": [
+                "file"
+            ],
+            "not": {
+                "required": [
+                    "body"
+                ]
+            }
+        }
+    ],
+    "identifyingProperties": [
+        "aliases",
+        "identifier",
+        "uuid"
+    ],
+    "additionalProperties": false,
+    "validators": [
+        "validate_announcement_schedule"
+    ],
+    "mixinProperties": [
+        {
+            "$ref": "mixins.json#/aliases"
+        },
+        {
+            "$ref": "mixins.json#/attribution"
+        },
+        {
+            "$ref": "mixins.json#/description"
+        },
+        {
+            "$ref": "mixins.json#/identifier"
+        },
+        {
+            "$ref": "mixins.json#/modified"
+        },
+        {
+            "$ref": "mixins.json#/schema_version"
+        },
+        {
+            "$ref": "mixins.json#/status"
+        },
+        {
+            "$ref": "mixins.json#/submitted"
+        },
+        {
+            "$ref": "mixins.json#/title"
+        },
+        {
+            "$ref": "mixins.json#/uuid"
+        },
+        {
+            "$ref": "user_content.json#/properties"
+        }
+    ],
+    "properties": {
+        "featured": {
+            "title": "Feature on Homepage",
+            "description": "Show on the homepage when publication dates and the visitor's permissions allow it. Unselected announcements remain in the archive. Independent of the announcement card style.",
+            "type": "boolean",
+            "default": false
+        },
+        "announcement_type": {
+            "title": "Announcement Type",
+            "description": "Homepage card style. Defaults to info when omitted.",
+            "type": "string",
+            "enum": [
+                "info",
+                "feature",
+                "warning"
+            ]
+        },
+        "announcement_date": {
+            "title": "Announcement Date",
+            "description": "Date displayed on the card and used for sorting after manual priority.",
+            "type": "string",
+            "format": "date"
+        },
+        "display_order": {
+            "title": "Display Order",
+            "description": "Lower values appear first. Omit to place after manually ordered announcements.",
+            "type": "integer"
+        },
+        "publish_at": {
+            "title": "Publish Date",
+            "description": "First publication day, YYYY-MM-DD, using the shared UTC calendar. No time needed. Omit to publish immediately. Existing timestamps with a timezone are also accepted.",
+            "type": "string",
+            "anyOf": [
+                {
+                    "format": "date"
+                },
+                {
+                    "format": "date-time"
+                }
+            ]
+        },
+        "expire_at": {
+            "title": "Expiration Date",
+            "description": "Last publication day, YYYY-MM-DD. Includes the entire selected day using the shared UTC calendar. No time needed. Omit for no expiration. Existing timestamps retain their exact cutoff.",
+            "type": "string",
+            "anyOf": [
+                {
+                    "format": "date"
+                },
+                {
+                    "format": "date-time"
+                }
+            ]
+        },
+        "schema_version": {
+            "default": "1"
+        },
+        "section_type": {
+            "title": "Section Type",
+            "type": "string",
+            "enum": [
+                "Announcement"
+            ],
+            "default": "Announcement"
+        },
+        "identifier": {
+            "$merge": "encoded:schemas/static_section.json#/properties/identifier"
+        },
+        "body": {
+            "$merge": "encoded:schemas/static_section.json#/properties/body"
+        },
+        "file": {
+            "$merge": "encoded:schemas/static_section.json#/properties/file"
+        },
+        "options": {
+            "$merge": "encoded_core:schemas/static_section.json#/properties/options",
+            "properties": {
+                "$merge": "encoded:schemas/static_section.json#/properties/options/properties"
+            }
+        }
+    },
+    "facets": {
+        "featured": {
+            "title": "Featured on Homepage",
+            "order": 5
+        },
+        "announcement_type": {
+            "title": "Announcement Type",
+            "order": 10
+        },
+        "status": {
+            "title": "Status",
+            "order": 20
+        },
+        "filetype": {
+            "title": "Content Format",
+            "order": 30
+        }
+    },
+    "columns": {
+        "featured": {
+            "title": "Featured on Homepage",
+            "order": 15
+        },
+        "display_title": {
+            "title": "Title"
+        },
+        "identifier": {
+            "title": "Identifier",
+            "order": 0
+        },
+        "announcement_type": {
+            "title": "Announcement Type",
+            "order": 20
+        },
+        "announcement_date": {
+            "title": "Announcement Date",
+            "order": 30
+        },
+        "status": {
+            "title": "Status",
+            "order": 40
+        },
+        "display_order": {
+            "title": "Display Order",
+            "order": 50,
+            "default_hidden": true
+        },
+        "publish_at": {
+            "title": "Publish Date",
+            "order": 60,
+            "default_hidden": true
+        },
+        "expire_at": {
+            "title": "Expiration Date",
+            "order": 70,
+            "default_hidden": true
+        },
+        "filetype": {
+            "title": "Content Format",
+            "order": 80,
+            "default_hidden": true
+        },
+        "file": {
+            "title": "Source File",
+            "order": 90,
+            "default_hidden": true
+        },
+        "last_modified.date_modified": {
+            "title": "Last Modified",
+            "order": 100,
+            "default_hidden": true
+        }
+    }
+}

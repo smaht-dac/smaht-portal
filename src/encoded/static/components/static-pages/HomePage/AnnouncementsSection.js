@@ -38,7 +38,7 @@ export const AnnouncementCard = ({ announcement, session }) => {
 
 export const AnnouncementsSection = ({ announcements = [], session }) => {
     const archiveLink = (
-        <a href="/announcements/" className="announcement-archive-link d-inline-block mt-2">
+        <a href="/portal-announcements" className="announcement-archive-link d-inline-block mt-2">
             View all announcements
         </a>
     );

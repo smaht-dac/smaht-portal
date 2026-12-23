@@ -3,9 +3,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AnnouncementsSection } from '../static-pages/HomePage/AnnouncementsSection';
 import { CurrentUserProfileLink } from '../static-pages/components/CurrentUserProfileLink';
-import AnnouncementsPage from '../static-pages/AnnouncementsPage';
+import { AnnouncementsList } from '../static-pages/components/Announcements';
 import { JWT } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
-import inserts from '../../../tests/data/master-inserts/static_section.json';
+import inserts from '../../../tests/data/master-inserts/announcement.json';
 
 jest.mock('@hms-dbmi-bgm/shared-portal-components/es/components/util', () => ({
     JWT: { getUserInfo: jest.fn() },
@@ -51,7 +51,7 @@ describe('homepage announcements', () => {
 
     it('keeps the archive accessible when there are no active announcements', () => {
         const html = renderToStaticMarkup(<AnnouncementsSection />);
-        expect(html).toContain('href="/announcements/"');
+        expect(html).toContain('href="/portal-announcements"');
         expect(html).not.toContain('announcement-container');
     });
 
@@ -108,8 +108,8 @@ describe('homepage announcements', () => {
 
     it('shows an archive link once and renders the archive with the same cards', () => {
         const homepage = renderToStaticMarkup(<AnnouncementsSection announcements={seededAnnouncements} />);
-        expect(homepage.match(/href="\/announcements\/"/g)).toHaveLength(1);
-        const archive = renderToStaticMarkup(<AnnouncementsPage context={{ announcements: seededAnnouncements }} />);
+        expect(homepage.match(/href="\/portal-announcements"/g)).toHaveLength(1);
+        const archive = renderToStaticMarkup(<AnnouncementsList announcements={seededAnnouncements} />);
         expect(archive).toContain('Data Release Mailing List');
         expect(archive).toContain('New Access Regulation');
         expect(archive).toContain('Back to home');
@@ -117,7 +117,7 @@ describe('homepage announcements', () => {
     });
 
     it('renders a clear empty archive', () => {
-        const html = renderToStaticMarkup(<AnnouncementsPage context={{ announcements: [] }} />);
+        const html = renderToStaticMarkup(<AnnouncementsList announcements={[]} />);
         expect(html).toContain('No announcements have been published yet.');
     });
 });

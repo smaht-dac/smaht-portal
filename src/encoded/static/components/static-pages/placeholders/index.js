@@ -43,12 +43,14 @@ import { PublicationCollection } from '../PublicationCollection';
 import { RecentReleasesTimelineMatrix } from '../components/RecentReleasesTimelineMatrix';
 import { ConsortiumHub } from '../ConsortiumHub';
 import { CurrentUserProfileLink } from '../components/CurrentUserProfileLink';
+import Announcements from '../components/Announcements';
 
 /**
  * Any placeholder(s) used in a StaticSection _must_ get imported here
  * and be available here.
  */
 const placeholders = {
+    Announcements,
     CurrentUserProfileLink,
     EmbeddedItemSearchTable,
     SearchTableTitle,

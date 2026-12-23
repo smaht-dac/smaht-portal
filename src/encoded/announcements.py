@@ -13,28 +13,13 @@ log = getLogger(__name__)
 
 
 def includeme(config):
-    config.add_route('announcements', '/announcements/')
-    config.add_route('announcements-no-slash', '/announcements')
+    config.add_route('announcement-data', '/announcement-data/', request_method='GET')
     config.scan(__name__)
 
 
-@view_config(route_name='announcements', request_method='GET', permission='search', http_cache=0)
-@view_config(route_name='announcements-no-slash', request_method='GET', permission='search', http_cache=0)
-def announcements_page(context, request):
-    return {
-        '@id': '/announcements/',
-        '@context': '/announcements/',
-        '@type': ['AnnouncementsPage', 'StaticPage', 'Portal'],
-        'title': 'Announcements',
-        'display_title': 'Announcements',
-        'identifier': 'announcements',
-        'parent': {
-            '@id': '/',
-            'identifier': '',
-            'display_title': 'Home',
-        },
-        'announcements': get_announcements(context, request, archive=True),
-    }
+@view_config(route_name='announcement-data', request_method='GET', permission='search', http_cache=0)
+def announcement_data(context, request):
+    return {'announcements': get_announcements(context, request, archive=True)}
 
 
 def parse_publication_time(value, end_of_day=False):
@@ -76,7 +61,7 @@ def select_announcements(items, now=None, archive=False):
     now = now or datetime.now(timezone.utc)
     selected = []
     for item in items:
-        if item.get('section_type') != 'Announcement':
+        if 'Announcement' not in item.get('@type', []):
             continue
         if not archive and item.get('featured') is not True:
             continue
@@ -106,8 +91,7 @@ def get_announcements(context, request, archive=False):
     # Status determines item ACLs, not publication. Search applies the visitor's
     # permissions and its normal deleted/replaced exclusions.
     params = {
-        'type': 'StaticSection',
-        'section_type': 'Announcement',
+        'type': 'Announcement',
         'limit': 'all',
         'skip_default_facets': 'true',
     }

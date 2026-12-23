@@ -1,0 +1,1 @@
+<Announcements session={session} />

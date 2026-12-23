@@ -372,7 +372,10 @@ def generate_workbook(
 
     workbook = openpyxl.Workbook()
     worksheet = workbook.active
-    worksheet.title = STATIC_SECTION_SHEET_NAME
+    worksheet.title = (
+        "Announcement" if schema.get("$id") == "/profiles/announcement.json"
+        else STATIC_SECTION_SHEET_NAME
+    )
     worksheet.freeze_panes = "A2"
 
     for column, name in enumerate(columns, start=1):

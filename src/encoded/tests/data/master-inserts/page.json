@@ -1620,5 +1620,23 @@
         "submission_centers": [
             "9626d82e-8110-4213-ac75-0a50adf890ff"
         ]
+    },
+    {
+        "identifier": "portal-announcements",
+        "title": "Announcements",
+        "status": "open",
+        "content": [
+            "b1486c4d-4327-5aca-8737-971a78ae7dd4"
+        ],
+        "table-of-contents": {
+            "enabled": false
+        },
+        "consortia": [
+            "358aed10-9b9d-4e26-ab84-4bd162da182b"
+        ],
+        "submission_centers": [
+            "9626d82e-8110-4213-ac75-0a50adf890ff"
+        ],
+        "uuid": "95804a9d-9769-5a01-99ee-ec95065e9ff3"
     }
 ]

@@ -11,7 +11,7 @@ from snovault.schema_utils import SchemaValidator, format_checker
 
 from .. import announcements
 from ..root import SMAHTRoot
-from ..types.static_section import StaticSection
+from ..types.announcement import Announcement
 from ..commands.write_static_section_workbook import generate_workbook
 
 
@@ -19,7 +19,7 @@ NOW = datetime(2026, 12, 22, 12, tzinfo=timezone.utc)
 
 
 def announcement(identifier='example', **properties):
-    return dict(identifier=identifier, section_type='Announcement', status='public', **{'featured': True, **properties})
+    return dict(identifier=identifier, section_type='Announcement', status='public', **{'@type': ['Announcement', 'UserContent', 'Item'], 'featured': True, **properties})
 
 
 @pytest.mark.parametrize('featured', [True, False, None])
@@ -86,7 +86,7 @@ def test_authorized_search_results_are_not_restricted_by_status(status):
     item = {**announcement(), 'status': status}
     assert announcements.select_announcements([item], NOW) == [item]
     assert announcements.select_announcements([item], NOW, archive=True) == [item]
-    assert not announcements.select_announcements([{**item, 'section_type': 'Page Section'}], NOW)
+    assert not announcements.select_announcements([{**item, '@type': ['StaticSection', 'UserContent', 'Item']}], NOW)
 
 
 def test_manual_priority_then_date_and_identifier_without_mutation():
@@ -146,12 +146,10 @@ def test_announcement_schema(properties, valid):
     schema = {
         'type': 'object',
         'properties': {
-            name: StaticSection.schema['properties'][name]
+            name: Announcement.schema['properties'][name]
             for name in ('section_type', 'featured', 'announcement_type', 'announcement_date', 'display_order', 'publish_at', 'expire_at')
         },
-        'if': StaticSection.schema['if'],
-        'then': StaticSection.schema['then'],
-        'validators': StaticSection.schema['validators'],
+        'validators': Announcement.schema['validators'],
     }
     validator = SchemaValidator(schema, format_checker=format_checker)
     assert (not list(validator.iter_errors({'section_type': 'Announcement', **properties}))) is valid
@@ -177,8 +175,8 @@ def test_search_keeps_visitor_identity_and_filters(monkeypatch, remote_user, arc
     assert subrequest.environ['HTTP_AUTHORIZATION'] == 'visitor-token'
     assert request.environ == environment
     params = parse_qs(urlsplit(subrequest.path_qs).query)
-    assert params['type'] == ['StaticSection']
-    assert params['section_type'] == ['Announcement']
+    assert params['type'] == ['Announcement']
+    assert 'section_type' not in params
     assert params.get('featured') == (None if archive else ['true'])
     assert 'status' not in params
     assert params['limit'] == ['all']
@@ -198,16 +196,26 @@ def test_root_passes_original_request(monkeypatch):
 
 
 def test_workbook_includes_announcement_controls():
-    workbook = generate_workbook(schema=StaticSection.schema)
+    workbook = generate_workbook(schema=Announcement.schema)
+    assert workbook.active.title == 'Announcement'
     headers = [cell.value for cell in workbook.active[1]]
     for field in ('featured', 'announcement_type', 'announcement_date', 'display_order', 'publish_at', 'expire_at'):
         assert field in headers
+
+
+def test_complete_announcement_schema_maps_to_search_index():
+    from snovault.elasticsearch.create_mapping import schema_mapping
+    from ..types.static_section import StaticSection
+
+    assert Announcement.schema['properties']['options'] == StaticSection.schema['properties']['options']
+    mapping = schema_mapping('*', Announcement.schema)
+    assert mapping['properties']['options'] == schema_mapping('options', StaticSection.schema['properties']['options'])
 
 
 @pytest.mark.parametrize('field', ['publish_at', 'expire_at'])
 def test_calendar_dates_preserve_existing_search_mapping(field):
     from snovault.elasticsearch.create_mapping import schema_mapping
 
-    assert schema_mapping(field, StaticSection.schema['properties'][field]) == schema_mapping(
+    assert schema_mapping(field, Announcement.schema['properties'][field]) == schema_mapping(
         field, {'type': 'string', 'format': 'date-time'}
     )

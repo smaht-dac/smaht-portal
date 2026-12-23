@@ -33,7 +33,7 @@ export class BasicUserContentBody extends React.PureComponent {
         if (itemType && typeof itemType === 'string') return itemType;
         if (!Array.isArray(context['@type']))
             throw new Error('Expected an @type on context.');
-        if (context['@type'].indexOf('StaticSection') > -1) {
+        if (context['@type'].some((type) => type === 'StaticSection' || type === 'Announcement')) {
             return 'StaticSection';
         } else {
             // TODO: Case for JupyterNotebook (?) and/or yet-to-be-created ones.

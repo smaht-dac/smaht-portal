@@ -83,7 +83,7 @@ export const parseSectionsContent = memoize(function (context) {
     function parse(section) {
         if (
             Array.isArray(section['@type']) &&
-            section['@type'].indexOf('StaticSection') > -1
+            section['@type'].some((type) => type === 'StaticSection' || type === 'Announcement')
         ) {
             // StaticSection Parsing
             if (

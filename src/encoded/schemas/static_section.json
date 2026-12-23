@@ -58,34 +58,12 @@
             }
         }
     ],
-    "if": {
-        "anyOf": [
-            {
-                "required": ["featured"],
-                "properties": {
-                    "featured": {"const": true}
-                }
-            },
-            {"required": ["announcement_type"]},
-            {"required": ["announcement_date"]},
-            {"required": ["display_order"]},
-            {"required": ["publish_at"]},
-            {"required": ["expire_at"]}
-        ]
-    },
-    "then": {
-        "required": ["section_type"],
-        "properties": {
-            "section_type": {"const": "Announcement"}
-        }
-    },
     "identifyingProperties": [
         "aliases",
         "identifier",
         "uuid"
     ],
     "additionalProperties": false,
-    "validators": ["validate_announcement_schedule"],
     "mixinProperties": [
         {
             "$ref": "mixins.json#/aliases"
@@ -122,47 +100,6 @@
         }
     ],
     "properties": {
-        "featured": {
-            "title": "Feature on Homepage",
-            "description": "Only applicable when Section Type is Announcement. Show on the homepage when publication dates and the visitor's permissions allow it. Unselected announcements remain in the archive. Independent of the announcement card style.",
-            "type": "boolean",
-            "default": false
-        },
-        "announcement_type": {
-            "title": "Announcement Type",
-            "description": "Only applicable when Section Type is Announcement. Homepage card style. Defaults to info when omitted.",
-            "type": "string",
-            "enum": ["info", "feature", "warning"]
-        },
-        "announcement_date": {
-            "title": "Announcement Date",
-            "description": "Only applicable when Section Type is Announcement. Date displayed on the card and used for sorting after manual priority.",
-            "type": "string",
-            "format": "date"
-        },
-        "display_order": {
-            "title": "Display Order",
-            "description": "Only applicable when Section Type is Announcement. Lower values appear first. Omit to place after manually ordered announcements.",
-            "type": "integer"
-        },
-        "publish_at": {
-            "title": "Publish Date",
-            "description": "Only applicable when Section Type is Announcement. First publication day, YYYY-MM-DD, using the shared UTC calendar. No time needed. Omit to publish immediately. Existing timestamps with a timezone are also accepted.",
-            "type": "string",
-            "anyOf": [
-                {"format": "date"},
-                {"format": "date-time"}
-            ]
-        },
-        "expire_at": {
-            "title": "Expiration Date",
-            "description": "Only applicable when Section Type is Announcement. Last publication day, YYYY-MM-DD. Includes the entire selected day using the shared UTC calendar. No time needed. Omit for no expiration. Existing timestamps retain their exact cutoff.",
-            "type": "string",
-            "anyOf": [
-                {"format": "date"},
-                {"format": "date-time"}
-            ]
-        },
         "identifier": {
             "pattern": "^([A-Za-z0-9-_]+[.])*[A-Za-z0-9-_]+$"
         },
@@ -176,7 +113,13 @@
             "$merge": "encoded_core:schemas/static_section.json#/properties/file"
         },
         "section_type": {
-            "$merge": "encoded_core:schemas/static_section.json#/properties/section_type"
+            "$merge": "encoded_core:schemas/static_section.json#/properties/section_type",
+            "enum": [
+                "Page Section",
+                "Search Info Header",
+                "Item Page Header",
+                "Home Page Slide"
+            ]
         },
         "options": {
             "properties": {
@@ -195,87 +138,6 @@
                     ]
                 }
             }
-        }
-    },
-    "facets": {
-        "featured": {
-            "title": "Featured on Homepage",
-            "order": 5
-        },
-        "section_type": {
-            "title": "Section Type",
-            "order": 0
-        },
-        "announcement_type": {
-            "title": "Announcement Type",
-            "order": 10
-        },
-        "status": {
-            "title": "Status",
-            "order": 20
-        },
-        "filetype": {
-            "title": "Content Format",
-            "order": 30
-        }
-    },
-    "columns": {
-        "featured": {
-            "title": "Featured on Homepage",
-            "order": 15
-        },
-        "display_title": {
-            "title": "Title"
-        },
-        "identifier": {
-            "title": "Identifier",
-            "order": 0
-        },
-        "section_type": {
-            "title": "Section Type",
-            "order": 10
-        },
-        "announcement_type": {
-            "title": "Announcement Type",
-            "order": 20
-        },
-        "announcement_date": {
-            "title": "Announcement Date",
-            "order": 30
-        },
-        "status": {
-            "title": "Status",
-            "order": 40
-        },
-        "display_order": {
-            "title": "Display Order",
-            "order": 50,
-            "default_hidden": true
-        },
-        "publish_at": {
-            "title": "Publish Date",
-            "order": 60,
-            "default_hidden": true
-        },
-        "expire_at": {
-            "title": "Expiration Date",
-            "order": 70,
-            "default_hidden": true
-        },
-        "filetype": {
-            "title": "Content Format",
-            "order": 80,
-            "default_hidden": true
-        },
-        "file": {
-            "title": "Source File",
-            "order": 90,
-            "default_hidden": true
-        },
-        "last_modified.date_modified": {
-            "title": "Last Modified",
-            "order": 100,
-            "default_hidden": true
         }
     }
 }
