@@ -75,7 +75,7 @@ def test_body_or_file_validation(
 
 
 @pytest.mark.parametrize('field,value', [
-    ('featured', True), ('announcement_type', 'info'),
+    ('pinned', True), ('featured', True), ('announcement_type', 'info'),
     ('announcement_date', '2026-12-22'), ('display_order', 0),
     ('publish_at', '2026-12-22'), ('expire_at', '2026-12-31'),
 ])

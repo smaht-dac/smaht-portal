@@ -78,6 +78,7 @@ def select_announcements(items, now=None, archive=False):
         except (AttributeError, TypeError, ValueError, OverflowError):
             log.warning('Invalid homepage announcement', identifier=item.get('identifier'))
     selected.sort(key=lambda entry: (
+        entry[0].get('pinned') is not True,
         entry[0].get('display_order') is None if not archive else False,
         entry[0].get('display_order', 0) if not archive else 0,
         -entry[1],

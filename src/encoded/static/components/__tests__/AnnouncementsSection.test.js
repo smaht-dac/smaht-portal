@@ -47,6 +47,16 @@ const seededAnnouncements = inserts
     .map((item) => ({ ...item, content: item.body, filetype: item.options.filetype }));
 
 describe('homepage announcements', () => {
+    it('marks pinned cards in both the homepage and announcement list', () => {
+        const announcements = [{ ...seededAnnouncements[0], pinned: true }];
+        for (const element of [<AnnouncementsSection announcements={announcements} />,
+            <AnnouncementsList announcements={announcements} />]) {
+            expect(renderToStaticMarkup(element)).toContain('aria-label="Pinned announcement"');
+        }
+        expect(renderToStaticMarkup(<AnnouncementsSection announcements={seededAnnouncements} />))
+            .not.toContain('aria-label="Pinned announcement"');
+    });
+
     beforeEach(() => JWT.getUserInfo.mockReset());
 
     it('keeps the archive accessible when there are no active announcements', () => {
@@ -112,7 +122,7 @@ describe('homepage announcements', () => {
         const archive = renderToStaticMarkup(<AnnouncementsList announcements={seededAnnouncements} />);
         expect(archive).toContain('Data Release Mailing List');
         expect(archive).toContain('New Access Regulation');
-        expect(archive).toContain('Back to home');
+        expect(archive).not.toContain('Back to home');
         expect(archive).not.toContain('View all announcements');
     });
 

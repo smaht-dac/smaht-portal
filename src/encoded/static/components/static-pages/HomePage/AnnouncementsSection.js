@@ -8,6 +8,7 @@ export const AnnouncementCard = ({ announcement, session }) => {
         title = '',
         announcement_type = 'info',
         announcement_date,
+        pinned,
         content,
         content_as_html,
         filetype,
@@ -15,7 +16,10 @@ export const AnnouncementCard = ({ announcement, session }) => {
     return (
         <div className={`announcement-container ${announcement_type}`}>
             <h5 className="header">
-                {title}
+                <span>
+                    {pinned ? <i className="icon icon-thumbtack fas me-2" role="img" aria-label="Pinned announcement" /> : null}
+                    {title}
+                </span>
                 {announcement_date ? (
                     <LocalizedTime
                         timestamp={announcement_date}

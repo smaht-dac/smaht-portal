@@ -212,6 +212,7 @@ const CustomWrapper = React.memo(function CustomWrapper({
     // Keep wide-layout pages without affecting other static pages.
     const isWideLayoutPage = parsedHrefPathname === '/data-matrix'
         || parsedHrefPathname === '/recent-releases'
+        || parsedHrefPathname === '/portal-announcements'
         || parsedHrefPathname === '/retracted-files';
     const wrapperClassName = isWideLayoutPage ? 'container-wide' : 'container';
 

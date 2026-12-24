@@ -120,6 +120,9 @@ def test_archive_keeps_expired_cards_but_excludes_future():
 
 @pytest.mark.parametrize('properties,valid', [
     ({}, True),
+    ({'pinned': True}, True),
+    ({'pinned': False}, True),
+    ({'pinned': 'true'}, False),
     ({'featured': True}, True),
     ({'featured': False}, True),
     ({'featured': 'true'}, False),
@@ -147,7 +150,7 @@ def test_announcement_schema(properties, valid):
         'type': 'object',
         'properties': {
             name: Announcement.schema['properties'][name]
-            for name in ('section_type', 'featured', 'announcement_type', 'announcement_date', 'display_order', 'publish_at', 'expire_at')
+            for name in ('section_type', 'pinned', 'featured', 'announcement_type', 'announcement_date', 'display_order', 'publish_at', 'expire_at')
         },
         'validators': Announcement.schema['validators'],
     }
@@ -219,3 +222,16 @@ def test_calendar_dates_preserve_existing_search_mapping(field):
     assert schema_mapping(field, Announcement.schema['properties'][field]) == schema_mapping(
         field, {'type': 'string', 'format': 'date-time'}
     )
+
+
+@pytest.mark.parametrize('archive', [False, True])
+def test_pinned_announcements_come_first_without_bypassing_publication_rules(archive):
+    items = [
+        announcement('newest', announcement_date='2026-12-22', display_order=-100),
+        announcement('pinned-old', pinned=True, announcement_date='2025-01-01'),
+        announcement('pinned-new', pinned=True, announcement_date='2026-01-01'),
+        announcement('future', pinned=True, publish_at='2999-01-01'),
+    ]
+    result = announcements.select_announcements(items, NOW, archive=archive)
+    assert [item['identifier'] for item in result] == ['pinned-new', 'pinned-old', 'newest']
+    assert announcements.select_announcements([announcement(pinned=True, featured=False)], NOW) == []

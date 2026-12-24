@@ -157,3 +157,11 @@ def test_portal_announcements_is_a_page_with_a_jsx_static_section(testapp, anont
     assert response['title'] == 'Announcements'
     assert response['content'][0]['uuid'] == section['uuid']
     assert response['parent']['@id'] == '/'
+
+
+def test_pinned_can_be_enabled_and_disabled(testapp, announcement):
+    assert announcement['pinned'] is False
+    item = patch_item(testapp, {'pinned': True}, announcement['uuid'])
+    assert item['pinned'] is True
+    assert patch_item(testapp, {'pinned': False}, announcement['uuid'])['pinned'] is False
+    patch_item(testapp, {'pinned': 'true'}, announcement['uuid'], status=422)

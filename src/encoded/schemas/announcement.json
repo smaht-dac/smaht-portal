@@ -103,6 +103,12 @@
         }
     ],
     "properties": {
+        "pinned": {
+            "title": "Pinned",
+            "description": "Show before other announcements. Date filters, publication dates and visitor permissions still apply. Homepage display also requires Feature on Homepage.",
+            "type": "boolean",
+            "default": false
+        },
         "featured": {
             "title": "Feature on Homepage",
             "description": "Show on the homepage when publication dates and the visitor's permissions allow it. Unselected announcements remain in the archive. Independent of the announcement card style.",
@@ -184,6 +190,7 @@
         }
     },
     "facets": {
+        "pinned": { "title": "Pinned", "order": 0 },
         "featured": {
             "title": "Featured on Homepage",
             "order": 5
@@ -202,6 +209,7 @@
         }
     },
     "columns": {
+        "pinned": { "title": "Pinned", "order": 10 },
         "featured": {
             "title": "Featured on Homepage",
             "order": 15

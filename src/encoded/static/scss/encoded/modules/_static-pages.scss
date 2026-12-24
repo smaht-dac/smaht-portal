@@ -488,6 +488,8 @@
         }
     }
 
+    .release-bucket-row.disabled { opacity: 0.45; }
+
     .release-bucket-btn {
         flex: 1 1 auto;
         min-width: 0;
@@ -502,6 +504,8 @@
         font-size: 0.84rem;
         min-height: 2.45rem;
         transition: color 120ms ease;
+
+        &.single-select { padding-left: 0.75rem; }
 
         .bucket-label {
             font-weight: 600;
@@ -5228,7 +5232,35 @@ FAQ page styles
 
 
 .announcements-archive {
-    max-width: 960px;
+    .announcement-date-scope {
+        min-height: 1.4rem;
+        margin-top: 0.25rem;
+        font-size: 0.8rem;
+        line-height: 1.7;
+        color: #5d7192;
+    }
+
+    .announcement-reset-date {
+        display: inline-flex;
+        align-items: center;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: #245c9e;
+        font: inherit;
+        text-align: left;
+
+        .icon { margin-right: 0.4rem; font-size: 0.65rem; }
+
+        &:hover { text-decoration: underline; }
+        &:focus-visible { outline: 2px solid #245c9e; outline-offset: 3px; }
+    }
+
+    .release-view-mode-toggle { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    .recent-releases-timeline-column { align-self: start; }
+
+    .recent-releases-title { margin-top: 0 !important; }
 
     .announcement-container {
         background: #fcfdfe;

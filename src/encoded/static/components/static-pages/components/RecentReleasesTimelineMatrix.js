@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
+import { ReleaseBucket } from './ReleaseBucket';
+import { ReleaseCalendar } from './ReleaseCalendar';
+import { TimelineDetailsHeader } from './TimelineDetailsHeader';
 import _ from 'underscore';
 import { ajax, console } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { SelectedItemsController } from '@hms-dbmi-bgm/shared-portal-components/es/components/browse/EmbeddedSearchView';
@@ -11,7 +14,6 @@ import { createBrowseFileColumnExtensionMap } from '../../browse/BrowseView';
 import { get as getSchemas, Term } from '../../util/Schemas';
 import { compareTissueFacetTerms, compareCallSetFacetTerms } from '../../util/data';
 
-const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const RECENT_MONTHS = 6;
 const OLDEST_NAVIGABLE_MONTH = '2025-09';
 const TIMELINE_MODES = {
@@ -383,49 +385,6 @@ const mergeMonths = (existingMonths = [], incomingMonths = []) => (
         .value()
 );
 
-const toPadded = (value) => String(value).padStart(2, '0');
-
-const buildCalendarCells = (monthValue = '', monthDays = []) => {
-    const parsedMonth = new Date(`${monthValue}-01T00:00:00`);
-    if (Number.isNaN(parsedMonth.getTime())) {
-        return [];
-    }
-
-    const year = parsedMonth.getFullYear();
-    const month = parsedMonth.getMonth(); // 0-indexed
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const firstWeekday = new Date(year, month, 1).getDay();
-    const daysByKey = _.indexBy(monthDays, 'key');
-    const cells = [];
-
-    for (let i = 0; i < firstWeekday; i++) {
-        cells.push({ kind: 'padding', key: `${monthValue}-pad-start-${i}` });
-    }
-
-    for (let dayNumber = 1; dayNumber <= daysInMonth; dayNumber++) {
-        const dayKey = `${year}-${toPadded(month + 1)}-${toPadded(dayNumber)}`;
-        const data = daysByKey[dayKey] || null;
-        const dayParts = formatDayParts(dayKey);
-        cells.push({
-            kind: 'day',
-            key: dayKey,
-            dayNumber,
-            fullLabel: dayParts.fullLabel,
-            hasData: !!data,
-            count: data?.count || 0,
-            data
-        });
-    }
-
-    const trailingPaddingCount = (7 - (cells.length % 7)) % 7;
-    for (let i = 0; i < trailingPaddingCount; i++) {
-        cells.push({ kind: 'padding', key: `${monthValue}-pad-end-${i}` });
-    }
-
-    return cells;
-};
-
-
 // Rendered as `colTitle` for the `@type` column. Must be a function component (not
 // wrapped in a plain DOM element) so HeadersRow detects it and clones in its own
 // live `context` prop (with the real search total) -- otherwise SelectAllFilesButton
@@ -735,22 +694,6 @@ const toggleValue = (values, value) => (
     values.includes(value) ? values.filter((item) => item !== value) : [...values, value]
 );
 
-// The checkbox adds/removes the period; the rest of the row selects only that period.
-const ReleaseBucket = ({ label, count, isSelected, isChecking, onSelect, onToggle }) => (
-    <div className={`release-bucket-row ${isSelected ? 'selected' : ''}`}>
-        <label className="release-bucket-check">
-            <input type="checkbox" aria-label={`Include ${label}`} checked={isChecking && isSelected} onChange={onToggle} />
-        </label>
-        <button
-            type="button"
-            className={`release-bucket-btn ${isSelected ? 'selected' : ''}`}
-            aria-pressed={isSelected}
-            onClick={onSelect}>
-            <span className="bucket-label">{label}</span>
-            <span className="bucket-count">{count}</span>
-        </button>
-    </div>
-);
 
 export const RecentReleasesTimelineMatrix = ({ session }) => {
     const initialURLState = useMemo(() => getRecentReleasesURLState(), []);
@@ -1360,43 +1303,9 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
                                     </header>
                                 ) : null}
                                 {timelineMode === TIMELINE_MODES.DAILY ? (
-                                    <React.Fragment>
-                                        <div className="release-weekdays-grid">
-                                            {WEEKDAY_LABELS.map((weekdayLabel) => (
-                                                <span key={`${month.key}-${weekdayLabel}`} className="release-weekday-label">
-                                                    {weekdayLabel}
-                                                </span>
-                                            ))}
-                                        </div>
-                                        <div className="release-calendar-grid">
-                                            {buildCalendarCells(month.value, month.days).map((cell) => {
-                                                if (cell.kind === 'padding') {
-                                                    return <span key={cell.key} className="release-day-pad" aria-hidden="true"></span>;
-                                                }
-                                                const isSelected = activePeriods.includes(cell.key);
-                                                const dayClasses = [
-                                                    'release-day-btn',
-                                                    cell.hasData ? 'has-data' : 'no-data',
-                                                    isSelected ? 'selected' : ''
-                                                ].filter(Boolean).join(' ');
-                                                return (
-                                                    <button
-                                                        key={cell.key}
-                                                        type="button"
-                                                        className={dayClasses}
-                                                        onClick={cell.hasData ? () => selectPeriod(cell.data, month.value) : undefined}
-                                                        aria-pressed={isSelected}
-                                                        disabled={!cell.hasData}
-                                                        title={cell.fullLabel}>
-                                                        <span className="day-num">{cell.dayNumber}</span>
-                                                        {cell.hasData ? (
-                                                            <span className="day-count">{formatCalendarDayCount(cell.count)}</span>
-                                                        ) : null}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </React.Fragment>
+                                    <ReleaseCalendar month={month.value} days={month.days}
+                                        selectedDates={activePeriods} formatCount={formatCalendarDayCount}
+                                        onSelect={(day) => selectPeriod(day, month.value)} />
                                 ) : null}
                                 {timelineMode === TIMELINE_MODES.WEEKLY ? (
                                     <div className="release-bucket-list">
@@ -1437,18 +1346,10 @@ export const RecentReleasesTimelineMatrix = ({ session }) => {
             </div>
             <div className="recent-releases-matrix-column card">
                 <div className="card-body">
-                    <div className="recent-releases-matrix-header">
-                        <div>
-                            {/* Put the selected period in the heading so the date stands out; fall back to the generic heading */}
-                            <h3 className="recent-releases-title mb-0">
-                                {selectedDayLabel ? `Released Files: ${selectedDayLabel}` : detailsHeading}
-                            </h3>
-                            {selectedDayLabel ? (
-                                <p className="recent-releases-subtitle mb-0">{detailsHeading}</p>
-                            ) : null}
-                        </div>
-                    </div>
-                    <div className="recent-releases-divider" />
+                    <TimelineDetailsHeader
+                        title={selectedDayLabel ? `Released Files: ${selectedDayLabel}` : detailsHeading}
+                        subtitle={selectedDayLabel ? detailsHeading : null}
+                    />
                     {!selectedTimelineTarget ? <p role="status">{timelineMode === TIMELINE_MODES.RANGE ? 'Choose a start and end date, then apply.' : 'Select one or more periods to view released files.'}</p> : null}
                     {selectedBrowseHref ? (
                         <div className="recent-releases-table-scroll">
