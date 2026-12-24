@@ -18,12 +18,14 @@ jest.mock('@hms-dbmi-bgm/shared-portal-components/es/components/util/object', ()
     htmlToJSX: require('html-react-parser').default || require('html-react-parser'),
 }));
 
-function createTestRoot() {
-    const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/portal-announcements/' });
-    const previous = { window: global.window, document: global.document,
+function createTestRoot(url = 'http://localhost/portal-announcements/') {
+    const dom = new JSDOM('<!doctype html><div id="root"></div>', { url });
+    const previous = { window: global.window, document: global.document, navigator: global.navigator,
         act: global.IS_REACT_ACT_ENVIRONMENT };
     global.window = dom.window;
     global.document = dom.window.document;
+    // Node 20 has no global navigator; react-dom reads it when it loads.
+    Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true, writable: true });
     global.IS_REACT_ACT_ENVIRONMENT = true;
     const { createRoot } = require('react-dom/client');
     const container = document.getElementById('root');
@@ -34,6 +36,7 @@ function createTestRoot() {
         dom.window.close();
         global.window = previous.window;
         global.document = previous.document;
+        Object.defineProperty(global, 'navigator', { value: previous.navigator, configurable: true, writable: true });
         global.IS_REACT_ACT_ENVIRONMENT = previous.act;
     } };
 }
@@ -86,63 +89,78 @@ describe('announcements JSX component', () => {
         }
     });
 
-    it('filters the monthly timeline, pages through older months, and keeps legacy and undated announcements accessible', () => {
+    it('groups current and past announcements by year and filters by search, category and year', () => {
         const { root, container, cleanup } = createTestRoot();
         let complete;
         ajax.load.mockImplementation((url, success) => { complete = success; });
-        const announcement = (uuid, dates) => ({ uuid, title: uuid, content: uuid, filetype: 'html', ...dates });
-        const titles = () => [...container.querySelectorAll('.announcement-container .header')].map((node) => node.firstChild.textContent);
-        const click = (button) => act(() => button.click());
-        const monthButton = (label) => container.querySelector(`[aria-label^="${label}"]`);
-        const option = (label) => [...container.querySelectorAll('.release-bucket-btn')]
-            .find((button) => button.textContent.includes(label));
+        const notice = (title, properties) => ({ title, uuid: title, identifier: `home.announcement.${title}`,
+            content: `${title} body`, filetype: 'html', ...properties });
+        const titles = () => [...container.querySelectorAll('.announcement-container .header')]
+            .map((node) => node.firstChild.textContent);
+        const groups = () => [...container.querySelectorAll('.announcement-group-title')].map((node) => node.textContent);
+        const change = (element, value) => act(() => {
+            const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set;
+            setter.call(element, value);
+            element.dispatchEvent(new window.Event(element.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+        });
         try {
             act(() => root.render(<Announcements session={false} />));
             act(() => complete({ announcements: [
-                announcement('August first', { announcement_date: '2026-08-01' }),
-                announcement('August second', { announcement_date: '2026-08-27' }),
-                announcement('UTC January', { publish_at: '2025-12-31T23:30:00-02:00' }),
-                announcement('December notice', { announcement_date: '2025-12-11' }),
-                announcement('Legacy September', { publish_at: '2024-09-27T15:57:30-04:00' }),
-                announcement('Undated notice', {}),
+                notice('live-policy', { announcement_date: '2026-11-01', category: 'Policy' }),
+                notice('retraction-2025', { announcement_date: '2025-12-11', category: 'Data Retraction', expire_at: '2026-01-01' }),
+                notice('release-2024', { announcement_date: '2024-03-01', category: 'Data Release', expire_at: '2024-06-01T00:00:00Z',
+                    content: '<span>Unaligned <b>BAM</b> files</span>' }),
+                notice('undated-old', { expire_at: '2025-01-23T11:22:02-05:00' }),
             ] }));
-            expect(titles()).toHaveLength(6);
-            expect(container.querySelector('.announcement-date-scope').textContent).toBe('All dates · 6 announcements');
-            expect(container.querySelector('.announcement-reset-date')).toBeNull();
-            expect(container.querySelector('.recent-releases-matrix-header h3').textContent).toBe('All announcements');
-            expect(container.querySelector('.recent-releases-matrix-header .recent-releases-subtitle').textContent).toBe('6 announcements');
-            click(monthButton('August 2026, 2 announcements'));
-            expect(titles()).toEqual(['August first', 'August second']);
-            expect(container.querySelector('.recent-releases-matrix-header h3').textContent).toBe('Announcements: August 2026');
-            expect(container.querySelector('.recent-releases-matrix-header .recent-releases-subtitle').textContent).toBe('2 announcements');
-            expect(monthButton('August 2026').getAttribute('aria-pressed')).toBe('true');
-            const navigation = (label) => [...container.querySelectorAll('.release-month-nav button')]
-                .find((button) => button.textContent === label);
-            expect(navigation('Newer').disabled).toBe(true);
-            click(navigation('Older'));
-            click(monthButton('January 2026, 1 announcement'));
-            expect(titles()).toEqual(['UTC January']);
-            click(monthButton('December 2025, 1 announcement'));
-            expect(titles()).toEqual(['December notice']);
-            expect(container.querySelector('.recent-releases-matrix-header .recent-releases-subtitle').textContent).toBe('1 announcement');
-            click(navigation('Newer'));
-            expect(monthButton('August 2026')).not.toBeNull();
-            click(navigation('Older'));
-            click(navigation('Older'));
-            click(navigation('Older'));
-            expect(navigation('Older').disabled).toBe(true);
-            expect(monthButton('January 2025').disabled).toBe(true);
-            click(monthButton('September 2024, 1 announcement'));
-            expect(titles()).toEqual(['Legacy September']);
-            click(option('Without a date'));
-            expect(titles()).toEqual(['Undated notice']);
-            expect(container.querySelector('.announcement-reset-date').textContent).toContain('View all announcements');
-            click(container.querySelector('.announcement-reset-date'));
-            expect(titles()).toHaveLength(6);
-            expect(container.querySelector('.announcement-reset-date')).toBeNull();
-            expect(monthButton('August 2026')).not.toBeNull();
+            expect(groups()).toEqual(['Current', '2025', '2024', 'Earlier']);
+            expect(titles()).toEqual(['live-policy', 'retraction-2025', 'release-2024', 'undated-old']);
+            expect(container.querySelector('.announcements-count').textContent).toBe('4 announcements');
+            // Only categories in use are offered.
+            const [category, year] = container.querySelectorAll('.announcements-filter select');
+            expect([...category.options].map((option) => option.value)).toEqual(['', 'Data Release', 'Data Retraction', 'Policy']);
+            expect([...year.options].map((option) => option.value)).toEqual(['', '2026', '2025', '2024']);
+
+            change(container.querySelector('#announcement-search'), 'unaligned bam');
+            expect(titles()).toEqual(['release-2024']);
+            expect(container.querySelector('.announcements-count').textContent).toBe('1 announcement of 4');
+            expect(window.location.search).toBe('?q=unaligned+bam');
+            act(() => container.querySelector('.announcements-clear').click());
+            expect(titles()).toHaveLength(4);
+            expect(window.location.search).toBe('');
+
+            change(category, 'Data Retraction');
+            expect(titles()).toEqual(['retraction-2025']);
+            change(category, '');
+            change(year, '2026');
+            expect(groups()).toEqual(['Current']);
+            change(container.querySelector('#announcement-search'), 'nothing like this');
+            expect(container.textContent).toContain('No announcements match these filters.');
         } finally {
             cleanup();
+        }
+    });
+
+    it('restores filters from the URL, but a permalink starts unfiltered and highlights its card', () => {
+        const items = [
+            { title: 'First', uuid: '1', identifier: 'home.announcement.first', content: 'a', filetype: 'html', category: 'Policy' },
+            { title: 'Second', uuid: '2', identifier: 'home.announcement.second', content: 'b', filetype: 'html', category: 'Feature' },
+        ];
+        for (const [url, expected] of [
+            ['http://localhost/portal-announcements/?category=Feature', ['Second']],
+            ['http://localhost/portal-announcements/?category=Feature#first', ['First', 'Second']],
+        ]) {
+            const { root, container, cleanup } = createTestRoot(url);
+            ajax.load.mockImplementation((requested, success) => success({ announcements: items }));
+            try {
+                act(() => root.render(<Announcements session={false} />));
+                const titles = [...container.querySelectorAll('.announcement-container .header')].map((node) => node.firstChild.textContent);
+                expect(titles).toEqual(expected);
+                const first = container.querySelector('#first');
+                expect(first?.classList.contains('highlighted') || false).toBe(url.endsWith('#first'));
+                expect(container.querySelector('#second').classList.contains('highlighted')).toBe(false);
+            } finally {
+                cleanup();
+            }
         }
     });
 
@@ -166,43 +184,4 @@ describe('announcements JSX component', () => {
         }
     });
 
-    it('switches between daily and monthly announcement filters without losing date context', () => {
-        const { root, container, cleanup } = createTestRoot();
-        let complete;
-        ajax.load.mockImplementation((url, success) => { complete = success; });
-        const notice = (title, dates) => ({ title, uuid: title, content: title, filetype: 'html', ...dates });
-        const titles = () => [...container.querySelectorAll('.announcement-container .header')].map((node) => node.firstChild.textContent);
-        const click = (button) => act(() => button.click());
-        const view = (label) => [...container.querySelectorAll('[aria-label="Announcement date view"] button')]
-            .find((button) => button.textContent === label);
-        try {
-            act(() => root.render(<Announcements session={false} />));
-            act(() => complete({ announcements: [
-                notice('February first', { announcement_date: '2024-02-01' }),
-                notice('Leap day first', { announcement_date: '2024-02-29' }),
-                notice('Leap day second', { announcement_date: '2024-02-29' }),
-                notice('March first', { announcement_date: '2024-03-01' }),
-                notice('UTC March', { publish_at: '2024-02-29T23:30:00-02:00' }),
-            ] }));
-            click(view('Daily'));
-            expect(view('Daily').getAttribute('aria-pressed')).toBe('true');
-            expect(container.querySelectorAll('.release-calendar-grid')).toHaveLength(2);
-            expect(container.querySelector('[aria-label="February 28, 2024, 0 announcements"]').disabled).toBe(true);
-            click(container.querySelector('[aria-label="February 29, 2024, 2 announcements"]'));
-            expect(titles()).toEqual(['Leap day first', 'Leap day second']);
-            expect(container.querySelector('.recent-releases-matrix-header h3').textContent).toBe('Announcements: February 29, 2024');
-            click(view('Monthly'));
-            expect(titles()).toEqual(['February first', 'Leap day first', 'Leap day second']);
-            expect(container.querySelector('.recent-releases-matrix-header h3').textContent).toBe('Announcements: February 2024');
-            click(view('Daily'));
-            expect(titles()).toEqual(['Leap day first', 'Leap day second']);
-            click(container.querySelector('[aria-label="March 1, 2024, 2 announcements"]'));
-            expect(titles()).toEqual(['March first', 'UTC March']);
-            click(container.querySelector('[aria-label="Show announcements from February 2024"]'));
-            expect(view('Monthly').getAttribute('aria-pressed')).toBe('true');
-            expect(titles()).toHaveLength(3);
-        } finally {
-            cleanup();
-        }
-    });
 });

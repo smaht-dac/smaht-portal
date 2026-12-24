@@ -1,0 +1,56 @@
+/** Shared helpers for announcement cards, the archive, the banner and the editor. */
+
+export const IDENTIFIER_PREFIX = 'home.announcement.';
+export const ARCHIVE_PATH = '/portal-announcements';
+
+// Mirrors the `category` enum in schemas/announcement.json.
+export const CATEGORIES = ['Data Release', 'Data Retraction', 'Policy', 'Feature', 'Maintenance', 'Other'];
+
+/** Anchor used for archive permalinks: the identifier without its namespace. */
+export function announcementSlug(announcement) {
+    const identifier = announcement?.identifier || announcement?.uuid || '';
+    return identifier.startsWith(IDENTIFIER_PREFIX) ? identifier.slice(IDENTIFIER_PREFIX.length) : identifier;
+}
+
+export function permalink(announcement) {
+    return `${ARCHIVE_PATH}#${announcementSlug(announcement)}`;
+}
+
+/** The calendar day an announcement belongs to (YYYY-MM-DD), or null. */
+export function announcementDate(announcement) {
+    if (announcement.announcement_date) return announcement.announcement_date;
+    if (!announcement.publish_at) return null;
+    const published = new Date(announcement.publish_at);
+    return Number.isNaN(published.getTime()) ? null : published.toISOString().slice(0, 10);
+}
+
+/**
+ * Same boundary as announcements.parse_publication_time: a date-only value
+ * covers that whole UTC day; a timestamp keeps its exact instant.
+ */
+export function publicationTime(value, endOfDay = false) {
+    if (!value) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        const start = Date.parse(`${value}T00:00:00Z`);
+        return Number.isNaN(start) ? null : start + (endOfDay ? 86400000 : 0);
+    }
+    const instant = Date.parse(value);
+    return Number.isNaN(instant) ? null : instant;
+}
+
+export function isExpired(announcement, now = Date.now()) {
+    const end = publicationTime(announcement.expire_at, true);
+    return end !== null && now >= end;
+}
+
+/** Text used by the archive search box. */
+export function searchableText(announcement) {
+    const body = typeof announcement.content === 'string' ? announcement.content : (announcement.body || '');
+    return [announcement.title, announcement.summary, announcement.category, body.replace(/<[^>]*>/g, ' ')]
+        .filter(Boolean).join(' ').replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function slugify(text) {
+    return (text || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+}

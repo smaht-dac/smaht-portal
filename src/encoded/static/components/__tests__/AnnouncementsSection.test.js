@@ -1,7 +1,7 @@
 /* global jest, describe, it, expect, beforeEach */
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AnnouncementsSection } from '../static-pages/HomePage/AnnouncementsSection';
+import { AnnouncementCard, AnnouncementsSection } from '../static-pages/HomePage/AnnouncementsSection';
 import { CurrentUserProfileLink } from '../static-pages/components/CurrentUserProfileLink';
 import { AnnouncementsList } from '../static-pages/components/Announcements';
 import { JWT } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
@@ -129,5 +129,41 @@ describe('homepage announcements', () => {
     it('renders a clear empty archive', () => {
         const html = renderToStaticMarkup(<AnnouncementsList announcements={[]} />);
         expect(html).toContain('No announcements have been published yet.');
+    });
+
+    it('shows at most three compact cards, using the summary with a permalink when there is one', () => {
+        const items = ['one', 'two', 'three', 'four'].map((name, index) => ({
+            identifier: `home.announcement.${name}`, uuid: name, title: name, content: `<b>${name} full text</b>`, filetype: 'html',
+            ...(index === 0 ? { summary: 'Short one', category: 'Policy' } : {}),
+        }));
+        const html = renderToStaticMarkup(<AnnouncementsSection announcements={items} />);
+        expect(html.match(/announcement-container/g)).toHaveLength(3);
+        expect(html).not.toContain('four');
+        expect(html).toContain('Short one');
+        expect(html).not.toContain('one full text');
+        expect(html).toContain('<b>two full text</b>');
+        expect(html).toContain('<a href="/portal-announcements#one" class="announcement-read-more">Read more</a>');
+        expect(html).not.toContain('<span class="announcement-meta"></span>');
+        expect(html).not.toContain('#two');
+        // Category is archive-only to keep the homepage panel short.
+        expect(html).not.toContain('Policy');
+    });
+
+    it('renders the link button from the CTA fields, opening external links in a new tab', () => {
+        const base = { identifier: 'home.announcement.cta', title: 'CTA', content: 'x', filetype: 'html' };
+        const internal = renderToStaticMarkup(<AnnouncementCard announcement={{ ...base, cta_label: 'See Full List', cta_url: '/retracted-files' }} />);
+        expect(internal).toContain('<a href="/retracted-files" class="announcement-cta">See Full List</a>');
+        const external = renderToStaticMarkup(<AnnouncementCard announcement={{ ...base, cta_label: 'Docs', cta_url: 'https://smaht.org/' }} />);
+        expect(external).toContain('target="_blank"');
+        expect(renderToStaticMarkup(<AnnouncementCard announcement={{ ...base, cta_label: 'Half' }} />)).not.toContain('announcement-cta');
+    });
+
+    it('gives archive cards a permalink anchor and category', () => {
+        const html = renderToStaticMarkup(<AnnouncementCard announcement={{
+            identifier: 'home.announcement.data-retraction-2025-12-11', title: 'Data Retraction', category: 'Data Retraction',
+            announcement_date: '2025-12-11', content: 'x', filetype: 'html',
+        }} />);
+        expect(html).toContain('id="data-retraction-2025-12-11"');
+        expect(html).toContain('<span class="announcement-category">Data Retraction</span>');
     });
 });

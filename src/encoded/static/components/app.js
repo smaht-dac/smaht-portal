@@ -41,6 +41,7 @@ import { responsiveGridState, DeferMount } from './util/layout';
 import { requestAnimationFrame as raf } from '@hms-dbmi-bgm/shared-portal-components/es/components/viz/utilities';
 
 import { PageTitleSection, toRegistryLookupContext } from './PageTitleSection';
+import { SiteAnnouncementBanner } from './static-pages/components/AnnouncementBanner';
 import { ChartDataController } from './viz/chart-data-controller';
 
 // import './encoded/static/scss/style.css'; // @TODO: currently not resolving; need to fix
@@ -2394,6 +2395,8 @@ class BodyElement extends React.PureComponent {
                         <div
                             id="post-navbar-container"
                             style={{ minHeight: innerContainerMinHeight }}>
+                            {/* Client-only: depends on the visitor's permissions and dismissals. */}
+                            {mounted ? <SiteAnnouncementBanner session={session} href={href} /> : null}
                             <PageTitleSection
                                 {...this.props}
                                 windowWidth={windowWidth}

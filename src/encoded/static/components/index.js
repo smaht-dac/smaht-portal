@@ -26,6 +26,7 @@ import FallbackView from './item-pages/FallbackView';
 import DocumentView from './item-pages/DocumentView';
 import StaticSectionView from './item-pages/StaticSectionView';
 import SMaHTSubmissionView from './forms/SMaHTSubmissionView';
+import AnnouncementEditView from './static-pages/components/AnnouncementEditor';
 import SearchView from './browse/SearchView';
 import BrowseView from './browse/BrowseView';
 import FileSearchView from './browse/FileSearchView';
@@ -66,6 +67,9 @@ content_views.register(SMaHTSubmissionView, 'Item', 'edit');
 content_views.register(SMaHTSubmissionView, 'Item', 'create');
 content_views.register(SMaHTSubmissionView, 'Item', 'clone');
 content_views.register(SMaHTSubmissionView, 'Search', 'add');
+// Announcements use their own WYSIWYG editor for the search page's Create New and the item's Edit.
+content_views.register(AnnouncementEditView, 'Announcement', 'edit');
+content_views.register(AnnouncementEditView, 'AnnouncementSearchResults', 'add');
 
 content_views.register(SearchView, 'Search');
 content_views.register(SearchView, 'Search', 'selection');

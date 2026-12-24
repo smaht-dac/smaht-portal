@@ -2026,3 +2026,15 @@ body.scrolled-past-80.scrolled-past-460[data-path^='/browse']
     margin-top: 5px;
     top: 50%;
 }
+
+// Edit link next to the title in search rows the visitor may edit (browse/columnExtensionMap.js).
+.search-result-title-with-edit {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+
+    > .title-block { flex: 1 1 auto; min-width: 0; }
+    > .search-result-edit-link { flex-shrink: 0; font-size: 0.8rem; }
+}

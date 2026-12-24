@@ -135,15 +135,16 @@ def test_archive_keeps_expired_cards_but_excludes_future():
     ({'expire_at': '2026-12-31'}, True),
     ({'publish_at': '2026-12-22', 'expire_at': '2026-12-22'}, True),
     ({'publish_at': '2026-12-23', 'expire_at': '2026-12-22'}, False),
-    ({'publish_at': '2026-12-22', 'expire_at': '2026-12-22T12:00:00Z'}, True),
-    ({'publish_at': '2026-12-22T12:00:00Z', 'expire_at': '2026-12-22'}, True),
+    ({'publish_at': '2026-12-22', 'expire_at': '2026-12-22T12:00:00Z'}, False),
+    ({'publish_at': '2026-12-22T12:00:00Z', 'expire_at': '2026-12-22'}, False),
     ({'expire_at': '2026-02-30'}, False),
     ({'publish_at': '2026-12-22T12:00:00'}, False),
     ({'publish_at': '2026-12-22T12:00:00Z', 'expire_at': '2026-12-22T15:00:00+03:00'}, False),
     ({'publish_at': '2026-12-23T12:00:00Z', 'expire_at': '2026-12-22T12:00:00Z'}, False),
-    ({'publish_at': '2026-12-22T12:00:00Z', 'expire_at': '2026-12-23T12:00:00+03:00'}, True),
+    ({'publish_at': '2026-12-22T12:00:00Z', 'expire_at': '2026-12-23T12:00:00+03:00'}, False),
 ])
 def test_announcement_schema(properties, valid):
+    # Publication bounds are dates only (schema_version 2); timestamps are rejected.
     # Use the real property schemas and registered cross-field validator without
     # attribution/link fields that require database fixtures.
     schema = {
@@ -235,3 +236,77 @@ def test_pinned_announcements_come_first_without_bypassing_publication_rules(arc
     result = announcements.select_announcements(items, NOW, archive=archive)
     assert [item['identifier'] for item in result] == ['pinned-new', 'pinned-old', 'newest']
     assert announcements.select_announcements([announcement(pinned=True, featured=False)], NOW) == []
+
+
+@pytest.mark.parametrize('properties,valid', [
+    ({}, True),
+    ({'cta_label': 'See Full List', 'cta_url': '/retracted-files'}, True),
+    ({'cta_label': 'Docs', 'cta_url': 'https://smaht.org/'}, True),
+    ({'cta_label': 'See Full List'}, False),
+    ({'cta_url': '/retracted-files'}, False),
+    ({'cta_label': 'Bad', 'cta_url': 'javascript:alert(1)'}, False),
+    ({'show_as_banner': True}, False),
+    ({'show_as_banner': True, 'expire_at': '2026-12-31'}, True),
+    ({'show_as_banner': False}, True),
+    ({'summary': 'x' * 200}, True),
+    ({'summary': 'x' * 201}, False),
+    ({'category': 'Data Retraction'}, True),
+    ({'category': 'Gossip'}, False),
+])
+def test_editorial_fields_schema(properties, valid):
+    fields = ('section_type', 'expire_at', 'summary', 'category', 'cta_label', 'cta_url', 'show_as_banner')
+    schema = {
+        'type': 'object',
+        'properties': {name: Announcement.schema['properties'][name] for name in fields},
+        'validators': Announcement.schema['validators'],
+    }
+    validator = SchemaValidator(schema, format_checker=format_checker)
+    assert (not list(validator.iter_errors({'section_type': 'Announcement', **properties}))) is valid
+
+
+def test_banner_selection_is_active_flagged_and_newest_first():
+    items = [
+        announcement('not-banner', announcement_date='2026-12-20'),
+        announcement('older', show_as_banner=True, featured=False, announcement_date='2026-12-01', expire_at='2026-12-31'),
+        announcement('newer', show_as_banner=True, featured=False, pinned=True, announcement_date='2026-12-10', expire_at='2026-12-31'),
+        announcement('expired', show_as_banner=True, announcement_date='2026-12-21', expire_at='2026-12-21'),
+        announcement('future', show_as_banner=True, announcement_date='2026-12-22', publish_at='2026-12-23', expire_at='2026-12-31'),
+    ]
+    assert [item['identifier'] for item in announcements.select_announcements(items, NOW, banner=True)] == ['newer', 'older']
+
+
+@pytest.mark.parametrize('selected,expected', [([], None), ([announcement('a'), announcement('b')], 'a')])
+def test_banner_endpoint_returns_first_selected(monkeypatch, selected, expected):
+    get_announcements = Mock(return_value=selected)
+    monkeypatch.setattr(announcements, 'get_announcements', get_announcements)
+    request = testing.DummyRequest(params={'placement': 'banner'})
+    result = announcements.announcement_data(object(), request)
+    assert (result['banner'] or {}).get('identifier') == expected
+    assert get_announcements.call_args.kwargs == {'banner': True}
+
+
+def test_banner_search_does_not_depend_on_indexed_flag(monkeypatch):
+    search = Mock(return_value={'@graph': []})
+    monkeypatch.setattr(announcements, 'search', search)
+    request = Request.blank('/')
+    request.registry = Registry()
+    announcements.get_announcements(object(), request, banner=True)
+    params = parse_qs(urlsplit(search.call_args.args[1].path_qs).query)
+    assert 'show_as_banner' not in params
+    assert 'featured' not in params
+
+
+def test_visitor_responses_drop_attribution(monkeypatch):
+    item = announcement(
+        summary='Short', expire_at='2999-01-01', show_as_banner=True,
+        submitted_by={'display_title': 'Some Person'}, consortia=[{'display_title': 'SMaHT'}],
+        last_modified={'date_modified': '2026-12-20T10:00:00Z', 'modified_by': {'display_title': 'Some Person'}},
+    )
+    monkeypatch.setattr(announcements, 'search', Mock(return_value={'@graph': [item]}))
+    request = Request.blank('/')
+    request.registry = Registry()
+    for kwargs in ({}, {'archive': True}, {'banner': True}):
+        result = announcements.get_announcements(object(), request, **kwargs)
+        assert result[0]['summary'] == 'Short'
+        assert result[0]['last_modified'] == {'date_modified': '2026-12-20T10:00:00Z'}
+        assert 'Some Person' not in str(result) and 'consortia' not in result[0]

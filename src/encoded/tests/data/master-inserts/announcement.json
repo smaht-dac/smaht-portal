@@ -3,6 +3,7 @@
         "identifier": "home.announcement.data-release-mailing-list",
         "title": "Data Release Mailing List",
         "announcement_type": "feature",
+        "category": "Feature",
         "announcement_date": "2026-08-27",
         "body": "<span>The SMaHT Data Portal now supports <b>monthly email notifications</b> for new data releases. To subscribe, visit your <CurrentUserProfileLink session={session} /> after logging in.</span>",
         "options": {
@@ -20,6 +21,7 @@
         "identifier": "home.announcement.new-access-regulation",
         "title": "New Access Regulation",
         "announcement_type": "warning",
+        "category": "Policy",
         "announcement_date": "2026-03-30",
         "body": "<span>Due to new data access regulations, all SMaHT Data Portal users <b>MUST</b> use an institutional email address to login to the Data Portal. <br /><br />Gmail, yahoo, hotmail, and other free email accounts will be prohibited from accessing the Data Portal effective 4/1/26.</span>",
         "options": {
@@ -37,7 +39,8 @@
         "identifier": "home.announcement.data-retraction-2025-12-11",
         "title": "Data Retraction",
         "announcement_type": "warning",
-        "body": "<span>Illumina bulk WGS data were retracted for production donor samples; SMHT001-3A, SMHT005-3AF, SMHT007-3A, and SMHT022-3A, due to data duplication.</span><div class=\"footer\"><span><a href=\"/retracted-files\">See Full List</a></span></div>",
+        "category": "Data Retraction",
+        "body": "<span>Illumina bulk WGS data were retracted for production donor samples; SMHT001-3A, SMHT005-3AF, SMHT007-3A, and SMHT022-3A, due to data duplication.</span>",
         "options": {
             "filetype": "html"
         },
@@ -47,15 +50,18 @@
         "consortia": [
             "358aed10-9b9d-4e26-ab84-4bd162da182b"
         ],
-        "publish_at": "2025-12-11T10:55:59-05:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
+        "publish_at": "2025-12-11",
+        "expire_at": "2026-05-28",
         "announcement_date": "2025-12-11",
-        "featured": false
+        "featured": false,
+        "cta_label": "See Full List",
+        "cta_url": "/retracted-files"
     },
     {
         "identifier": "home.announcement.bam-tag-change",
         "title": "Attention: BAM change",
         "announcement_type": "info",
+        "category": "Data Release",
         "body": "<span>As of July 8, 2025, DAC will release BAM files without the BI and BD tags, which were originally added after base quality recalibration (BQSR).</span>",
         "options": {
             "filetype": "html"
@@ -66,8 +72,8 @@
         "consortia": [
             "358aed10-9b9d-4e26-ab84-4bd162da182b"
         ],
-        "publish_at": "2025-07-28T09:36:24-04:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
+        "publish_at": "2025-07-28",
+        "expire_at": "2026-05-28",
         "announcement_date": "2025-07-23",
         "featured": false
     },
@@ -75,7 +81,8 @@
         "identifier": "home.announcement.data-retraction-2025-03-10",
         "title": "Data Retraction",
         "announcement_type": "warning",
-        "body": "<span>One WGS ONT PromethION 24 BAM from COLO829-BLT50, <a href=\"/output-files/beca52fb-ad5b-4eaa-832a-2929c7bf7577/\">SMAFIPHR8QOG</a>, has been retracted due to sample swap.</span><div class=\"footer\"><span><a href=\"/retracted-files\">See Full List</a></span></div>",
+        "category": "Data Retraction",
+        "body": "<span>One WGS ONT PromethION 24 BAM from COLO829-BLT50, <a href=\"/output-files/beca52fb-ad5b-4eaa-832a-2929c7bf7577/\">SMAFIPHR8QOG</a>, has been retracted due to sample swap.</span>",
         "options": {
             "filetype": "html"
         },
@@ -85,15 +92,18 @@
         "consortia": [
             "358aed10-9b9d-4e26-ab84-4bd162da182b"
         ],
-        "publish_at": "2025-03-06T17:00:43-05:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
+        "publish_at": "2025-03-06",
+        "expire_at": "2026-05-28",
         "announcement_date": "2025-03-10",
-        "featured": false
+        "featured": false,
+        "cta_label": "See Full List",
+        "cta_url": "/retracted-files"
     },
     {
         "identifier": "home.announcement.interactive-qc-assessment",
         "title": "New Features",
         "announcement_type": "info",
+        "category": "Feature",
         "body": "<span>Explore the <a href=\"/qc-metrics\">Interactive QC Assessment</a> page for data on the portal.</span>",
         "options": {
             "filetype": "html"
@@ -104,8 +114,8 @@
         "consortia": [
             "358aed10-9b9d-4e26-ab84-4bd162da182b"
         ],
-        "publish_at": "2025-01-24T16:53:56-05:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
+        "publish_at": "2025-01-24",
+        "expire_at": "2026-05-28",
         "announcement_date": "2025-01-25",
         "featured": false
     },
@@ -113,6 +123,7 @@
         "identifier": "home.announcement.benchmarking-consortium-access",
         "title": "Attention Users",
         "announcement_type": "warning",
+        "category": "Policy",
         "body": "The V1 Benchmarking data portal will be open to SMaHT consortium members only at this time.",
         "options": {
             "filetype": "html"
@@ -123,14 +134,15 @@
         "consortia": [
             "358aed10-9b9d-4e26-ab84-4bd162da182b"
         ],
-        "publish_at": "2024-09-27T15:57:30-04:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
+        "publish_at": "2024-09-27",
+        "expire_at": "2026-05-28",
         "featured": false
     },
     {
         "identifier": "home.announcement.data-related-news",
         "title": "Data-related news",
         "announcement_type": "info",
+        "category": "Data Release",
         "body": "<ul><li>The raw sequence files, i.e. unaligned BAM and FASTQ, and the data from the benchmarking tissue samples that were not distributed by TPC will be available upon request at this time (through Globus).</li><li>The SMaHT Data Portal, V1 Benchmarking release, now makes benchmarking data available for download for authenticated consortium members. Users can continue to obtain the access keys for metadata submission.</li></ul>",
         "options": {
             "filetype": "html"
@@ -141,14 +153,15 @@
         "consortia": [
             "358aed10-9b9d-4e26-ab84-4bd162da182b"
         ],
-        "publish_at": "2025-01-23T11:22:02-05:00",
-        "expire_at": "2026-05-28T14:08:13-04:00",
+        "publish_at": "2025-01-23",
+        "expire_at": "2026-05-28",
         "featured": false
     },
     {
         "identifier": "home.announcement.benchmarking-raw-data-access",
         "title": "Portal Update",
         "announcement_type": "info",
+        "category": "Data Release",
         "body": "The raw sequence files, i.e. unaligned BAM and FASTQ, and the data from the benchmarking tissue samples that were not distributed by TPC will be available upon request at this time (through Globus).",
         "options": {
             "filetype": "html"
@@ -159,14 +172,15 @@
         "consortia": [
             "358aed10-9b9d-4e26-ab84-4bd162da182b"
         ],
-        "publish_at": "2024-09-27T15:57:30-04:00",
-        "expire_at": "2025-01-23T11:22:02-05:00",
+        "publish_at": "2024-09-27",
+        "expire_at": "2025-01-23",
         "featured": false
     },
     {
         "identifier": "home.announcement.benchmarking-release",
         "title": "New Features",
         "announcement_type": "feature",
+        "category": "Data Release",
         "body": "The SMaHT Data Portal, V1 Benchmarking release, now makes benchmarking data available for download for authenticated consortium members. Users can continue to obtain the access keys for metadata submission.",
         "options": {
             "filetype": "html"
@@ -177,8 +191,8 @@
         "consortia": [
             "358aed10-9b9d-4e26-ab84-4bd162da182b"
         ],
-        "publish_at": "2024-09-27T15:57:30-04:00",
-        "expire_at": "2025-01-23T11:22:02-05:00",
+        "publish_at": "2024-09-27",
+        "expire_at": "2025-01-23",
         "featured": false
     }
 ]

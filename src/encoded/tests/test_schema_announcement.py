@@ -33,11 +33,13 @@ def test_announcement_schedule_patch_validation(testapp, announcement):
     """An edit to just one bound must validate against the stored other bound."""
     patch_item(testapp, {
         'section_type': 'Announcement',
-        'publish_at': '2026-12-22T12:00:00Z',
-        'expire_at': '2026-12-23T12:00:00Z',
+        'publish_at': '2026-12-22',
+        'expire_at': '2026-12-23',
     }, announcement['uuid'])
-    patch_item(testapp, {'publish_at': '2026-12-24T12:00:00Z'}, announcement['uuid'], status=422)
-    patch_item(testapp, {'expire_at': '2026-12-21T12:00:00Z'}, announcement['uuid'], status=422)
+    patch_item(testapp, {'publish_at': '2026-12-24'}, announcement['uuid'], status=422)
+    patch_item(testapp, {'expire_at': '2026-12-21'}, announcement['uuid'], status=422)
+    # Dates only: times and timezones are not accepted.
+    patch_item(testapp, {'expire_at': '2026-12-23T12:00:00Z'}, announcement['uuid'], status=422)
 
 
 def test_calendar_publication_dates_can_be_saved_and_edited(testapp, announcement):
