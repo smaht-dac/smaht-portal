@@ -22,6 +22,7 @@ import {
     useDonorTableFilters,
     NoMatchingDonorsRow,
     useScrollToHighlightedReport,
+    useOpenFirstReportOnce,
     useResizableColumns,
     useDonorClinicalInfo,
     ClinicalInfoHeaderInfo,
@@ -325,6 +326,7 @@ export default function BrainPathologyReportsTable({
     const { filteredRows, filterBar } = useDonorTableFilters(rows, highlightedReportId, {
         expandedDonorUuids,
         onSetExpandedDonors,
+        clinicalInfo,
     });
 
     // Histology Images isn't sortable -- it's a link/count.
@@ -338,11 +340,13 @@ export default function BrainPathologyReportsTable({
     });
 
     useScrollToHighlightedReport(highlightedReportId, expandedDonorUuids);
+    useOpenFirstReportOnce(sortedRows, expandedDonorUuids, onToggleDonor);
 
-    // Donor ID, Age, Sex, [Clinical Info], Autolysis, Findings, Staining,
-    // Histology Images.
+    // Donor ID, Age, Sex, Autolysis, Findings, [Clinical Info], Staining,
+    // Histology Images (Clinical Info after Findings, per design review
+    // 2026-12).
     const { colgroup, renderResizeHandle } = useResizableColumns(
-        showClinicalInfo ? [14, 6, 7, 10, 11, 20, 18, 14] : [15, 7, 8, 12, 22, 22, 14]
+        showClinicalInfo ? [12, 6, 7, 11, 22, 10, 18, 14] : [13, 7, 8, 12, 24, 22, 14]
     );
     const columnCount = showClinicalInfo ? 8 : 7;
 
@@ -354,12 +358,6 @@ export default function BrainPathologyReportsTable({
         renderSortableHeader('donorId', 'Donor ID'),
         renderSortableHeader('age', 'Age'),
         renderSortableHeader('sex', 'Sex'),
-        showClinicalInfo ? (
-            <>
-                Clinical Info
-                <ClinicalInfoHeaderInfo />
-            </>
-        ) : null,
         <>
             {renderSortableHeader('autolysisScore', 'Autolysis')}
             <AutolysisHeaderInfo />
@@ -368,6 +366,12 @@ export default function BrainPathologyReportsTable({
             {renderSortableHeader('findings', 'Unexpected/Pathologic Finding')}
             <FindingsHeaderInfo isBrain />
         </>,
+        showClinicalInfo ? (
+            <>
+                Clinical Info
+                <ClinicalInfoHeaderInfo />
+            </>
+        ) : null,
         renderSortableHeader('staining', 'Neuropathology Staining'),
         'Histology Images',
     ].filter((header) => header !== null);
@@ -402,17 +406,12 @@ export default function BrainPathologyReportsTable({
                                     aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${donorLabel} pathology report`}
                                     // eslint-disable-next-line react/jsx-no-bind
                                     onClick={() => onToggleDonor(d.uuid)}>
-                                    <i className={`icon fas ${isExpanded ? 'icon-minus' : 'icon-plus'}`} />
+                                    <i className={`icon ${isExpanded ? 'icon-circle-minus' : 'icon-circle-plus'}`} />
                                 </button>
                                 {donorHref ? <a href={donorHref}>{donorLabel}</a> : donorLabel}
                             </td>
                             <td>{getDisplayText(formatDonorAge(d.age))}</td>
                             <td>{getDisplayText(d.sex)}</td>
-                            {showClinicalInfo ? (
-                                <td>
-                                    <ClinicalInfoIcons info={clinicalInfo[d.protected_donor?.uuid]} />
-                                </td>
-                            ) : null}
                             <td className={enableConditionalColor ? getAutolysisScoreCellClass(autolysisScore) : ''}>
                                 {getDisplayText(autolysisScore)}
                             </td>
@@ -436,6 +435,11 @@ export default function BrainPathologyReportsTable({
                                     <span className="text-muted-placeholder">No</span>
                                 )}
                             </td>
+                            {showClinicalInfo ? (
+                                <td>
+                                    <ClinicalInfoIcons info={clinicalInfo[d.protected_donor?.uuid]} />
+                                </td>
+                            ) : null}
                             <td>
                                 {staining || <span className="text-muted-placeholder">n/a</span>}
                             </td>

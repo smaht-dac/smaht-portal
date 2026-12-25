@@ -89,6 +89,9 @@ const DIMMED_PLACEHOLDER_STYLES = {
 // Its slice numbers are sized against it, since the whole SVG is scaled down
 // to fit and a plain 12px label would shrink to an unreadable ~4px.
 const MINI_CANVAS_WIDTH_PX = 332;
+// Frozen popover: the mini sits under the core plate at ~80% of the column
+// (design review 2026-12) -- .aliquot-frozen-visuals in _item-pages.scss.
+const MINI_CANVAS_WIDTH_FROZEN_PX = 266;
 const MINI_SLICE_LABEL_PX = 12;
 // A 3-digit label ("004") is ~1.6em wide in the mini's label font (weight
 // 500, see .aliquot-visualization--mini) -- the numbers shrink (all together)
@@ -311,12 +314,16 @@ export default function AliquotVisualization({
     // is left out without it.
     tissueCodeLabels = null,
     histologyImageIdsByReportId = null,
+    // Optional { reportId: number } -- see TissueTypeView.js.
+    findingCountByReportId = null,
     // Read-only mini copy (the slice popovers' "where is this slice" view):
     // slice numbers only (no dimension arrows, cm labels, click targets or
     // popover) -- only `highlightedSliceIndex` keeps its color, the rest is
     // flat grey.
     readOnly = false,
     highlightedSliceIndex = null,
+    // readOnly only: the mini's rendered width, which its labels are sized for.
+    miniCanvasWidthPx = MINI_CANVAS_WIDTH_PX,
 }) {
     const [selectedSliceIndex, setSelectedSliceIndex] = useState(null);
     const [selectedTarget, setSelectedTarget] = useState(null);
@@ -581,7 +588,7 @@ export default function AliquotVisualization({
     // In SVG units (text and slices scale together): MINI_SLICE_LABEL_PX on
     // screen, or smaller if needed to fit the narrowest slice.
     const miniSliceLabelFontSize = Math.min(
-        (MINI_SLICE_LABEL_PX * viewBoxWidth) / MINI_CANVAS_WIDTH_PX,
+        (MINI_SLICE_LABEL_PX * viewBoxWidth) / miniCanvasWidthPx,
         ...geometry.map((slice) => slice.widthPx * MINI_SLICE_LABEL_MAX_EM_PER_WIDTH)
     );
     const {
@@ -629,6 +636,9 @@ export default function AliquotVisualization({
                 className="aliquot-visualization--mini"
                 readOnly
                 highlightedSliceIndex={selectedSliceIndex}
+                miniCanvasWidthPx={
+                    selectedSlice.type === 'yellow' ? MINI_CANVAS_WIDTH_FROZEN_PX : MINI_CANVAS_WIDTH_PX
+                }
             />
         ) : null;
     const selectedFrozenCorePositions =
@@ -773,6 +783,15 @@ export default function AliquotVisualization({
         <div className={'aliquot-visualization' + (className ? ` ${className}` : '')}>
             {title && !readOnly ? <div className="aliquot-title">{title}</div> : null}
             <div className="aliquot-canvas-wrap">
+                {/* Height/depth are one shared box-level dimension, identical
+                    for every slice, so they're stated once in the canvas's
+                    top-left corner (designer review 2026-12) rather than in
+                    the legend or in each slice's popover. */}
+                {showLegend && !readOnly ? (
+                    <div className="aliquot-dimensions-note">
+                        Height {heightCm} cm &middot; Depth {depthCm} cm
+                    </div>
+                ) : null}
                 <svg
                     className="aliquot-canvas"
                     // These attributes give the svg an intrinsic size/aspect
@@ -1090,6 +1109,7 @@ export default function AliquotVisualization({
                                             onPathologyReportClick={onPathologyReportClick}
                                             tissueCodeLabels={tissueCodeLabels}
                                             histologyImageIdsByReportId={histologyImageIdsByReportId}
+                                            findingCountByReportId={findingCountByReportId}
                                             positionViz={positionViz}
                                         />
                                     ) : (
@@ -1102,6 +1122,7 @@ export default function AliquotVisualization({
                                             onPathologyReportClick={onPathologyReportClick}
                                             tissueCodeLabels={tissueCodeLabels}
                                             histologyImageIdsByReportId={histologyImageIdsByReportId}
+                                            findingCountByReportId={findingCountByReportId}
                                             positionViz={positionViz}
                                         />
                                     )}
@@ -1121,14 +1142,10 @@ export default function AliquotVisualization({
                             />
                             <span>
                                 <strong>{styles.label}</strong>
-                                {key === 'pink'
-                                    ? ' = 0.5-1 cm width (default)'
-                                    : ' = 1-2 cm width (default)'}
+                                {key === 'pink' ? ' = 0.5-1 cm' : ' = 1-2 cm'}
                             </span>
                         </div>
                     ))}
-                    {/* Second line: no-data key, then the dimensions note. */}
-                    <div className="aliquot-legend-break" />
                     {/* Placeholder slices (template positions with no aliquot
                         yet). Their Fixed/Frozen greys differ only by a faint
                         tint, so one swatch stands for both. */}
@@ -1139,19 +1156,10 @@ export default function AliquotVisualization({
                                 style={{ backgroundColor: PLACEHOLDER_SLICE_STYLES.yellow.front }}
                             />
                             <span>
-                                <strong>Data not generated</strong>
+                                <strong>No data</strong>
                             </span>
                         </div>
                     ) : null}
-                    {/* Height/depth are one shared box-level dimension (see
-                        `dimensions`), identical for every slice regardless of
-                        type, so they're stated once here rather than repeated
-                        in each slice's own popover. */}
-                    <div className="aliquot-legend-item aliquot-legend-dimensions">
-                        <span>
-                            Height {heightCm} cm &middot; Depth {depthCm} cm
-                        </span>
-                    </div>
                 </div>
             ) : null}
         </div>
@@ -1172,8 +1180,10 @@ AliquotVisualization.propTypes = {
     onPathologyReportClick: PropTypes.func,
     tissueCodeLabels: PropTypes.arrayOf(PropTypes.string),
     histologyImageIdsByReportId: PropTypes.objectOf(PropTypes.arrayOf(PropTypes.string)),
+    findingCountByReportId: PropTypes.objectOf(PropTypes.number),
     readOnly: PropTypes.bool,
     highlightedSliceIndex: PropTypes.number,
+    miniCanvasWidthPx: PropTypes.number,
     dimensions: PropTypes.shape({
         heightCm: PropTypes.number,
         depthCm: PropTypes.number,

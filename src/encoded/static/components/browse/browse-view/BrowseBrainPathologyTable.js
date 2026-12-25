@@ -423,7 +423,17 @@ export function BrainFindingsTable({ tissueResults = [], donorHrefs = null, scop
     const [activeClass, setActiveClass] = useState(null);
     const handleEntryClick = (className) =>
         setActiveClass((prev) => (prev === className ? null : className));
-    const { selectedCell, selectCell, popoverRef, position } = useCellDetailPopover();
+    const { selectedCell, selectCell, closeCell, popoverRef, position } = useCellDetailPopover();
+    // Expand All (design review 2026-12): every reported reason shown inside
+    // its own cell at once (wider columns, taller rows) instead of one
+    // popover at a time; Collapse All returns to the compact cells.
+    const [isExpanded, setIsExpanded] = useState(false);
+    const hasAnyDescription = useMemo(
+        () => donors.some((donorId) =>
+            Array.from(donorFindings[donorId].values()).some((e) => e?.present && e.description)
+        ),
+        [donors, donorFindings]
+    );
 
     if (donors.length === 0) return <BrainPathologyEmptyState />;
 
@@ -436,10 +446,25 @@ export function BrainFindingsTable({ tissueResults = [], donorHrefs = null, scop
                         {/* Visible (not tooltip-only) hint that Present cells open
                             the reported reason -- the cell icon alone wasn't
                             read as clickable. Uses the same icon as the cells. */}
-                        <span className="tissue-heatmap-metric-hint">
-                            <i className="icon icon-fw icon-flag fas" aria-hidden="true" />
-                            Click a Present cell to read the reported reason
-                        </span>
+                        {isExpanded ? null : (
+                            <span className="tissue-heatmap-metric-hint">
+                                <i className="icon icon-fw icon-flag fas" aria-hidden="true" />
+                                Click a Present cell to read the reported reason
+                            </span>
+                        )}
+                        {hasAnyDescription ? (
+                            <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary tissue-heatmap-expand-all"
+                                aria-pressed={isExpanded}
+                                // eslint-disable-next-line react/jsx-no-bind
+                                onClick={() => {
+                                    closeCell();
+                                    setIsExpanded((prev) => !prev);
+                                }}>
+                                {isExpanded ? 'Collapse All' : 'Expand All'}
+                            </button>
+                        ) : null}
                         <BrainTableScopeNote note={scopeNote} />
                     </div>
                     <FixedScoreLegend
@@ -455,7 +480,11 @@ export function BrainFindingsTable({ tissueResults = [], donorHrefs = null, scop
                 </MetricDescriptionNote>
             </div>
             <div className={'tissue-heatmap-table-wrap' + (selectedCell ? ' has-selected-cell' : '')}>
-                <table className="tissue-heatmap-table tissue-heatmap-metric-table">
+                <table
+                    className={
+                        'tissue-heatmap-table tissue-heatmap-metric-table' +
+                        (isExpanded ? ' is-findings-expanded' : '')
+                    }>
                     <thead>
                         <tr>
                             <th className="tissue-heatmap-metric-donor-header">Donor ID</th>
@@ -489,6 +518,7 @@ export function BrainFindingsTable({ tissueResults = [], donorHrefs = null, scop
                                         const scoreClass = getBrainFindingScoreClass(value);
                                         const isDimmed = activeClass && scoreClass !== activeClass;
                                         const hasDescription = !!(entry?.present && entry.description);
+                                        const isClickable = hasDescription && !isExpanded;
                                         const isSelected =
                                             selectedCell?.rowIndex === rowIndex &&
                                             selectedCell?.columnIndex === columnIndex;
@@ -499,10 +529,11 @@ export function BrainFindingsTable({ tissueResults = [], donorHrefs = null, scop
                                                     `tissue-heatmap-cell ${scoreClass}` +
                                                     (value === null ? ' is-empty' : '') +
                                                     (isDimmed ? ' is-band-dimmed' : '') +
-                                                    (hasDescription ? ' has-finding-description' : '') +
+                                                    (isClickable ? ' has-finding-description' : '') +
+                                                    (hasDescription && isExpanded ? ' is-description-shown' : '') +
                                                     (isSelected ? ' is-selected' : '')
                                                 }
-                                                onClick={hasDescription
+                                                onClick={isClickable
                                                     ? (event) => selectCell(event.currentTarget, {
                                                         rowIndex, columnIndex,
                                                         donor: donorId, category, description: entry.description,
@@ -517,7 +548,12 @@ export function BrainFindingsTable({ tissueResults = [], donorHrefs = null, scop
                                                     <i className="icon icon-fw icon-flag fas tissue-heatmap-finding-flag" aria-hidden="true" />
                                                 ) : null}
                                                 {formatBrainFinding(value)}
-                                                {hasDescription ? (
+                                                {hasDescription && isExpanded ? (
+                                                    <span className="tissue-heatmap-finding-description-text">
+                                                        {entry.description}
+                                                    </span>
+                                                ) : null}
+                                                {isClickable ? (
                                                     <i
                                                         className={
                                                             'icon icon-fw fas tissue-heatmap-finding-description-icon ' +

@@ -1,6 +1,6 @@
 'use strict';
 
-import React from 'react';
+import React, { useState } from 'react';
 
 // "UWSC GCC" -> "UWSC" -- every real submission center name ends in its
 // role suffix (see helpers.js's isTpcSubmissionCenter), which is just noise
@@ -10,7 +10,7 @@ export const formatCenterName = (center) => (center ? center.replace(/\s*GCC$/, 
 // The Core / Data / Data Gen. table shared by the Frozen solid-tissue popover
 // (FrozenAliquotPopoverBody.js) and the non-solid one
 // (NonSolidAliquotVisualization.js) -- in both, one row is one real
-// TissueSample. `rowLabel` names the first column: "Core" for solid tissue
+// TissueSample. `rowLabel` names the first column: "Core ID" for solid tissue
 // (a physical core at a plate position), "Sample" for non-solid, where a row
 // is a share of one tube's material sent to a GCC, not a core.
 //
@@ -29,9 +29,12 @@ export default function AliquotCoreTable({
     hoveredKey = null,
     onHoverKey = null,
     emptyMessage = null,
-    rowLabel = 'Core',
+    rowLabel = 'Core ID',
     showSize = true,
 }) {
+    // The last row clicked keeps its hover colors (design review 2026-12),
+    // so it stays clear which core's files were just opened.
+    const [selectedKey, setSelectedKey] = useState(null);
     return (
         <div className="aliquot-detail-table-scroll">
             <table className="aliquot-detail-table is-frozen">
@@ -66,6 +69,7 @@ export default function AliquotCoreTable({
                         // read as misleading.
                         const handleRowClick = row.coreHref
                             ? (event) => {
+                                setSelectedKey(row.key);
                                 if (event.target.closest('a')) return;
                                 window.open(row.coreHref, '_blank', 'noopener,noreferrer');
                             }
@@ -75,6 +79,7 @@ export default function AliquotCoreTable({
                                 key={row.key}
                                 className={
                                     (hoverKey === hoveredKey ? 'is-hovered' : '') +
+                                    (row.key === selectedKey ? ' is-selected' : '') +
                                     (row.coreHref ? ' is-clickable' : '')
                                 }
                                 onClick={handleRowClick}
@@ -123,9 +128,13 @@ export default function AliquotCoreTable({
                                         row.centerLabel
                                     )}
                                 </td>
-                                {/* Shown on hover: the row leads to its data. */}
+                                {/* Shown on hover: the row leads to its files. */}
                                 <td className="aliquot-detail-arrow-cell" aria-hidden="true">
-                                    {row.coreHref ? <i className="icon icon-arrow-right fas" /> : null}
+                                    {row.coreHref ? (
+                                        <span className="aliquot-detail-arrow-label">
+                                            View files <i className="icon icon-arrow-right fas" />
+                                        </span>
+                                    ) : null}
                                 </td>
                             </tr>
                         );

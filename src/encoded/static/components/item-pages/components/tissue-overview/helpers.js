@@ -160,6 +160,38 @@ const ANATOMY_ICON_BY_INTERNAL_CODE = {
     BRHR: 'Brain.svg',
 };
 
+// v2 icon set (designer, 2026-12): "<TPC> - <Name>, Filled|Outline.svg" in
+// anatomy-icons/v2. Outline on Browse by Tissue's tissue cards/bubbles;
+// Filled on the Sample Count popovers and the Tissue Overview page (design
+// review 2026-12). Tissues with no v2 icon (plain Brain/Colon, Adipose, Cell
+// Line Mixture) keep the v1 icon above.
+const ANATOMY_ICON_V2_BY_INTERNAL_CODE = {
+    BLOO: '3A - Whole Blood',
+    BUCC: '3B - Buccal Swab',
+    ESOP: '3C - Esophagus',
+    COAS: '3E - Colon, Asc',
+    CODS: '3G - Colon, Desc',
+    LIVR: '3I - Liver',
+    ADGL: '3K - Adrenal Gland, L',
+    ADGR: '3M - Adrenal Gland, R',
+    AORT: '3O - Aorta',
+    LUNG: '3Q - Lung',
+    HART: '3S - Heart',
+    TESL: '3U - Testis, L',
+    TESR: '3W - Testis, R',
+    OVAL: '3Y - Ovary, L',
+    OVAR: '3AA - Ovary, R',
+    FBRO: '3AC - Fibroblast',
+    SKSE: '3AD - Skin, Calf',
+    SKNE: '3AF - Skin, Abdomen',
+    MUSC: '3AH - Muscle',
+    BRFL: '3AK - Brain, Frontal Lobe',
+    BRTL: '3AL - Brain, Temporal Lobe',
+    BRCE: '3AM - Brain, Cerebellum',
+    BRHL: '3AN - Brain, Hippocampus, L',
+    BRHR: '3AO - Brain, Hippocampus, R',
+};
+
 // Fallback for tissue_type values with no TPC code prefix (e.g. plain
 // "Brain", "Colon") that getTissueInternalCodeFromFacetTerm can't resolve.
 const ANATOMY_ICON_BY_TISSUE_NAME = {
@@ -175,10 +207,16 @@ const ANATOMY_ICON_BY_TISSUE_NAME = {
 // Overview header icon reflects the actual tissue instead of always
 // showing the generic lungs glyph. Returns null (caller falls back to the
 // generic icon) when the tissue_type doesn't match a known icon.
-export const getTissueIconSrc = (tissueTypeValue) => {
+// `variant`: 'filled' (default) or 'outline' -- see ANATOMY_ICON_V2_BY_INTERNAL_CODE.
+export const getTissueIconSrc = (tissueTypeValue, variant = 'filled') => {
     const raw = String(tissueTypeValue || '').trim();
     if (!raw) return null;
     const internalCode = getTissueInternalCodeFromFacetTerm(raw);
+    const v2Name = internalCode && ANATOMY_ICON_V2_BY_INTERNAL_CODE[internalCode];
+    if (v2Name) {
+        const v2File = `${v2Name}, ${variant === 'outline' ? 'Outline' : 'Filled'}.svg`;
+        return `/static/img/anatomy-icons/v2/${encodeURIComponent(v2File)}`;
+    }
     const filename =
         (internalCode && ANATOMY_ICON_BY_INTERNAL_CODE[internalCode]) ||
         ANATOMY_ICON_BY_TISSUE_NAME[raw.split(' - ').pop().split(',')[0].trim().toLowerCase()] ||
@@ -692,11 +730,20 @@ export function PathologyOutcomeBadge({ outcome, unacceptableDescription }) {
 // below/above; `tether: false` lets the popover slide along the edge to stay
 // inside the viewport even if that means sitting over the slice it belongs
 // to, and `altAxis` does the same vertically for a popover taller than the
-// room above/below its target.
+// room above/below its target. `arrow` padding keeps the arrow clear of the
+// rounded corners -- it's clamped to the popover's own edge rather than
+// poking past it when the popover slides away from its slice (design review
+// 2026-12).
+// `enabled: true` on flip is required: react-bootstrap's Overlay seeds the
+// flip modifier with `enabled: !!flip` (its own `flip` prop, unset here) and
+// only spreads our options over it, so without it the popover never left
+// 'right' and, with no room there, got pushed over its own slice with the
+// arrow pointing away from it.
 export const ALIQUOT_POPOVER_POPPER_CONFIG = {
     modifiers: [
-        { name: 'flip', options: { fallbackPlacements: ['left', 'bottom', 'top'] } },
+        { name: 'flip', enabled: true, options: { fallbackPlacements: ['left', 'bottom', 'top'] } },
         { name: 'preventOverflow', options: { tether: false, altAxis: true, padding: 8 } },
+        { name: 'arrow', options: { padding: 14 } },
     ],
 };
 

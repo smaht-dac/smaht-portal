@@ -1,6 +1,6 @@
 'use strict';
 
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { AliquotInfoCard, PathologyOutcomeBadge, hexToRgba, isTpcSubmissionCenter, openPathologyReport } from './helpers';
 import AliquotCoreTable, { formatCenterName } from './AliquotCoreTable';
 
@@ -60,6 +60,9 @@ function getSortedPathologyReportItems(entries) {
             });
         });
 }
+
+// "1 Finding" / "3 Findings" (as in the mockup and the main table's chip) -- this aliquot's own report only.
+const formatFindingCount = (count) => `${count} ${count === 1 ? 'Finding' : 'Findings'}`;
 
 // A report's histology image(s): the image itself when there's one, else
 // the HistologyImage search for that report. Stops the click there so the
@@ -231,6 +234,7 @@ export function FixedSamplesTable({
     entries,
     onPathologyReportClick = null,
     histologyImageIdsByReportId = null,
+    findingCountByReportId = null,
     selectedExternalId = null,
 }) {
     const pathologyItems = getSortedPathologyReportItems(entries);
@@ -241,7 +245,7 @@ export function FixedSamplesTable({
             <table className="aliquot-detail-table is-fixed">
                 <thead>
                     <tr>
-                        <th>Fixed Sample</th>
+                        <th>Fixed Sample ID</th>
                         <th>Outcome</th>
                         <th>Path Report</th>
                         {showHistology ? <th className="aliquot-detail-histology-cell">Histology</th> : null}
@@ -285,7 +289,9 @@ export function FixedSamplesTable({
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             title={item.title || undefined}>
-                                            {item.accession || 'View report'}
+                                            {typeof findingCountByReportId?.[item.href] === 'number'
+                                                ? formatFindingCount(findingCountByReportId[item.href])
+                                                : item.accession || 'View report'}
                                         </a>
                                     ) : (
                                         <span className="aliquot-detail-na">No report yet</span>
@@ -311,6 +317,54 @@ export function FixedSamplesTable({
     );
 }
 
+// The light-green band from the core plate's bottom edge down to the open
+// slice's top face in the mini block below it -- shows the cores coming out
+// of that aliquot (design review 2026-12 mockup). Measured after layout: an
+// absolutely positioned SVG behind the plate and the mini, so the mini's own
+// opaque slices cover it everywhere except around the open slice.
+function useCoreGradientPoints(containerRef, deps) {
+    const [points, setPoints] = useState(null);
+    useLayoutEffect(() => {
+        const container = containerRef.current;
+        if (!container) return undefined;
+        const measure = () => {
+            const plate = container.querySelector('.aliquot-visual-grid');
+            // The front face's top edge, not the 3D top face: the top face
+            // is skewed back over the neighbouring slice, so ending there
+            // made the gradient point at two slices at once.
+            const face = container.querySelector('.aliquot-visualization--mini .aliquot-slice.is-selected .slice-front');
+            if (!plate || !face) {
+                setPoints(null);
+                return;
+            }
+            const box = container.getBoundingClientRect();
+            const p = plate.getBoundingClientRect();
+            const f = face.getBoundingClientRect();
+            const x = (value) => Math.round(value - box.left);
+            const y = (value) => Math.round(value - box.top);
+            setPoints({
+                width: Math.round(box.width),
+                height: Math.round(box.height),
+                polygon: [
+                    [x(p.left), y(p.bottom)],
+                    [x(p.right), y(p.bottom)],
+                    [x(f.right), y(f.top)],
+                    [x(f.left), y(f.top)],
+                ].map((pair) => pair.join(',')).join(' '),
+            });
+        };
+        measure();
+        // The popover is positioned (and may resize) after its first paint.
+        const frame = window.requestAnimationFrame(measure);
+        window.addEventListener('resize', measure);
+        return () => {
+            window.cancelAnimationFrame(frame);
+            window.removeEventListener('resize', measure);
+        };
+    }, deps);
+    return points;
+}
+
 // Body of the (wide) popover a Frozen slice opens: the core plate + a small
 // donor/tissue/aliquot card on the left, and on the right a per-core
 // sequencing table and the linked Fixed samples' histology/pathology.
@@ -334,6 +388,7 @@ export default function FrozenAliquotPopoverBody({
     // Optional -- see AliquotVisualization.js's props of the same names.
     tissueCodeLabels = null,
     histologyImageIdsByReportId = null,
+    findingCountByReportId = null,
     // Optional read-only AliquotVisualization showing where this slice sits
     // in the block (AliquotVisualization.js passes it in).
     positionViz = null,
@@ -347,6 +402,8 @@ export default function FrozenAliquotPopoverBody({
         });
     });
     coreRows.sort((a, b) => a.corePosition.localeCompare(b.corePosition, undefined, { numeric: true }));
+    const visualsRef = useRef(null);
+    const gradient = useCoreGradientPoints(visualsRef, [slice, positionViz]);
     const coreTableRows = coreRows.map(({ corePosition, group, groupIndex }) => {
         const positionFilesHref = group.positionFilesHrefs[corePosition];
         return {
@@ -370,15 +427,36 @@ export default function FrozenAliquotPopoverBody({
     return (
         <div className="aliquot-detail-layout">
             <div className="aliquot-detail-left">
-                <div className="aliquot-popover-visual">
-                    <CorePlateGrid
-                        slice={slice}
-                        aliquotId={aliquotId}
-                        highlightedPositions={highlightedPositions}
-                        centerColors={centerColors}
-                        hoveredPosition={hoveredPosition}
-                        onHoverPosition={onHoverPosition}
-                    />
+                {/* Core plate above the aliquot block it came from, joined by
+                    a gradient, both ~80% of the column (design review
+                    2026-12). */}
+                <div className="aliquot-frozen-visuals" ref={visualsRef}>
+                    {gradient ? (
+                        <svg
+                            className="aliquot-core-gradient"
+                            width={gradient.width}
+                            height={gradient.height}
+                            aria-hidden="true">
+                            <defs>
+                                <linearGradient id="aliquot-core-gradient-fill" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#cfe89b" stopOpacity="0.6" />
+                                    <stop offset="100%" stopColor="#e3f3be" stopOpacity="0.15" />
+                                </linearGradient>
+                            </defs>
+                            <polygon points={gradient.polygon} fill="url(#aliquot-core-gradient-fill)" />
+                        </svg>
+                    ) : null}
+                    <div className="aliquot-popover-visual">
+                        <CorePlateGrid
+                            slice={slice}
+                            aliquotId={aliquotId}
+                            highlightedPositions={highlightedPositions}
+                            centerColors={centerColors}
+                            hoveredPosition={hoveredPosition}
+                            onHoverPosition={onHoverPosition}
+                        />
+                    </div>
+                    {positionViz}
                 </div>
                 <AliquotInfoCard
                     donorLabel={donorLabel}
@@ -387,7 +465,6 @@ export default function FrozenAliquotPopoverBody({
                     aliquotLabel={sequenceLabel}
                     tissueCodeLabels={tissueCodeLabels}
                 />
-                {positionViz}
             </div>
             <div className="aliquot-detail-right">
                 <section className="aliquot-detail-section">
@@ -409,6 +486,7 @@ export default function FrozenAliquotPopoverBody({
                         entries={slice?.associatedPathologyReports}
                         onPathologyReportClick={onPathologyReportClick}
                         histologyImageIdsByReportId={histologyImageIdsByReportId}
+                        findingCountByReportId={findingCountByReportId}
                     />
                 </section>
             </div>

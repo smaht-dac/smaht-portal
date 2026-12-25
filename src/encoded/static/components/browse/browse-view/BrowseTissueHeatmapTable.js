@@ -1824,6 +1824,13 @@ function renderCellDetailPopover({
     // The common single-value case has no such breakdown at all, so this is
     // its only place to show the value.
     const hasBreakdown = !!breakdownEntries;
+    // With a per-aliquot table below (only when aliquots differ), the cell's
+    // own value is the max across them: it moves up into the white section
+    // as "<metric> (Max)", laid out 2x2 -- Donor | <metric> (Max), Tissue |
+    // Subtype -- and the blue section keeps only the aliquot table (design
+    // review 2026-12).
+    const showMaxInPrimary = !!(aliquotEntries && !hasBreakdown);
+    const tissueValue = tissueLabel ?? formatTissueTypeLabel(tissueType);
     return (
         <div
             ref={popoverRef}
@@ -1834,23 +1841,46 @@ function renderCellDetailPopover({
             }
             style={style}>
             <div className="inner">
-                <div className="primary-row">
-                    <div className="field">
-                        <div className="label">Donor</div>
-                        <div className="value">{donor}</div>
-                    </div>
-                    <div className="field">
-                        <div className="label">Tissue</div>
-                        <div className="value">{tissueLabel ?? formatTissueTypeLabel(tissueType)}</div>
-                    </div>
-                    {subtypeLabel ? (
+                {showMaxInPrimary ? (
+                    <div className="primary-row is-grid">
                         <div className="field">
-                            <div className="label">Subtype</div>
-                            <div className="value">{subtypeLabel}</div>
+                            <div className="label">Donor</div>
+                            <div className="value">{donor}</div>
                         </div>
-                    ) : null}
-                </div>
-                {hasBreakdown ? (
+                        <div className="field">
+                            <div className="label">{metricLabel} (Max)</div>
+                            <div className="value">{formatValue(value)}</div>
+                        </div>
+                        <div className="field">
+                            <div className="label">Tissue</div>
+                            <div className="value">{tissueValue}</div>
+                        </div>
+                        {subtypeLabel ? (
+                            <div className="field">
+                                <div className="label">Subtype</div>
+                                <div className="value">{subtypeLabel}</div>
+                            </div>
+                        ) : null}
+                    </div>
+                ) : (
+                    <div className="primary-row">
+                        <div className="field">
+                            <div className="label">Donor</div>
+                            <div className="value">{donor}</div>
+                        </div>
+                        <div className="field">
+                            <div className="label">Tissue</div>
+                            <div className="value">{tissueValue}</div>
+                        </div>
+                        {subtypeLabel ? (
+                            <div className="field">
+                                <div className="label">Subtype</div>
+                                <div className="value">{subtypeLabel}</div>
+                            </div>
+                        ) : null}
+                    </div>
+                )}
+                {showMaxInPrimary ? null : hasBreakdown ? (
                     <>
                         {/* The metric name once, as this whole row's own
                             caption -- repeating it inside every single
@@ -2971,7 +3001,7 @@ export function SortableHeaderLabel({ label, sortDirection, onClick }) {
             type="button"
             className={'tissue-heatmap-sort-button' + (sortDirection ? ' is-active' : '')}
             onClick={onClick}>
-            {label}
+            <span className="tissue-heatmap-sort-label">{label}</span>
             <i
                 className={
                     'icon icon-fw fas tissue-heatmap-sort-icon' +

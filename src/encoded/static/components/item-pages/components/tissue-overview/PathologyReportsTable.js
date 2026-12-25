@@ -1,6 +1,6 @@
 'use strict';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { OverlayTrigger, Popover, PopoverBody, PopoverHeader } from 'react-bootstrap';
 import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import {
@@ -112,7 +112,7 @@ const getSummaryTissueLines = (entries) =>
 
 // Each present finding as its finding_type plus display text -- the
 // description when given (e.g. "Edema"), else just "Present".
-const getPresentFindings = (report) =>
+export const getPresentFindings = (report) =>
     (report?.pathologic_findings || [])
         .filter((entry) => entry?.finding_present === 'Yes' && entry.finding_type)
         .map((entry) => {
@@ -514,7 +514,7 @@ export function useResizableColumns(initialWidths) {
                 onClick={(event) => event.stopPropagation()}
             />
         ) : null;
-    return { colgroup, renderResizeHandle };
+    return { colgroup, renderResizeHandle, widths };
 }
 
 // Every donor's reports, keyed by donor uuid -- null while `reports` loads.
@@ -570,24 +570,48 @@ export function useSortableRows(rows, sortValueGetters) {
 const getRowHasFindings = ({ donorReports, findings }) =>
     donorReports && donorReports.length > 0 ? findings.length > 0 : null;
 
-// All | Yes | No button group, same look as the Donor Group one.
-const FilterButtonGroup = ({ label, ariaLabel, options, value, onChange }) => (
-    <div className="d-flex align-items-center gap-2">
-        <span className="text-muted small">{label}</span>
+// A connected button group with its name above it (design review 2026-12),
+// same segmented look as the Cohort chart's Tissue Type filter. Single
+// choice by default; `multiple` makes each button a toggle (`value` is then
+// an array of the selected option values).
+const FilterButtonGroup = ({ label, ariaLabel, options, value, onChange, multiple = false }) => (
+    <div className="pathology-table-filter-group">
+        <span className="pathology-table-filter-label">{label}</span>
         <div className="btn-group btn-group-sm" role="group" aria-label={ariaLabel}>
-            {options.map(({ value: optionValue, title }) => (
-                <button
-                    key={title}
-                    type="button"
-                    className={`btn ${value === optionValue ? 'btn-secondary' : 'btn-outline-secondary'}`}
-                    // eslint-disable-next-line react/jsx-no-bind
-                    onClick={() => onChange(optionValue)}>
-                    {title}
-                </button>
-            ))}
+            {options.map(({ value: optionValue, title, icon }) => {
+                const isActive = multiple ? value.includes(optionValue) : value === optionValue;
+                const handleClick = () => {
+                    if (!multiple) {
+                        onChange(optionValue);
+                        return;
+                    }
+                    onChange(isActive ? value.filter((v) => v !== optionValue) : [...value, optionValue]);
+                };
+                return (
+                    <button
+                        key={title}
+                        type="button"
+                        className={`btn ${isActive ? 'btn-secondary' : 'btn-outline-secondary'}`}
+                        aria-pressed={multiple ? isActive : undefined}
+                        // eslint-disable-next-line react/jsx-no-bind
+                        onClick={handleClick}>
+                        {icon ? <i className={`icon icon-${icon} fas`} aria-hidden="true" /> : null}
+                        {title}
+                    </button>
+                );
+            })}
         </div>
     </div>
 );
+
+// Clinical Information filter: the Clinical Info column's own icons, labeled
+// "Tobacco" (not "Smoking"). A toggle each; a donor matches when any selected
+// history is "Yes" -- only offered with protected access, like the column.
+const CLINICAL_FILTER_OPTIONS = [
+    { value: 'tobacco_use', title: 'Tobacco', icon: 'smoking' },
+    { value: 'alcohol_use', title: 'Alcohol', icon: 'wine-glass' },
+    { value: 'cancer_history', title: 'Cancer History', icon: 'ribbon' },
+];
 
 const FINDINGS_FILTER_OPTIONS = [
     { value: null, title: 'All' },
@@ -605,16 +629,22 @@ const FINDINGS_FILTER_OPTIONS = [
  * Reports button (`expandedDonorUuids` + `onSetExpandedDonors(uuids)`),
  * which acts on the rows the filters leave.
  */
-export function useDonorTableFilters(rows, highlightedReportId, { expandedDonorUuids, onSetExpandedDonors } = {}) {
+export function useDonorTableFilters(
+    rows,
+    highlightedReportId,
+    { expandedDonorUuids, onSetExpandedDonors, clinicalInfo = null } = {}
+) {
     const [query, setQuery] = useState('');
     const [donorGroup, setDonorGroup] = useState(null);
     const [hasFindings, setHasFindings] = useState(null);
+    const [clinicalFields, setClinicalFields] = useState([]);
 
     useEffect(() => {
         if (!highlightedReportId) return;
         setQuery('');
         setDonorGroup(null);
         setHasFindings(null);
+        setClinicalFields([]);
     }, [highlightedReportId]);
 
     const groups = useMemo(
@@ -627,10 +657,16 @@ export function useDonorTableFilters(rows, highlightedReportId, { expandedDonorU
         return rows.filter(({ donor: d }) => {
             if (text && !getDisplayText(d).toLowerCase().includes(text)) return false;
             return !donorGroup || (d?.donor_groups || []).includes(donorGroup);
-        }).filter((row) => hasFindings === null || getRowHasFindings(row) === hasFindings);
-    }, [rows, query, donorGroup, hasFindings]);
+        }).filter((row) => hasFindings === null || getRowHasFindings(row) === hasFindings)
+            .filter(({ donor: d }) => {
+                if (!clinicalInfo || clinicalFields.length === 0) return true;
+                const info = clinicalInfo[d?.protected_donor?.uuid] || {};
+                return clinicalFields.some((field) => info[field] === 'Yes');
+            });
+    }, [rows, query, donorGroup, hasFindings, clinicalInfo, clinicalFields]);
 
-    const isFiltered = !!query.trim() || !!donorGroup || hasFindings !== null;
+    const isFiltered =
+        !!query.trim() || !!donorGroup || hasFindings !== null || (!!clinicalInfo && clinicalFields.length > 0);
 
     // Rows with reports to open; "Close" once every one of them is open.
     const openableUuids = filteredRows
@@ -641,15 +677,18 @@ export function useDonorTableFilters(rows, highlightedReportId, { expandedDonorU
 
     const filterBar = (
         <div className="pathology-table-filters">
-            <input
-                type="search"
-                className="form-control form-control-sm"
-                placeholder="Search Donor ID"
-                aria-label="Search Donor ID"
-                value={query}
-                // eslint-disable-next-line react/jsx-no-bind
-                onChange={(e) => setQuery(e.target.value)}
-            />
+            <span className="pathology-table-search">
+                <i className="icon icon-search fas" aria-hidden="true" />
+                <input
+                    type="search"
+                    className="form-control form-control-sm"
+                    placeholder="Search Donor ID"
+                    aria-label="Search Donor ID"
+                    value={query}
+                    // eslint-disable-next-line react/jsx-no-bind
+                    onChange={(e) => setQuery(e.target.value)}
+                />
+            </span>
             {groups.length > 0 ? (
                 <FilterButtonGroup
                     label="Donor Group"
@@ -668,8 +707,20 @@ export function useDonorTableFilters(rows, highlightedReportId, { expandedDonorU
                 value={hasFindings}
                 onChange={setHasFindings}
             />
+            {clinicalInfo ? (
+                <FilterButtonGroup
+                    label="Clinical Information"
+                    ariaLabel="Filter donors by clinical information"
+                    options={CLINICAL_FILTER_OPTIONS}
+                    value={clinicalFields}
+                    onChange={setClinicalFields}
+                    multiple
+                />
+            ) : null}
             <span className="pathology-table-filter-count text-muted small">
-                {isFiltered ? `${filteredRows.length} of ${rows.length} donors` : `${rows.length} donors`}
+                {isFiltered
+                    ? `${filteredRows.length} of ${rows.length} donors`
+                    : `${rows.length} ${rows.length === 1 ? 'donor' : 'donors'}`}
             </span>
             {onSetExpandedDonors ? (
                 <button
@@ -698,6 +749,91 @@ export const NoMatchingDonorsRow = ({ colSpan }) => (
     </tbody>
 );
 
+// Opens the first donor row that has reports, once, as soon as reports load
+// -- shows readers what an expanded report holds and that rows expand
+// (design review 2026-12). Skipped if a row is already open (e.g. opened from
+// the aliquot diagram first); collapsing it afterwards is left alone.
+// Experimental, admin-only (same gating as BrowseTissueHeatmapTable's gear
+// panel): lets the designer compare open-report treatments live (design
+// review 2026-12 asked for options). The chosen key becomes a
+// `pathology-open-style-<key>` class on the Pathology Reports card; see
+// _item-pages.scss. In-memory only, resets on page load.
+export const OPEN_REPORT_STYLE_OPTIONS = [
+    { value: 'outline-wash', title: 'Outline + background' },
+    { value: 'wash', title: 'Background only' },
+    { value: 'bar', title: 'Left bar' },
+    { value: 'none', title: 'None' },
+];
+export const DEFAULT_OPEN_REPORT_STYLE = 'wash';
+
+export function OpenReportStyleSettings({ value, onChange }) {
+    const [isOpen, setIsOpen] = useState(false);
+    const containerRef = useRef(null);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        function handleOutsideEvent(event) {
+            if (event.type === 'keydown' && event.key !== 'Escape') return;
+            if (event.type === 'mousedown' && containerRef.current?.contains(event.target)) {
+                return;
+            }
+            setIsOpen(false);
+        }
+        document.addEventListener('mousedown', handleOutsideEvent);
+        document.addEventListener('keydown', handleOutsideEvent);
+        return () => {
+            document.removeEventListener('mousedown', handleOutsideEvent);
+            document.removeEventListener('keydown', handleOutsideEvent);
+        };
+    }, [isOpen]);
+
+    return (
+        <div className="tissue-heatmap-admin-settings pathology-open-style-settings" ref={containerRef}>
+            <button
+                type="button"
+                className="tissue-heatmap-admin-settings-toggle"
+                // eslint-disable-next-line react/jsx-no-bind
+                onClick={() => setIsOpen((prev) => !prev)}
+                aria-expanded={isOpen}
+                title="Admin display settings (this page view only)">
+                <i className="icon icon-fw icon-gear fas" />
+            </button>
+            {isOpen ? (
+                <div className="tissue-heatmap-admin-settings-panel">
+                    <p className="tissue-heatmap-admin-settings-label">Open report style</p>
+                    {OPEN_REPORT_STYLE_OPTIONS.map((option) => (
+                        <label key={option.value} className="tissue-heatmap-admin-settings-checkbox-row">
+                            <input
+                                type="radio"
+                                name="pathology-open-report-style"
+                                checked={value === option.value}
+                                // eslint-disable-next-line react/jsx-no-bind
+                                onChange={() => onChange(option.value)}
+                            />
+                            {option.title}
+                        </label>
+                    ))}
+                </div>
+            ) : null}
+        </div>
+    );
+}
+
+export function useOpenFirstReportOnce(sortedRows, expandedDonorUuids, onToggleDonor) {
+    const hasOpened = useRef(false);
+    useEffect(() => {
+        if (hasOpened.current) return;
+        if (expandedDonorUuids.size > 0) {
+            hasOpened.current = true;
+            return;
+        }
+        const firstWithReports = sortedRows.find(({ donorReports }) => donorReports && donorReports.length > 0);
+        if (!firstWithReports) return;
+        hasOpened.current = true;
+        onToggleDonor(firstWithReports.donor.uuid);
+    }, [sortedRows, expandedDonorUuids, onToggleDonor]);
+}
+
 // Brings a report opened from outside (the aliquot diagram) into view once
 // its donor's row has expanded -- the report's element carries
 // `id="pathology-report-<uuid>"`.
@@ -713,22 +849,28 @@ export function useScrollToHighlightedReport(highlightedReportId, expandedDonorU
 // Every column but the finding types has a set width, so on a wider screen
 // the extra room goes to the findings, which hold the longest text (design
 // feedback).
-const AliquotReportsTable = ({ reports, highlightedReportId, enableConditionalColor }) => (
-    // Scrolls sideways on a narrow screen instead of squeezing the finding
-    // columns until their words break mid-letter (min-width in _item-pages.scss).
+// The aliquot table's column widths (%) from the donor table's current ones,
+// so its Autolysis / Target / Non-Target columns sit exactly under the donor
+// row's, at any window width and after a column drag (design review
+// 2026-12): Aliquot ID under Donor ID, Outcome under Age + Sex, the finding
+// columns sharing Findings (+ Clinical Info), Histology under Histology.
+// `widths` is useResizableColumns' array for PathologyReportsTable's columns.
+const getAliquotColumnWidths = (widths, showClinicalInfo) => {
+    const [donor, age, sex, autolysis, target, nonTarget, findings, ...rest] = widths;
+    const clinical = showClinicalInfo ? rest[0] : 0;
+    const histology = rest[rest.length - 1];
+    const finding = (findings + clinical) / FINDING_TYPES.length;
+    return [donor, age + sex, autolysis, target, nonTarget, ...FINDING_TYPES.map(() => finding), histology];
+};
+
+const AliquotReportsTable = ({ reports, highlightedReportId, enableConditionalColor, columnWidths }) => (
     <div className="pathology-aliquot-table-scroll">
         <table className="pathology-aliquot-table has-report-subrows">
             <colgroup>
-                <col style={{ width: '150px' }} />
-                <col style={{ width: '104px' }} />
-                <col style={{ width: '100px' }} />
-                {/* Fits "50-100% | Seminiferous Tubules", the longest target subtype (measured 238px). */}
-                <col style={{ width: '240px' }} />
-                <col style={{ width: '190px' }} />
-                {FINDING_TYPES.map((type) => (
-                    <col key={type} />
+                {columnWidths.map((width, i) => (
+                    // eslint-disable-next-line react/no-array-index-key
+                    <col key={i} style={{ width: `${width}%` }} />
                 ))}
-                <col style={{ width: '76px' }} />
             </colgroup>
             <thead>
                 <tr>
@@ -752,7 +894,7 @@ const AliquotReportsTable = ({ reports, highlightedReportId, enableConditionalCo
                     {FINDING_TYPES.map((type) => (
                         // A line-break opportunity after each "/" -- "Neoplasia/Tumor/Carcinoma"
                         // is otherwise one unbreakable word in its narrow column.
-                        <th key={type}>
+                        <th key={type} className="pathology-finding-header">
                             {type.split('/').map((part, i, parts) => (
                                 <React.Fragment key={i}>
                                     {part}
@@ -844,7 +986,7 @@ const AliquotReportsTable = ({ reports, highlightedReportId, enableConditionalCo
                                 </td>
                             </tr>
                             {pairs.slice(1).map((pair, i) => (
-                                <tr key={i} className={reportIndex % 2 === 1 ? 'is-subrow is-zebra' : 'is-subrow'}>
+                                <tr key={i} className={['is-subrow', rowClassName].filter(Boolean).join(' ')}>
                                     {renderPairCells(pair)}
                                 </tr>
                             ))}
@@ -917,6 +1059,7 @@ export default function PathologyReportsTable({
     const { filteredRows, filterBar } = useDonorTableFilters(rows, highlightedReportId, {
         expandedDonorUuids,
         onSetExpandedDonors,
+        clinicalInfo,
     });
 
     // Histology Images isn't sortable -- it's a link/count.
@@ -937,12 +1080,17 @@ export default function PathologyReportsTable({
     });
 
     useScrollToHighlightedReport(highlightedReportId, expandedDonorUuids);
+    useOpenFirstReportOnce(sortedRows, expandedDonorUuids, onToggleDonor);
 
-    // Donor ID, Age, Sex, [Clinical Info], Autolysis, Target %, Non-Target %,
-    // Findings, Histology Images.
-    const { colgroup, renderResizeHandle } = useResizableColumns(
-        showClinicalInfo ? [12, 5, 6, 9, 9, 14, 16, 19, 10] : [13, 6, 7, 9, 17, 19, 18, 11]
+    // Donor ID, Age, Sex, Autolysis, Target %, Non-Target %, Findings,
+    // [Clinical Info], Histology Images (Clinical Info after Findings, per
+    // design review 2026-12).
+    // Findings is the widest: its 5 finding columns sit under it (see
+    // getAliquotColumnWidths).
+    const { colgroup, renderResizeHandle, widths } = useResizableColumns(
+        showClinicalInfo ? [10.5, 5.5, 5.5, 9.5, 13, 15, 21, 9.5, 10.5] : [11, 6, 6, 10, 14, 16, 26, 11]
     );
+    const aliquotColumnWidths = getAliquotColumnWidths(widths, showClinicalInfo);
     const columnCount = showClinicalInfo ? 9 : 8;
 
     if (donors.length === 0) {
@@ -953,12 +1101,6 @@ export default function PathologyReportsTable({
         renderSortableHeader('donorId', 'Donor ID'),
         renderSortableHeader('age', 'Age'),
         renderSortableHeader('sex', 'Sex'),
-        showClinicalInfo ? (
-            <>
-                Clinical Info
-                <ClinicalInfoHeaderInfo />
-            </>
-        ) : null,
         <>
             {renderSortableHeader('autolysisScore', 'Autolysis')}
             <AutolysisHeaderInfo />
@@ -975,6 +1117,12 @@ export default function PathologyReportsTable({
             {renderSortableHeader('findings', 'Unexpected/Pathologic Finding')}
             <FindingsHeaderInfo />
         </>,
+        showClinicalInfo ? (
+            <>
+                Clinical Info
+                <ClinicalInfoHeaderInfo />
+            </>
+        ) : null,
         'Histology Images',
     ].filter((header) => header !== null);
 
@@ -1011,17 +1159,12 @@ export default function PathologyReportsTable({
                                     aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${donorLabel} pathology reports`}
                                     // eslint-disable-next-line react/jsx-no-bind
                                     onClick={() => onToggleDonor(d.uuid)}>
-                                    <i className={`icon fas ${isExpanded ? 'icon-minus' : 'icon-plus'}`} />
+                                    <i className={`icon ${isExpanded ? 'icon-circle-minus' : 'icon-circle-plus'}`} />
                                 </button>
                                 {donorHref ? <a href={donorHref}>{donorLabel}</a> : donorLabel}
                             </td>
                             <td>{getDisplayText(formatDonorAge(d.age))}</td>
                             <td>{getDisplayText(d.sex)}</td>
-                            {showClinicalInfo ? (
-                                <td>
-                                    <ClinicalInfoIcons info={clinicalInfo[d.protected_donor?.uuid]} />
-                                </td>
-                            ) : null}
                             <td
                                 className={
                                     enableConditionalColor
@@ -1064,6 +1207,11 @@ export default function PathologyReportsTable({
                                     <span className="text-muted-placeholder">No</span>
                                 )}
                             </td>
+                            {showClinicalInfo ? (
+                                <td>
+                                    <ClinicalInfoIcons info={clinicalInfo[d.protected_donor?.uuid]} />
+                                </td>
+                            ) : null}
                             <td>
                                 {imageIds.length > 0 ? (
                                     <HistologyImagesLink
@@ -1078,7 +1226,7 @@ export default function PathologyReportsTable({
                         </tr>
                         {isExpanded ? (
                             <tr className="pathology-aliquot-row">
-                                <td colSpan={columnCount}>
+                                <td colSpan={columnCount} className="is-column-aligned">
                                     <div className="pathology-aliquot-heading">
                                         {tissueIconSrc ? (
                                             <i
@@ -1095,6 +1243,7 @@ export default function PathologyReportsTable({
                                         <i className="icon icon-circle-notch icon-spin fas" />
                                     ) : hasReports ? (
                                         <AliquotReportsTable
+                                            columnWidths={aliquotColumnWidths}
                                             reports={donorReports}
                                             highlightedReportId={highlightedReportId}
                                             enableConditionalColor={enableConditionalColor}

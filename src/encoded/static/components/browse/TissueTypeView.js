@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { OverlayTrigger, Popover, PopoverBody } from 'react-bootstrap';
 import {
     ajax,
+    JWT,
     memoizedUrlParse,
 } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { BROWSE_STATUS_FILTERS } from './BrowseView';
@@ -13,6 +14,9 @@ import PathologyReportsTable, {
     PATHOLOGY_REPORT_SEARCH_FIELDS,
     getReportDonorUuids,
     getLinkId,
+    getPresentFindings,
+    OpenReportStyleSettings,
+    DEFAULT_OPEN_REPORT_STYLE,
 } from '../item-pages/components/tissue-overview/PathologyReportsTable';
 import BrainPathologyReportsTable, {
     BRAIN_PATHOLOGY_REPORT_SEARCH_FIELDS,
@@ -150,18 +154,31 @@ const TissueDataCard = ({ title, variant, iconSrc, codeLabels, sampleCount, stat
                     </span>
                 </div>
                 <div className="tissue-data-panel-stats">
-                    {stats.map(({ label, value }) => (
-                        <div className="tissue-data-panel-stat" key={label}>
-                            <div className="stat-label">{label}</div>
-                            <div className="stat-value">
-                                {value === null ? (
-                                    <i className="icon icon-circle-notch icon-spin fas" />
-                                ) : (
-                                    value
-                                )}
+                    {stats.map(({ label, value, href }) => {
+                        const content = (
+                            <>
+                                <div className="stat-label">{label}</div>
+                                <div className="stat-value">
+                                    {value === null ? (
+                                        <i className="icon icon-circle-notch icon-spin fas" />
+                                    ) : (
+                                        value
+                                    )}
+                                </div>
+                            </>
+                        );
+                        // Each metric opens the table its number comes from
+                        // (design review 2026-12).
+                        return href ? (
+                            <a className="tissue-data-panel-stat is-link" key={label} href={href}>
+                                {content}
+                            </a>
+                        ) : (
+                            <div className="tissue-data-panel-stat" key={label}>
+                                {content}
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             </div>
         </div>
@@ -219,6 +236,9 @@ export default function TissueTypeView({
         [href]
     );
     const { userDownloadAccess } = useUserDownloadAccess(session);
+    // Admin-only open-report style comparison (OpenReportStyleSettings).
+    const isAdminUser = useMemo(() => (JWT.getUserGroups() || []).includes('admin'), [session]);
+    const [openReportStyle, setOpenReportStyle] = useState(DEFAULT_OPEN_REPORT_STYLE);
 
     // The route's own search results already are the donor population for
     // this tissue_type (donor.study=Production&donor.tags=has_released_files,
@@ -310,6 +330,14 @@ export default function TissueTypeView({
         : null;
     const histologyImagesBrowseHref = histologyImagesSearchQuery
         ? `/search/?${histologyImagesSearchQuery}`
+        : null;
+    // Same queries as the Variant Call Sets / Pathology Reports counts below.
+    const variantCallSetsBrowseHref = filesBrowseHref ? `${filesBrowseHref}&data_type=SNV&data_type=Indel` : null;
+    const pathologyReportsSearchHref = tissueMatrixFilterValue
+        ? '/search/?type=PathologyReport' +
+          `&tissue_samples.sample_sources.tissue_type=${encodeURIComponent(tissueMatrixFilterValue)}` +
+          '&tissue_samples.sample_sources.donor.study=Production' +
+          '&tissue_samples.sample_sources.donor.tags=has_released_files'
         : null;
 
     const tissueName = getTissueNameFromFacetTerm(targetTissueValue);
@@ -1040,6 +1068,19 @@ export default function TissueTypeView({
         return byReportId;
     }, [pathologyReports]);
 
+    // Each (non-brain, per-aliquot) report's own count of present findings,
+    // for the aliquot popovers' Path Report column ("3 findings") -- not the
+    // donor's total (design review 2026-12). Brain reports cover the whole
+    // brain, so brain tissues keep the report link instead.
+    const findingCountByReportId = useMemo(() => {
+        if (isBrainTissue || !pathologyReports) return null;
+        const byReportId = {};
+        pathologyReports.forEach((report) => {
+            byReportId[report['@id']] = getPresentFindings(report).length;
+        });
+        return byReportId;
+    }, [pathologyReports, isBrainTissue]);
+
     // Donor rows open in the Pathology Reports table -- also opened from the
     // aliquot diagram's report links (handlePathologyReportClick), which
     // additionally highlight and scroll to that report's row.
@@ -1114,7 +1155,7 @@ export default function TissueTypeView({
                         style={
                             tissueColorHex
                                 ? {
-                                    backgroundColor: hexToRgba(tissueColorHex, 0.12),
+                                    backgroundColor: hexToRgba(tissueColorHex, 0.1),
                                     borderColor: hexToRgba(tissueColorHex, 0.85),
                                     color: tissueColorHex,
                                 }
@@ -1257,11 +1298,22 @@ export default function TissueTypeView({
                                 codeLabels={getTpcCodeLabels(false)}
                                 sampleCount={sampleStats ? sampleStats.sequencing.samples : null}
                                 stats={[
-                                    { label: 'Donors', value: sampleStats ? sampleStats.sequencing.donors : null },
-                                    { label: 'Sequencing Files', value: isLoading ? null : fileCount },
+                                    // Donors open the files table too, where
+                                    // its Donor facet lists them.
+                                    {
+                                        label: 'Donors',
+                                        value: sampleStats ? sampleStats.sequencing.donors : null,
+                                        href: filesBrowseHref,
+                                    },
+                                    {
+                                        label: 'Sequencing Files',
+                                        value: isLoading ? null : fileCount,
+                                        href: filesBrowseHref,
+                                    },
                                     {
                                         label: 'Variant Call Sets',
                                         value: recordCounts ? recordCounts.variantCallSets : null,
+                                        href: variantCallSetsBrowseHref,
                                     },
                                 ]}
                             />
@@ -1272,14 +1324,20 @@ export default function TissueTypeView({
                                 codeLabels={getTpcCodeLabels(true)}
                                 sampleCount={sampleStats ? sampleStats.histology.samples : null}
                                 stats={[
-                                    { label: 'Donors', value: sampleStats ? sampleStats.histology.donors : null },
+                                    {
+                                        label: 'Donors',
+                                        value: sampleStats ? sampleStats.histology.donors : null,
+                                        href: pathologyReportsSearchHref,
+                                    },
                                     {
                                         label: 'Pathology Reports',
                                         value: recordCounts ? recordCounts.pathologyReports : null,
+                                        href: pathologyReportsSearchHref,
                                     },
                                     {
                                         label: 'Histology Images',
                                         value: recordCounts ? recordCounts.histologyImages : null,
+                                        href: histologyImagesBrowseHref,
                                     },
                                 ]}
                             />
@@ -1389,7 +1447,7 @@ export default function TissueTypeView({
                                     // Before a donor is picked (showDonorPrompt), `displaySlices`/
                                     // `nonSolidAliquots` are still the illustrative demo set (no
                                     // donor's real TissueSamples fetched yet) -- rendered here at
-                                    // near-zero opacity and non-interactive (see .is-placeholder)
+                                    // reduced (80%) opacity and non-interactive (see .is-placeholder)
                                     // just to hint at the panel's eventual layout, with the actual
                                     // prompt overlaid on top rather than replacing it outright.
                                     <div
@@ -1427,6 +1485,7 @@ export default function TissueTypeView({
                                                 onPathologyReportClick={handlePathologyReportClick}
                                                 tissueCodeLabels={tissueCodeLabels}
                                                 histologyImageIdsByReportId={histologyImageIdsByReportId}
+                                                findingCountByReportId={findingCountByReportId}
                                             />
                                         )}
                                     </div>
@@ -1442,7 +1501,7 @@ export default function TissueTypeView({
                     </div>
                 </div>
 
-                <div className="tissue-donor-table-card tissue-heatmap-card pathology-reports-card">
+                <div className={`tissue-donor-table-card tissue-heatmap-card pathology-reports-card pathology-open-style-${openReportStyle}`}>
                     {/*
                         A plain static stand-in for DotRouter/DotRouterTab's
                         own rendered markup (nav.dot-tab-nav > .dot-tab-nav-list
@@ -1470,6 +1529,12 @@ export default function TissueTypeView({
                                     <div className="btn-title">Pathology Reports</div>
                                 </button>
                             </div>
+                            {isAdminUser ? (
+                                <OpenReportStyleSettings
+                                    value={openReportStyle}
+                                    onChange={setOpenReportStyle}
+                                />
+                            ) : null}
                         </nav>
                         <div className="tab-router-contents">
                             <div className="body">
