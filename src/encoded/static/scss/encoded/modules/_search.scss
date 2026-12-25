@@ -2805,6 +2805,15 @@ div.browse-link-icon {
 
 	.primary-row {
 		padding: 6px 0;
+
+		// Donor | <metric> (Max) over Tissue | Subtype (cells with a
+		// per-aliquot table, see renderCellDetailPopover).
+		&.is-grid {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 8px 12px;
+			padding-bottom: 8px;
+		}
 	}
 
 	// The metric name (e.g. "Ischemic Time (hr)"), captioning the Fixed/Frozen
@@ -5284,4 +5293,25 @@ table.tissue-heatmap-table {
 .tissue-heatmap-finding-flag {
 	margin-right: 4px;
 	font-size: 0.75rem;
+}
+
+// BrainFindingsTable's Expand All (design review 2026-12): each reported
+// reason sits in its own cell under "Present" -- finding columns get room
+// for it and rows grow; Collapse All returns to the compact, nowrap cells.
+// Only cells showing a reason widen (and their column with them).
+table.tissue-heatmap-table.tissue-heatmap-metric-table.is-findings-expanded td.tissue-heatmap-cell.is-description-shown {
+	min-width: 200px;
+	max-width: 300px;
+	white-space: normal;
+	vertical-align: top;
+	text-align: left;
+}
+
+.tissue-heatmap-finding-description-text {
+	display: block;
+	margin-top: 4px;
+	font-size: 0.75rem;
+	font-weight: 400;
+	line-height: 1.35;
+	white-space: normal;
 }

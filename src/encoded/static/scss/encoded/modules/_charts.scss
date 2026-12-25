@@ -1416,10 +1416,12 @@ body[data-path="/statistics"] {
                 line-height: 1.2;
             }
 
+            // As tall as the two-line codes/name label beside it (design
+            // review 2026-12).
             .tissue-cursor-icon {
                 flex: none;
-                width: 22px;
-                height: 22px;
+                width: 38px;
+                height: 38px;
                 -webkit-mask-size: contain;
                 mask-size: contain;
                 -webkit-mask-repeat: no-repeat;

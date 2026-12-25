@@ -26,6 +26,8 @@ export default function FixedAliquotPopoverBody({
     tissueCodeLabels = null,
     // Optional -- see FrozenAliquotPopoverBody.js.
     histologyImageIdsByReportId = null,
+    // Optional -- see FrozenAliquotPopoverBody.js's FixedSamplesTable.
+    findingCountByReportId = null,
     // Optional read-only AliquotVisualization showing where this slice sits
     // in the block (AliquotVisualization.js passes it in).
     positionViz = null,
@@ -33,7 +35,9 @@ export default function FixedAliquotPopoverBody({
     return (
         <div className="aliquot-detail-layout">
             <div className="aliquot-detail-left">
-                {positionViz}
+                {/* Extra room above/below so the diagram isn't crowded by the
+                    header and the info card (designer review 2026-12). */}
+                {positionViz ? <div className="aliquot-detail-position-viz">{positionViz}</div> : null}
                 <AliquotInfoCard
                     donorLabel={donorLabel}
                     specimenLabel="Fixed"
@@ -50,6 +54,7 @@ export default function FixedAliquotPopoverBody({
                         selectedExternalId={selectedExternalId}
                         onPathologyReportClick={onPathologyReportClick}
                         histologyImageIdsByReportId={histologyImageIdsByReportId}
+                        findingCountByReportId={findingCountByReportId}
                     />
                 </section>
             </div>

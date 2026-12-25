@@ -251,7 +251,7 @@ const TissueBasicPanel = ({
                 // (getTissueIconSrc). The tooltip leads with the TPC code,
                 // matching Advanced view's own "<TPC code> - <4-letter code>"
                 // card header, followed by the tissue's full name.
-                const bubbleIconSrc = getTissueIconSrc(tissueType.facetTermValue);
+                const bubbleIconSrc = getTissueIconSrc(tissueType.facetTermValue, 'outline');
                 const bubbleLabel = `${tissueType.tpcCode} - ${tissueType.internalCode} - ${tissueType.fullName}`;
                 // Official per-tissue color (smaht_tissue_colors.json),
                 // same one used to fill the anatomy icon here as the
@@ -336,7 +336,7 @@ const TissueAdvancedPanel = ({
             // incorrectly flash every card as disabled, so
             // only 0 donors *after* loading finishes counts.
             const isDisabled = !loading && donorCount === 0;
-            const iconSrc = getTissueIconSrc(tissueType.facetTermValue);
+            const iconSrc = getTissueIconSrc(tissueType.facetTermValue, 'outline');
             // Same official per-tissue color
             // (smaht_tissue_colors.json) the compact
             // bubble panel/tissue-overview

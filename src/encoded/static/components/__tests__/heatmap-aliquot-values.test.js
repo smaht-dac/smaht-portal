@@ -31,15 +31,16 @@ const REPORTS = [
 describe('buildAliquotValuesIndex', () => {
     const index = buildAliquotValuesIndex(REPORTS, makeSubtypeColumnKey);
 
+    // Labels are the full aliquot code (the popover's Aliquot column).
     test('keys each present subtype by donor and subtype column, one entry per aliquot in aliquot order', () => {
         const mucosa = index[`SMHT031 ${makeSubtypeColumnKey(COLON, 'Mucosa')}`];
         expect(mucosa.autolysis).toEqual([
-            { label: '001', value: 2 },
-            { label: '002', value: 3 },
+            { label: 'SMHT031-3H-001', value: 2 },
+            { label: 'SMHT031-3H-002', value: 3 },
         ]);
         expect(mucosa.targetPercentage).toEqual([
-            { label: '001', value: '[11-25]' },
-            { label: '002', value: '[11-25]' },
+            { label: 'SMHT031-3H-001', value: '[11-25]' },
+            { label: 'SMHT031-3H-002', value: '[11-25]' },
         ]);
     });
 

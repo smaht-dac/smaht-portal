@@ -127,8 +127,9 @@ export const BrowseTissueBody = (props) => {
     // can sit next to this header's own title instead of inside the
     // tissue/cohort content below -- toggleViewIndex is still passed down
     // since Basic/Advanced only makes sense while Tissue View is active.
-    // 0 = Tissue View (the default), 1 = Cohort View.
-    const [toggleViewIndex, setToggleViewIndex] = useState(0);
+    // 0 = Tissue View, 1 = Sample Count (Cohort View; the default, per
+    // designer review 2026-12).
+    const [toggleViewIndex, setToggleViewIndex] = useState(1);
     // Tissue View: 0 = Basic, 1 = Advanced (the default).
     const [tissueDetailModeIndex, setTissueDetailModeIndex] = useState(1);
     const [tissueSortModeIndex, setTissueSortModeIndex] = useState(0);
