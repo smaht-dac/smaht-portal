@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ajax, JWT } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { AnnouncementCard } from '../HomePage/AnnouncementsSection';
 import {
-    CATEGORIES, announcementDate, announcementSlug, compareForArchive, isExpired, isScheduled, searchableText,
+    CATEGORIES, announcementDate, announcementSlug, audienceOf, compareForArchive, isExpired, isScheduled, searchableText,
 } from './announcementUtils';
 
 // Loaded when an admin starts editing; the editor pulls in the submission forms.
@@ -111,6 +111,7 @@ export function AnnouncementsList({ announcements = [], session, loading = false
         }
         if (item.status === 'draft') setNotice(`“${item.title}” is saved as a draft, hidden from visitors.`);
         else if (isScheduled(item)) setNotice(`“${item.title}” is saved and will be listed from ${item.publish_at}.`);
+        else if (audienceOf(item.status) === 'network') setNotice(`“${item.title}” is saved, visible to network members only.`);
         else setNotice(`“${item.title}” is saved.`);
         onUpdated?.(item);
     };

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ReactTooltip from 'react-tooltip';
 import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { BasicStaticSectionBody } from '@hms-dbmi-bgm/shared-portal-components/es/components/static-pages/BasicStaticSectionBody';
 import { navigate } from '../../../util';
@@ -7,12 +8,13 @@ import { AnnouncementCard, AnnouncementsSection } from '../../HomePage/Announcem
 import { AnnouncementBanner } from '../AnnouncementBanner';
 import { replaceString } from '../../placeholders';
 import {
-    CATEGORIES, IDENTIFIER_PREFIX, slugify,
+    CATEGORIES, IDENTIFIER_PREFIX, audienceOf, slugify, statusForAudience,
 } from '../announcementUtils';
 
 // SMaHT consortium (master-inserts/consortium.json); attribution for new announcements.
 export const SMAHT_CONSORTIUM = '358aed10-9b9d-4e26-ab84-4bd162da182b';
 export const SUMMARY_LIMIT = 200;
+const AUDIENCES = [['everyone', 'Everyone'], ['network', 'Network members']];
 const SEVERITIES = [['info', 'Information'], ['feature', 'New feature'], ['warning', 'Important']];
 
 // Fields the form edits; anything left empty is removed from the item on save.
@@ -32,6 +34,7 @@ export function emptyDraft() {
         title: '', category: '', announcement_type: 'info', announcement_date: today(), summary: '', body: '',
         cta_label: '', cta_url: '', featured: true, pinned: false, show_as_banner: false,
         publish_at: '', expire_at: '', identifier: '', filetype: 'md', status: 'draft',
+        audience: 'everyone',
     };
 }
 
@@ -51,6 +54,8 @@ export function draftFromItem(item) {
         uuid: item.uuid,
         identifier: item.identifier || '',
         status: item.status,
+        // A stored draft does not record its audience, so publishing it asks again.
+        audience: audienceOf(item.status),
         filetype: item.options?.filetype || (item.file ? 'file' : 'html'),
         options: item.options || {},
         hasFile: Boolean(item.file),
@@ -93,8 +98,9 @@ export function payloadFromDraft(draft, status) {
 }
 
 /** Client-side checks that match the schema, so authors see problems before saving. */
-export function validateDraft(draft) {
+export function validateDraft(draft, publishing = false) {
     const errors = {};
+    if (publishing && !draft.audience) errors.audience = 'Choose who can see it.';
     if (!draft.title.trim()) errors.title = 'Add a title.';
     if (draft.filetype === 'md' && !draft.body.trim()) errors.body = 'Write the announcement text.';
     if (draft.summary.length > SUMMARY_LIMIT) errors.summary = `Keep the summary under ${SUMMARY_LIMIT} characters.`;
@@ -130,6 +136,7 @@ function previewAnnouncement(draft, original) {
         ...draft,
         identifier: draft.identifier || generatedIdentifier(draft),
         title: draft.title || 'Untitled announcement',
+        status: statusForAudience(draft.audience, draft.status),
         content: markdown ? draft.body : original?.content || draft.body,
         content_as_html: markdown ? undefined : original?.content_as_html,
         filetype: markdown ? 'md' : draft.filetype,
@@ -190,7 +197,7 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
     const announcement = previewAnnouncement(draft, original);
 
     const submit = (status) => {
-        const found = validateDraft(draft);
+        const found = validateDraft(draft, status !== 'draft');
         setErrors(found);
         setConfirming(false);
         if (Object.keys(found).length) {
@@ -216,14 +223,23 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
 
     const errorProps = (field) => (errors[field] ? { 'aria-invalid': true, 'aria-describedby': `ae-${field}-error` } : {});
 
-    // Updating what is already public needs no second step; a first publish does.
-    const isPublic = Boolean(draft.uuid) && draft.status === 'public';
+    // Updating a published item needs no second step, unless more people will see it.
+    const publishedTo = draft.uuid ? audienceOf(draft.status) : '';
+    const publishStatus = statusForAudience(draft.audience, draft.status);
+    const widening = publishedTo === 'network' && draft.audience === 'everyone';
+    const statusTip = (status) => `Saves with status “${status}”`;
+    const publishTip = publishStatus ? statusTip(publishStatus) : 'Choose who can see it first';
+    // The buttons swap when confirming: register the new ones and drop a tooltip left open.
+    useEffect(() => {
+        ReactTooltip.hide();
+        ReactTooltip.rebuild();
+    }, [confirming]);
     const publish = () => {
-        if (isPublic) {
-            submit('public');
+        if (publishedTo && !widening) {
+            submit(publishStatus);
             return;
         }
-        const found = validateDraft(draft);
+        const found = validateDraft(draft, true);
         setErrors(found);
         if (Object.keys(found).length) setPreviewing(false);
         else setConfirming(true);
@@ -268,7 +284,8 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
                                         {convertible ? (
                                             // The rich text editor does the conversion; without it raw HTML would be saved.
                                             <button type="button" className="btn btn-sm btn-outline-primary"
-                                                disabled={!RichTextEditor} onClick={convert}>Convert to editable text</button>
+                                                disabled={!RichTextEditor} onClick={convert}>Convert to editable text
+                                            </button>
                                         ) : draft.uuid ? (
                                             <a className="btn btn-sm btn-outline-primary" href={`/${draft.uuid}/?currentAction=edit&advanced=true`}>Open advanced editor</a>
                                         ) : null}
@@ -301,6 +318,14 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
                         </div>
                     </div>
                     <div className="announcement-editor-settings">
+                        <Field id="ae-audience" label="Who can see it" error={errors.audience}>
+                            <select id="ae-audience" className="form-select" value={draft.audience} onChange={set('audience')}
+                                data-tip={publishTip}
+                                {...errorProps('audience')}>
+                                {!draft.audience ? <option value="">Choose...</option> : null}
+                                {AUDIENCES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                        </Field>
                         <div className="announcement-editor-row">
                             <Field id="ae-category" label="Category" error={errors.category}>
                                 <select id="ae-category" className="form-select" value={draft.category} onChange={set('category')}>
@@ -333,7 +358,7 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
                                     </div>
                                 ))}
                         </fieldset>
-                        <div className="announcement-editor-row">
+                        <div className="announcement-editor-row announcement-editor-dates">
                             <Field id="ae-publish" label="Start date" hint="Empty: right away" error={errors.publish_at}>
                                 <input id="ae-publish" type="date" className="form-control" value={draft.publish_at} onChange={set('publish_at')} />
                             </Field>
@@ -357,19 +382,22 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
             <div className="announcement-editor-actions">
                 {confirming ? (
                     <div className="announcement-editor-confirm" role="alertdialog" aria-labelledby="ae-confirm-text">
-                        <p id="ae-confirm-text">Publish “{announcement.title}”? {placementSummary(draft)}</p>
+                        <p id="ae-confirm-text">Publish “{announcement.title}” to {draft.audience === 'network' ? 'network members only' : 'everyone, including visitors who are not logged in'}? {placementSummary(draft)}</p>
                         <button type="button" className="btn btn-outline-secondary" onClick={() => setConfirming(false)}>Cancel</button>
-                        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => submit('public')}>Publish</button>
+                        <button type="button" className="btn btn-primary" disabled={saving} data-tip={publishTip}
+                            onClick={() => submit(publishStatus)}>Publish
+                        </button>
                     </div>
                 ) : (
                     <>
-                        <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={() => submit('draft')}>
+                        <button type="button" className="btn btn-outline-secondary" disabled={saving} data-tip={statusTip('draft')}
+                            onClick={() => submit('draft')}>
                             {draft.uuid && draft.status !== 'draft' ? 'Unpublish (save as draft)' : 'Save draft'}
                         </button>
                         {saving ? <span role="status">Saving...</span> : null}
                         <button type="button" className="btn btn-link announcement-editor-cancel" onClick={onCancel}>Cancel</button>
-                        <button type="button" className="btn btn-primary" disabled={saving} onClick={publish}>
-                            {isPublic ? 'Update' : 'Publish'}
+                        <button type="button" className="btn btn-primary" disabled={saving} data-tip={publishTip} onClick={publish}>
+                            {publishedTo ? 'Update' : 'Publish'}
                         </button>
                     </>
                 )}

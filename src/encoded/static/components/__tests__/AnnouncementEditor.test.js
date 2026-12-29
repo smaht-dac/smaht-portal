@@ -196,6 +196,73 @@ describe('announcement editor actions', () => {
     });
 });
 
+describe('announcement audience', () => {
+    it('maps statuses to an audience and keeps an equivalent status', () => {
+        const { audienceOf, statusForAudience } = require('../static-pages/components/announcementUtils');
+        expect(['public', 'open', 'open-network', 'protected-network', 'released', 'draft', 'in review'].map(audienceOf))
+            .toEqual(['everyone', 'everyone', 'network', 'network', 'network', '', '']);
+        expect(statusForAudience('network', 'draft')).toBe('open-network');
+        expect(statusForAudience('', 'draft')).toBeUndefined();
+        expect(statusForAudience('network', 'protected-network')).toBe('protected-network');
+        expect(statusForAudience('everyone', 'protected-network')).toBe('public');
+        expect(statusForAudience('network', 'public')).toBe('open-network');
+    });
+
+    it('never widens the audience without a confirmation', async () => {
+        const { AnnouncementForm, draftFromItem } = editor();
+        const open = async (status) => {
+            const context = setup();
+            const save = jest.fn();
+            await act(async () => context.root.render(<AnnouncementForm save={save} onSaved={() => {}} onCancel={() => {}}
+                initial={draftFromItem({ uuid: 'u1', title: 'T', body: 'B', status, options: { filetype: 'md' } })} />));
+            const select = context.container.querySelector('#ae-audience');
+            return { ...context, save, select,
+                click: (label) => act(() => [...context.container.querySelectorAll('.announcement-editor-actions button')]
+                    .find((node) => node.textContent === label).click()),
+                choose: (value) => act(() => {
+                    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), 'value').set.call(select, value);
+                    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+                }) };
+        };
+
+        let form = await open('protected-network');
+        try {
+            // An unrelated update keeps the stored status.
+            form.click('Update');
+            expect(form.save.mock.calls[0][1]).toBe('protected-network');
+        } finally { form.cleanup(); }
+
+        form = await open('open-network');
+        try {
+            form.choose('everyone');
+            form.click('Update');
+            expect(form.save).not.toHaveBeenCalled();
+            expect(form.container.querySelector('[role="alertdialog"]').textContent).toContain('to everyone');
+            form.click('Publish');
+            expect(form.save.mock.calls[0][1]).toBe('public');
+        } finally { form.cleanup(); }
+
+        // A stored draft has no audience, so it must be chosen before publishing.
+        form = await open('draft');
+        try {
+            expect(form.select.value).toBe('');
+            const tip = (label) => [...form.container.querySelectorAll('.announcement-editor-actions button')]
+                .find((node) => node.textContent === label).getAttribute('data-tip');
+            expect(tip('Save draft')).toBe('Saves with status “draft”');
+            expect(tip('Publish')).toBe('Choose who can see it first');
+            form.click('Publish');
+            expect(form.container.querySelector('#ae-audience-error').textContent).toBe('Choose who can see it.');
+            form.choose('network');
+            expect(tip('Publish')).toBe('Saves with status “open-network”');
+            form.click('Publish');
+            expect(form.container.querySelector('[role="alertdialog"]').textContent).toContain('network members only');
+            form.click('Publish');
+            expect(form.save).toHaveBeenCalledTimes(1);
+            expect(form.save.mock.calls[0][1]).toBe('open-network');
+        } finally { form.cleanup(); }
+    });
+});
+
 describe('legacy HTML text', () => {
     it('is not converted when the rich text editor could not be loaded', async () => {
         const { root, container, cleanup } = setup();

@@ -43,6 +43,29 @@ export function isExpired(announcement, now = Date.now()) {
     return end !== null && now >= end;
 }
 
+// Who can view an announcement by status, per the STATUS_ACLs in types/base.py.
+// Statuses not listed here (draft, in review, obsolete...) count as unpublished.
+const AUDIENCE_BY_STATUS = {
+    public: 'everyone', open: 'everyone', protected: 'everyone',
+    'open-network': 'network', 'protected-network': 'network', 'open-early': 'network',
+    'protected-early': 'network', released: 'network',
+};
+const STATUS_BY_AUDIENCE = { everyone: 'public', network: 'open-network' };
+
+/** 'everyone', 'network', or '' when the status is not a published one. */
+export function audienceOf(status) {
+    return AUDIENCE_BY_STATUS[status] || '';
+}
+
+/**
+ * The status to publish with; the current one is kept while its audience is
+ * unchanged. Undefined until an audience is chosen.
+ */
+export function statusForAudience(audience, currentStatus) {
+    if (!audience) return undefined;
+    return audienceOf(currentStatus) === audience ? currentStatus : STATUS_BY_AUDIENCE[audience];
+}
+
 export function isScheduled(announcement, now = Date.now()) {
     const start = publicationTime(announcement.publish_at);
     return start !== null && now < start;

@@ -2,7 +2,7 @@ import React from 'react';
 import { LocalizedTime } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/LocalizedTime';
 import { BasicStaticSectionBody } from '@hms-dbmi-bgm/shared-portal-components/es/components/static-pages/BasicStaticSectionBody';
 import { replaceString } from '../placeholders';
-import { ARCHIVE_PATH, announcementDate, announcementSlug, permalink } from '../components/announcementUtils';
+import { ARCHIVE_PATH, announcementDate, announcementSlug, audienceOf, permalink } from '../components/announcementUtils';
 
 export const HOMEPAGE_LIMIT = 3;
 
@@ -37,13 +37,15 @@ export const AnnouncementCard = ({
     const date = announcementDate(announcement);
     // Only those who can edit see drafts in the list; mark them there.
     const isDraft = Boolean(onEdit) && announcement.status === 'draft';
-    const meta = showCategory || date || isDraft ? (
+    const isNetwork = !compact && audienceOf(announcement.status) === 'network';
+    const meta = showCategory || date || isDraft || isNetwork ? (
         <span className="announcement-meta">
             {date ? (
                 <LocalizedTime timestamp={date} formatType="date-sm-compact" />
             ) : null}
             {showCategory ? <span className="announcement-category" data-category={category}>{category}</span> : null}
             {isDraft ? <span className="announcement-draft">Draft</span> : null}
+            {isNetwork ? <span className="announcement-audience" title="Only network members can see this">Network</span> : null}
         </span>
     ) : null;
     return (

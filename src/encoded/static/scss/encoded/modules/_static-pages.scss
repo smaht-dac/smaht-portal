@@ -5413,7 +5413,8 @@ FAQ page styles
             &[data-category="Data Retraction"], &[data-category="Policy"] { color: #b13535; }
         }
 
-        .announcement-draft { color: $slate-60; font-style: italic; }
+        .announcement-draft, .announcement-audience { color: $slate-60; }
+        .announcement-draft { font-style: italic; }
 
         .announcement-copy-link {
             padding: 0;
@@ -5514,7 +5515,7 @@ FAQ page styles
 
     .announcement-editor-columns {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 340px;
+        grid-template-columns: minmax(0, 1fr) 400px;
         gap: 32px;
         align-items: start;
 
@@ -5535,6 +5536,9 @@ FAQ page styles
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0 12px;
+
+        // A date input cuts off its year when too narrow: stack the two instead.
+        &.announcement-editor-dates { grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); }
     }
 
     .announcement-editor-placement {
