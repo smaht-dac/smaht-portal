@@ -164,6 +164,15 @@ describe('homepage announcements', () => {
             announcement_date: '2025-12-11', content: 'x', filetype: 'html',
         }} />);
         expect(html).toContain('id="data-retraction-2025-12-11"');
-        expect(html).toContain('<span class="announcement-category">Data Retraction</span>');
+        expect(html).toContain('<span class="announcement-category" data-category="Data Retraction">Data Retraction</span>');
+    });
+
+    it('falls back to the publish date when an announcement has no announcement date', () => {
+        const base = { identifier: 'home.announcement.legacy', title: 'Legacy', content: 'x', filetype: 'html' };
+        expect(renderToStaticMarkup(<AnnouncementCard announcement={{ ...base, publish_at: '2024-09-27' }} />))
+            .toContain('<time>2024-09-27</time>');
+        expect(renderToStaticMarkup(<AnnouncementCard announcement={{ ...base, publish_at: '2024-09-27', announcement_date: '2024-10-01' }} />))
+            .toContain('<time>2024-10-01</time>');
+        expect(renderToStaticMarkup(<AnnouncementCard announcement={base} />)).not.toContain('<time>');
     });
 });

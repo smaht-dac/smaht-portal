@@ -114,7 +114,7 @@ describe('announcements JSX component', () => {
             ] }));
             expect(groups()).toEqual(['Current', '2025', '2024', 'Earlier']);
             expect(titles()).toEqual(['live-policy', 'retraction-2025', 'release-2024', 'undated-old']);
-            expect(container.querySelector('.announcements-count').textContent).toBe('4 announcements');
+            expect(container.querySelector('.announcements-count').textContent).toBe('');
             // Only categories in use are offered.
             const [category, year] = container.querySelectorAll('.announcements-filter select');
             expect([...category.options].map((option) => option.value)).toEqual(['', 'Data Release', 'Data Retraction', 'Policy']);

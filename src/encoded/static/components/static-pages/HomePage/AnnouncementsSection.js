@@ -2,7 +2,7 @@ import React from 'react';
 import { LocalizedTime } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/LocalizedTime';
 import { BasicStaticSectionBody } from '@hms-dbmi-bgm/shared-portal-components/es/components/static-pages/BasicStaticSectionBody';
 import { replaceString } from '../placeholders';
-import { ARCHIVE_PATH, announcementSlug, permalink } from '../components/announcementUtils';
+import { ARCHIVE_PATH, announcementDate, announcementSlug, permalink } from '../components/announcementUtils';
 
 export const HOMEPAGE_LIMIT = 3;
 
@@ -16,7 +16,6 @@ export const AnnouncementCard = ({
     const {
         title = '',
         announcement_type = 'info',
-        announcement_date,
         pinned,
         category,
         summary,
@@ -33,6 +32,16 @@ export const AnnouncementCard = ({
     const external = /^https?:\/\//.test(cta_url || '');
     const className = ['announcement-container', announcement_type, compact ? 'compact' : 'full',
         highlighted ? 'highlighted' : null].filter(Boolean).join(' ');
+    // Same date the archive groups by: announcement_date, else the publish date.
+    const date = announcementDate(announcement);
+    const meta = showCategory || date ? (
+        <span className="announcement-meta">
+            {date ? (
+                <LocalizedTime timestamp={date} formatType="date-sm-compact" />
+            ) : null}
+            {showCategory ? <span className="announcement-category" data-category={category}>{category}</span> : null}
+        </span>
+    ) : null;
     return (
         <article className={className} id={compact ? undefined : announcementSlug(announcement)}>
             <h5 className="header">
@@ -40,20 +49,17 @@ export const AnnouncementCard = ({
                     {pinned ? <i className="icon icon-thumbtack fas me-2" role="img" aria-label="Pinned announcement" /> : null}
                     {title}
                 </span>
-                {showCategory || announcement_date || onCopyLink ? (
-                    <span className="announcement-meta">
-                        {showCategory ? <span className="announcement-category">{category}</span> : null}
-                        {announcement_date ? (
-                            <LocalizedTime timestamp={announcement_date} formatType="date-sm-compact" />
-                        ) : null}
-                        {onCopyLink ? (
-                            <button type="button" className="announcement-copy-link" onClick={() => onCopyLink(announcement)}>
-                                {linkCopied ? 'Link copied' : 'Copy link'}
-                            </button>
-                        ) : null}
-                    </span>
+                {onCopyLink ? (
+                    <button type="button" className="announcement-copy-link" onClick={() => onCopyLink(announcement)}
+                        aria-label={`Copy link to ${title}`} title="Copy link">
+                        <i className="icon icon-link fas" aria-hidden="true" />
+                        {linkCopied ? <span role="status">Link copied</span> : null}
+                    </button>
                 ) : null}
+                {compact ? meta : null}
             </h5>
+            {/* The archive shows the date and category in their own column. */}
+            {compact ? null : meta}
             <div className="body">
                 {showSummaryOnly ? <p className="announcement-summary mb-0">{summary}</p> : (
                     <BasicStaticSectionBody

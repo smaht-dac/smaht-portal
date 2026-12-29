@@ -98,69 +98,67 @@ export function AnnouncementsList({ announcements = [], session, loading = false
     };
 
     return (
-        <div className="announcements-archive card">
-            <div className="card-body">
-                <div className="announcements-toolbar" role="search">
-                    <div className="announcements-search">
-                        <label htmlFor="announcement-search" className="visually-hidden">Search announcements</label>
-                        <input id="announcement-search" type="search" className="form-control"
-                            placeholder="Search announcements" value={filters.q}
-                            disabled={loading || error} onChange={(event) => update({ q: event.target.value })} />
-                    </div>
-                    <label className="announcements-filter">
-                        <span>Category</span>
-                        <select className="form-select" value={filters.category} disabled={loading || error}
-                            onChange={(event) => update({ category: event.target.value })}>
-                            <option value="">All categories</option>
-                            {categories.map((category) => <option key={category} value={category}>{category}</option>)}
-                        </select>
-                    </label>
-                    <label className="announcements-filter">
-                        <span>Year</span>
-                        <select className="form-select" value={filters.year} disabled={loading || error}
-                            onChange={(event) => update({ year: event.target.value })}>
-                            <option value="">All years</option>
-                            {years.map((year) => <option key={year} value={year}>{year}</option>)}
-                        </select>
-                    </label>
-                    {canManage ? (
-                        <a href={MANAGE_PATH} className="btn btn-outline-primary announcements-manage">Manage announcements</a>
-                    ) : null}
-                    {filtered ? (
-                        <button type="button" className="btn btn-link announcements-clear"
-                            onClick={() => update({ q: '', category: '', year: '' })}>
-                            Clear filters
-                        </button>
-                    ) : null}
+        <div className="announcements-archive">
+            <div className="announcements-toolbar" role="search">
+                <div className="announcements-search">
+                    <label htmlFor="announcement-search" className="visually-hidden">Search announcements</label>
+                    <input id="announcement-search" type="search" className="form-control"
+                        placeholder="Search announcements" value={filters.q}
+                        disabled={loading || error} onChange={(event) => update({ q: event.target.value })} />
                 </div>
-                <p className="announcements-count" aria-live="polite">
-                    {!loading && !error ? (filtered ? `${plural(visible.length)} of ${announcements.length}` : plural(announcements.length)) : null}
-                </p>
-                {loading ? (
-                    <p role="status">Loading announcements...</p>
-                ) : error ? (
-                    <p role="alert">Unable to load announcements. Please reload this page.</p>
-                ) : !announcements.length ? (
-                    <p>No announcements have been published yet.</p>
-                ) : !visible.length ? (
-                    <p>No announcements match these filters.</p>
-                ) : groups.map((group) => (
-                    <section key={group.key} className="announcement-group" aria-labelledby={`announcement-group-${group.key}`}>
-                        <h3 id={`announcement-group-${group.key}`} className="announcement-group-title">{group.title}</h3>
-                        <div className="d-grid gap-3">
-                            {group.items.map((announcement) => {
-                                const slug = announcementSlug(announcement);
-                                return (
-                                    <AnnouncementCard key={announcement.uuid || announcement.identifier}
-                                        announcement={announcement} session={session}
-                                        highlighted={highlighted === slug}
-                                        onCopyLink={copyLink} linkCopied={copied === slug} />
-                                );
-                            })}
-                        </div>
-                    </section>
-                ))}
+                <label className="announcements-filter">
+                    <span className="visually-hidden">Category</span>
+                    <select className="form-select" value={filters.category} disabled={loading || error}
+                        onChange={(event) => update({ category: event.target.value })}>
+                        <option value="">All categories</option>
+                        {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+                    </select>
+                </label>
+                <label className="announcements-filter">
+                    <span className="visually-hidden">Year</span>
+                    <select className="form-select" value={filters.year} disabled={loading || error}
+                        onChange={(event) => update({ year: event.target.value })}>
+                        <option value="">All years</option>
+                        {years.map((year) => <option key={year} value={year}>{year}</option>)}
+                    </select>
+                </label>
+                {filtered ? (
+                    <button type="button" className="btn btn-link announcements-clear"
+                        onClick={() => update({ q: '', category: '', year: '' })}>
+                        Clear filters
+                    </button>
+                ) : null}
+                {canManage ? (
+                    <a href={MANAGE_PATH} className="btn btn-outline-primary announcements-manage">Manage announcements</a>
+                ) : null}
             </div>
+            <p className="announcements-count" aria-live="polite">
+                {!loading && !error && filtered ? `${plural(visible.length)} of ${announcements.length}` : null}
+            </p>
+            {loading ? (
+                <p role="status">Loading announcements...</p>
+            ) : error ? (
+                <p role="alert">Unable to load announcements. Please reload this page.</p>
+            ) : !announcements.length ? (
+                <p>No announcements have been published yet.</p>
+            ) : !visible.length ? (
+                <p>No announcements match these filters.</p>
+            ) : groups.map((group) => (
+                <section key={group.key} className={`announcement-group${group.key === 'current' ? ' current' : ''}`} aria-labelledby={`announcement-group-${group.key}`}>
+                    <h2 id={`announcement-group-${group.key}`} className="announcement-group-title">{group.title}</h2>
+                    <div className="announcement-group-items">
+                        {group.items.map((announcement) => {
+                            const slug = announcementSlug(announcement);
+                            return (
+                                <AnnouncementCard key={announcement.uuid || announcement.identifier}
+                                    announcement={announcement} session={session}
+                                    highlighted={highlighted === slug}
+                                    onCopyLink={copyLink} linkCopied={copied === slug} />
+                            );
+                        })}
+                    </div>
+                </section>
+            ))}
         </div>
     );
 }

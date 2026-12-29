@@ -5241,7 +5241,6 @@ FAQ page styles
         color: #65799c;
 
         .localized-date-time { float: none !important; margin-left: 0; }
-        .announcement-category + .localized-date-time::before { content: '·'; margin: 0 6px; }
     }
 
     .footer {
@@ -5251,101 +5250,199 @@ FAQ page styles
         gap: 16px;
     }
 
-    .announcement-copy-link {
-        margin-left: 12px;
-        padding: 0;
-        border: 0;
-        background: transparent;
-        color: #65799c;
-        font-size: 0.8rem;
-
-        &:hover { color: #245c9e; text-decoration: underline; }
-    }
 }
 
+// Announcements page: a timeline of years beside bordered row lists.
 .announcements-archive {
-    border: 1px solid #d5dff2;
-    border-radius: 12px;
-
-    > .card-body { padding: 24px; }
+    margin-top: 24px;
 
     .announcements-toolbar {
         display: flex;
         flex-wrap: wrap;
-        align-items: flex-end;
-        gap: 12px;
-        padding-bottom: 16px;
-        border-bottom: 1px solid #e3e9f5;
+        align-items: center;
+        gap: 10px;
 
-        .announcements-search { flex: 1 1 280px; }
-        .announcements-filter {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            min-width: 170px;
-            margin: 0;
-            font-size: 0.8rem;
-            color: #5d7192;
-        }
+        .announcements-search { flex: 0 1 320px; }
+        .announcements-filter { margin: 0; }
         .announcements-manage { margin-left: auto; }
-        .announcements-clear { padding-left: 0; padding-right: 0; }
     }
 
     .announcements-count {
-        min-height: 1.4rem;
         margin: 12px 0 0;
-        font-size: 0.8rem;
-        color: #5d7192;
+        font-size: 0.875rem;
+        color: $slate-60;
+
+        &:empty { margin: 0; }
     }
 
-    .announcement-group + .announcement-group { margin-top: 32px; }
+    .announcements-count + .announcement-group { margin-top: 30px; }
+
+    // The line runs through the bottom padding, so consecutive years join up.
+    .announcement-group {
+        position: relative;
+        display: grid;
+        grid-template-columns: 90px minmax(0, 1fr);
+        column-gap: 50px;
+        padding-bottom: 36px;
+
+        &::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 110px;
+            width: 2px;
+            background-color: #c5d8ee;
+        }
+        &:first-of-type::before { top: 34px; }
+        &:last-of-type::before { bottom: 36px; }
+    }
 
     .announcement-group-title {
-        margin: 16px 0 12px !important;
-        font-size: 1rem;
+        position: sticky;
+        top: 100px;
+        align-self: start;
+        margin: 0;
+        padding: 18px 0;
+        font-size: 1.25rem;
         font-weight: 600;
-        color: #34466d;
+        line-height: 2rem;
+        text-align: right;
+        color: $gray-70;
+
+        // Ring on the line, like the homepage release timeline.
+        &::after {
+            content: '';
+            position: absolute;
+            top: 26px;
+            right: -29px;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #7fa6d6;
+            border-radius: 50%;
+            background-color: $pure-white;
+        }
+    }
+    .announcement-group.current .announcement-group-title::after { background-color: #7fa6d6; }
+
+    .announcement-group-items { border: 1px solid #dce6f0; }
+
+    @include media-breakpoint-down(md) {
+        .announcement-group { display: block; padding: 0 0 24px 28px; }
+        .announcement-group::before { left: 7px; }
+        .announcement-group-title {
+            position: relative;
+            top: 0;
+            padding: 0 0 8px;
+            text-align: left;
+
+            &::after { top: 8px; right: auto; left: -28px; }
+        }
+        .announcement-group:first-of-type::before { top: 16px; }
+        .announcement-group:last-of-type::before { bottom: 24px; }
     }
 
     .announcement-container {
-        background: #fcfdfe;
-        border: 1px solid #b4c1f7;
-        border-radius: 9px;
-        padding: 24px;
-        color: #485983;
+        position: relative;
+        min-height: 88px;
+        padding: 20px 24px 20px 194px;
+        color: $gray-70;
+        font-size: 1rem;
+        line-height: 1.6;
         overflow-wrap: anywhere;
         scroll-margin-top: 120px;
-        transition: box-shadow 0.3s ease, border-color 0.3s ease;
+        transition: background-color 0.3s ease;
 
-        &.highlighted {
-            border-color: #245c9e;
-            box-shadow: 0 0 0 3px rgba(36, 92, 158, 0.18);
-        }
+        & + .announcement-container { border-top: 1px solid #dce6f0; }
+        &.highlighted { background-color: $baby-20; }
 
         .header {
             display: flex;
-            flex-wrap: wrap;
-            justify-content: space-between;
+            align-items: baseline;
             gap: 8px;
-            font-size: 1.1rem;
-            margin: 0 0 12px;
+            margin: 0 0 6px;
+            font-size: 1.125rem;
+            font-weight: 600;
+            line-height: 1.5;
+            color: $gray-70;
+        }
 
-            .announcement-meta {
-                float: none;
-                font-size: 0.85rem;
+        .announcement-meta {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            float: none;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            width: 170px;
+            margin: 0;
+            padding: 20px;
+            background-color: #f9fcff;
+            border-right: 1px solid #dce6f0;
+            font-size: 0.875rem;
+
+            .localized-date-time {
+                font-size: 1rem;
+                font-weight: 600;
+                line-height: 1.6875rem;
+                color: $gray-70;
             }
         }
 
-        .footer {
-            margin-top: 16px;
-            padding-top: 12px;
-            border-top: 1px solid #e3e9f5;
+        // Homepage feature/warning colours, keyed on category so that one category has one colour.
+        .announcement-category {
+            font-weight: 500;
+            line-height: 1.6875rem;
+            color: $slate-60;
+
+            &[data-category="Feature"] { color: #3184ef; }
+            &[data-category="Data Retraction"], &[data-category="Policy"] { color: #b13535; }
         }
 
-        &.feature .header { color: #3184ef; }
-        &.warning .header { color: #b13535; }
+        .announcement-copy-link {
+            padding: 0;
+            border: 0;
+            background: transparent;
+            font-size: 0.75rem;
+            font-weight: 400;
+            color: $slate-60;
+            opacity: 0;
+
+            span { margin-left: 4px; }
+            &:focus-visible { opacity: 1; }
+        }
+        &:hover .announcement-copy-link { opacity: 1; }
+        @media (hover: none) {
+            .announcement-copy-link { opacity: 1; }
+        }
+
+        .footer { margin-top: 8px; font-weight: 500; }
         .body > div > :last-child { margin-bottom: 0; }
+
+        @include media-breakpoint-down(md) {
+            display: flex;
+            flex-direction: column;
+            padding: 0 0 16px;
+
+            .announcement-meta {
+                position: static;
+                order: -1;
+                flex-direction: row;
+                gap: 12px;
+                width: auto;
+                margin-bottom: 12px;
+                padding: 8px 20px;
+                border-right: 0;
+                border-bottom: 1px solid #dce6f0;
+            }
+            .header, .body, .footer { padding-left: 20px; padding-right: 20px; }
+        }
     }
+
+    &.announcement-preview-archive { margin-top: 0; }
+    &.announcement-preview-archive .announcement-container { border: 1px solid #e5e5e5; }
 }
 
 .announcement-banner {
