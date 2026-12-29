@@ -5,7 +5,8 @@ import PropTypes from 'prop-types';
 import _ from 'underscore';
 import Navbar from 'react-bootstrap/esm/Navbar';
 import { console } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
-import { TestWarning, CollapsedNav } from './components';
+import { CollapsedNav } from './components';
+import { SiteAnnouncementBanner } from '../static-pages/components/AnnouncementBanner';
 
 /**
  * Some of this code is deprecated and can be re-factored.
@@ -86,7 +87,8 @@ export class NavigationBar extends React.PureComponent {
             schemas,
             isFullscreen,
             testWarningPresent,
-            hideTestWarning,
+            setTopBannerVisible,
+            session,
         } = this.props;
         const testWarningVisible = !!(testWarningPresent & !isFullscreen); // Hidden on full screen mode.
 
@@ -96,11 +98,14 @@ export class NavigationBar extends React.PureComponent {
                     id="top-nav"
                     className="navbar-fixed-top"
                     role="navigation">
-                    <TestWarning
-                        visible={testWarningVisible}
-                        setHidden={hideTestWarning}
-                        href={href}
-                    />
+                    {/* Client-only: depends on the visitor's permissions and dismissals. */}
+                    {mounted && !isFullscreen ? (
+                        <SiteAnnouncementBanner
+                            session={session}
+                            href={href}
+                            onVisibilityChange={setTopBannerVisible}
+                        />
+                    ) : null}
                     <div className="navbar-inner-container">
                         <Navbar
                             label="main"

@@ -5,7 +5,7 @@ import { BasicStaticSectionBody } from '@hms-dbmi-bgm/shared-portal-components/e
 import { navigate } from '../../../util';
 import SMaHTSubmissionView from '../../../forms/SMaHTSubmissionView';
 import { AnnouncementCard, AnnouncementsSection } from '../../HomePage/AnnouncementsSection';
-import { AnnouncementBanner } from '../AnnouncementBanner';
+import { AnnouncementBanner, refreshBannerAfterSave } from '../AnnouncementBanner';
 import { replaceString } from '../../placeholders';
 import {
     CATEGORIES, IDENTIFIER_PREFIX, audienceOf, slugify, statusForAudience,
@@ -445,8 +445,10 @@ export function saveAnnouncement(draft, status, onSuccess, onError) {
     const url = draft.uuid
         ? `/${draft.uuid}/${deleteFields.length ? `?delete_fields=${deleteFields.join(',')}` : ''}`
         : '/announcements/';
-    ajax.load(url, (response) => onSuccess(response['@graph']?.[0] || response),
-        draft.uuid ? 'PATCH' : 'POST', onError, JSON.stringify(body));
+    ajax.load(url, (response) => {
+        refreshBannerAfterSave();
+        onSuccess(response['@graph']?.[0] || response);
+    }, draft.uuid ? 'PATCH' : 'POST', onError, JSON.stringify(body));
 }
 
 export const LIST_PATH = '/search/?type=Announcement';

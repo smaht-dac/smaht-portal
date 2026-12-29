@@ -41,7 +41,6 @@ import { responsiveGridState, DeferMount } from './util/layout';
 import { requestAnimationFrame as raf } from '@hms-dbmi-bgm/shared-portal-components/es/components/viz/utilities';
 
 import { PageTitleSection, toRegistryLookupContext } from './PageTitleSection';
-import { SiteAnnouncementBanner } from './static-pages/components/AnnouncementBanner';
 import { ChartDataController } from './viz/chart-data-controller';
 
 // import './encoded/static/scss/style.css'; // @TODO: currently not resolving; need to fix
@@ -1768,7 +1767,7 @@ class BodyElement extends React.PureComponent {
      */
     constructor(props) {
         super(props);
-        this.hideTestWarning = this.hideTestWarning.bind(this);
+        this.setTopBannerVisible = this.setTopBannerVisible.bind(this);
         this.onResize = _.debounce(this.onResize.bind(this), 300);
         this.setupScrollHandler = this.setupScrollHandler.bind(this);
         this.onAfterTooltipHide = this.onAfterTooltipHide.bind(this);
@@ -1810,7 +1809,7 @@ class BodyElement extends React.PureComponent {
             // we ironically must now clone href in state to be able to do comparisons...
             // See: https://stackoverflow.com/questions/49723019/compare-with-previous-props-in-getderivedstatefromprops
             lastHref: props.href,
-            // Whether Test Data warning banner is visible.
+            // Whether the banner above the navigation bar is visible.
             testWarningPresent: false
         };
 
@@ -1899,15 +1898,15 @@ class BodyElement extends React.PureComponent {
     }
 
     /**
-     * Sets `state.testWarningPresent` to be false and scrolls the window if sticky header is visible (SearchView)
-     * so that sticky header gets its dimension(s) updated.
+     * Makes room for the banner above the navigation bar, or takes it away again, and scrolls the window
+     * if sticky header is visible (SearchView) so that sticky header gets its dimension(s) updated.
      *
-     * @param {React.SyntheticEvent} [e] An event, if any. Unused.
+     * @param {boolean} visible Whether the banner is shown.
      * @returns {void}
      */
-    hideTestWarning(e) {
-        // Remove the warning banner because the user clicked the close icon
-        this.setState({ testWarningPresent: false });
+    setTopBannerVisible(visible) {
+        if (visible === this.state.testWarningPresent) return;
+        this.setState({ testWarningPresent: visible });
 
         // If collection with .sticky-header on page, jiggle scroll position
         // to force the sticky header to jump to the top of the page.
@@ -2307,7 +2306,7 @@ class BodyElement extends React.PureComponent {
             toggleFullScreen,
             overlaysContainer,
             testWarningPresent,
-            hideTestWarning: this.hideTestWarning,
+            setTopBannerVisible: this.setTopBannerVisible,
             context,
             href,
             currentAction,
@@ -2395,8 +2394,6 @@ class BodyElement extends React.PureComponent {
                         <div
                             id="post-navbar-container"
                             style={{ minHeight: innerContainerMinHeight }}>
-                            {/* Client-only: depends on the visitor's permissions and dismissals. */}
-                            {mounted ? <SiteAnnouncementBanner session={session} href={href} /> : null}
                             <PageTitleSection
                                 {...this.props}
                                 windowWidth={windowWidth}

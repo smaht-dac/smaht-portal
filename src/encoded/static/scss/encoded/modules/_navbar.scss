@@ -818,6 +818,25 @@ $okta-sign-in-ink: #1f2937;
 }
 
 
+/** The site announcement sits above the navbar and slides away on scroll. **/
+#top-nav > .announcement-banner {
+    @include navbar-fixed-position {
+        // The layout reserves exactly this height (body.test-warning-visible).
+        height: 52px;
+        overflow: hidden;
+        transition: margin-top $navbar-transition-length $navbar-transition-easing;
+
+        body.scrolled-past-top & { margin-top: -52px; }
+
+        p {
+            display: -webkit-box;
+            overflow: hidden;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+        }
+    }
+}
+
 /** Shown above navbar sometimes **/
 .test-warning {
     position: relative;

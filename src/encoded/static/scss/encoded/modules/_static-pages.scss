@@ -5481,21 +5481,39 @@ FAQ page styles
     font-size: 0.875rem;
 
     &.warning {
-        background: #fdf3f3;
-        border-bottom-color: #e8b9b9;
-        strong { color: #b13535; }
+        background: #a63243;
+        border-bottom-color: #a63243;
+        color: #fff;
+
+        a { color: #fff; text-decoration: underline; }
+        .icon { font-size: 1.25rem; }
+        .btn-close { filter: brightness(0) invert(1); opacity: 1; }
     }
 
     .announcement-banner-inner {
+        position: relative;
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        padding-top: 10px;
-        padding-bottom: 10px;
+        justify-content: center;
+        gap: 12px;
+        min-height: 51px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        // Keeps the centered text clear of the close button.
+        padding-left: 48px;
+        padding-right: 48px;
+        line-height: 1.3;
+
+        @include media-breakpoint-down(md) {
+            flex-direction: column;
+            gap: 4px;
+            text-align: center;
+        }
+
+        a { flex-shrink: 0; }
     }
 
-    .btn-close { flex-shrink: 0; font-size: 0.7rem; }
+    .btn-close { position: absolute; top: 50%; right: 24px; transform: translateY(-50%); font-size: 0.7rem; }
 }
 
 .announcement-editor {
