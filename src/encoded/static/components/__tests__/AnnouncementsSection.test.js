@@ -47,12 +47,13 @@ const seededAnnouncements = inserts
     .map((item) => ({ ...item, content: item.body, filetype: item.options.filetype }));
 
 describe('homepage announcements', () => {
-    it('marks pinned cards in both the homepage and announcement list', () => {
+    it('marks pinned cards on the homepage and groups them in the announcement list', () => {
         const announcements = [{ ...seededAnnouncements[0], pinned: true }];
-        for (const element of [<AnnouncementsSection announcements={announcements} />,
-            <AnnouncementsList announcements={announcements} />]) {
-            expect(renderToStaticMarkup(element)).toContain('aria-label="Pinned announcement"');
-        }
+        expect(renderToStaticMarkup(<AnnouncementsSection announcements={announcements} />))
+            .toContain('aria-label="Pinned announcement"');
+        const archive = renderToStaticMarkup(<AnnouncementsList announcements={announcements} />);
+        expect(archive).toContain('class="announcement-group-title">Pinned</h2>');
+        expect(archive).not.toContain('aria-label="Pinned announcement"');
         expect(renderToStaticMarkup(<AnnouncementsSection announcements={seededAnnouncements} />))
             .not.toContain('aria-label="Pinned announcement"');
     });

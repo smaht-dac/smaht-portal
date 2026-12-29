@@ -1,9 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ajax, JWT } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { AnnouncementCard } from '../HomePage/AnnouncementsSection';
 import {
-    CATEGORIES, announcementDate, announcementSlug, isExpired, searchableText,
+    CATEGORIES, announcementDate, announcementSlug, compareForArchive, isExpired, isScheduled, searchableText,
 } from './announcementUtils';
+
+// Loaded when an admin starts editing; the editor pulls in the submission forms.
+const AnnouncementEditModal = lazy(() => import('./AnnouncementEditor/AnnouncementEditModal'));
 
 const FILTER_PARAMS = ['q', 'category', 'year'];
 export const MANAGE_PATH = '/search/?type=Announcement';
@@ -27,11 +30,16 @@ function writeFilters(filters) {
 
 const plural = (count) => `${count} ${count === 1 ? 'announcement' : 'announcements'}`;
 
-/** Current (not expired) first, then past announcements grouped by year. */
+/** Pinned first (even when expired), then current, then past announcements grouped by year. */
 function groupAnnouncements(announcements, now) {
+    const pinned = [];
     const current = [];
     const past = new Map();
     announcements.forEach((announcement) => {
+        if (announcement.pinned === true) {
+            pinned.push(announcement);
+            return;
+        }
         if (!isExpired(announcement, now)) {
             current.push(announcement);
             return;
@@ -42,15 +50,18 @@ function groupAnnouncements(announcements, now) {
     });
     const years = [...past.keys()].sort((a, b) => (a === 'Undated') - (b === 'Undated') || b.localeCompare(a));
     return [
+        ...(pinned.length ? [{ key: 'pinned', title: 'Pinned', items: pinned }] : []),
         ...(current.length ? [{ key: 'current', title: 'Current', items: current }] : []),
         ...years.map((year) => {return { key: year, title: year === 'Undated' ? 'Earlier' : year, items: past.get(year) };}),
     ];
 }
 
-export function AnnouncementsList({ announcements = [], session, loading = false, error = false, now = Date.now() }) {
+export function AnnouncementsList({ announcements = [], session, loading = false, error = false, now = Date.now(), onUpdated }) {
     const [filters, setFilters] = useState(readFilters);
     const [highlighted, setHighlighted] = useState(null);
     const [copied, setCopied] = useState(null);
+    const [editing, setEditing] = useState(null);
+    const [notice, setNotice] = useState(null);
     // Resolved after mount so the server render and hydration match.
     const [canManage, setCanManage] = useState(false);
     useEffect(() => {
@@ -84,7 +95,24 @@ export function AnnouncementsList({ announcements = [], session, loading = false
         setHighlighted(slug);
         const timer = setTimeout(() => setHighlighted(null), 4000);
         return () => clearTimeout(timer);
-    }, [loading, error, announcements]);
+    }, [loading, error]);
+
+    const startEditing = (announcement) => {
+        setNotice(null);
+        setEditing(announcement);
+    };
+
+    const finishEditing = (item) => {
+        setEditing(null);
+        if (!item) {
+            setNotice('Saved, but the list could not be refreshed. Reload the page to see the change.');
+            return;
+        }
+        if (item.status === 'draft') setNotice(`“${item.title}” is now a draft, hidden from visitors.`);
+        else if (isScheduled(item)) setNotice(`“${item.title}” is saved and will be listed from ${item.publish_at}.`);
+        else setNotice(`“${item.title}” is saved.`);
+        onUpdated?.(item);
+    };
 
     const copyLink = (announcement) => {
         const slug = announcementSlug(announcement);
@@ -135,6 +163,7 @@ export function AnnouncementsList({ announcements = [], session, loading = false
             <p className="announcements-count" aria-live="polite">
                 {!loading && !error && filtered ? `${plural(visible.length)} of ${announcements.length}` : null}
             </p>
+            {notice ? <p className="announcements-notice" role="status">{notice}</p> : null}
             {loading ? (
                 <p role="status">Loading announcements...</p>
             ) : error ? (
@@ -144,7 +173,7 @@ export function AnnouncementsList({ announcements = [], session, loading = false
             ) : !visible.length ? (
                 <p>No announcements match these filters.</p>
             ) : groups.map((group) => (
-                <section key={group.key} className={`announcement-group${group.key === 'current' ? ' current' : ''}`} aria-labelledby={`announcement-group-${group.key}`}>
+                <section key={group.key} className={`announcement-group${['pinned', 'current'].includes(group.key) ? ' current' : ''}`} aria-labelledby={`announcement-group-${group.key}`}>
                     <h2 id={`announcement-group-${group.key}`} className="announcement-group-title">{group.title}</h2>
                     <div className="announcement-group-items">
                         {group.items.map((announcement) => {
@@ -153,12 +182,19 @@ export function AnnouncementsList({ announcements = [], session, loading = false
                                 <AnnouncementCard key={announcement.uuid || announcement.identifier}
                                     announcement={announcement} session={session}
                                     highlighted={highlighted === slug}
-                                    onCopyLink={copyLink} linkCopied={copied === slug} />
+                                    onCopyLink={copyLink} linkCopied={copied === slug}
+                                    onEdit={canManage ? startEditing : null} />
                             );
                         })}
                     </div>
                 </section>
             ))}
+            {editing ? (
+                <Suspense fallback={null}>
+                    <AnnouncementEditModal announcement={editing} session={session}
+                        onSaved={finishEditing} onClose={() => setEditing(null)} />
+                </Suspense>
+            ) : null}
         </div>
     );
 }
@@ -175,9 +211,17 @@ export default function Announcements({ session }) {
         });
         return () => { cancelled = true; };
     }, [session]);
+    // Matches /announcement-data/: drafts stay listed for admins, scheduled items do not.
+    const replaceItem = (item) => setResult((previous) => {return {
+        ...previous,
+        announcements: [
+            ...(previous.announcements || []).filter(({ uuid }) => uuid !== item.uuid),
+            ...(isScheduled(item) ? [] : [item]),
+        ].sort(compareForArchive),
+    };});
     const current = result?.session === session ? result : null;
     return (
         <AnnouncementsList session={session} announcements={current?.announcements}
-            loading={!current} error={current?.error} />
+            loading={!current} error={current?.error} onUpdated={replaceItem} />
     );
 }

@@ -4,12 +4,24 @@ import { JSDOM } from 'jsdom';
 import Announcements from '../static-pages/components/Announcements';
 import { ReleaseBucket } from '../static-pages/components/ReleaseBucket';
 import { ReleaseCalendar } from '../static-pages/components/ReleaseCalendar';
-import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
+import { ajax, JWT } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 
 jest.mock('@hms-dbmi-bgm/shared-portal-components/es/components/util', () => ({
     ajax: { load: jest.fn() },
     JWT: { getUserInfo: jest.fn() },
 }));
+// The real dialog and form are covered by the editor tests; this one only saves.
+jest.mock('../static-pages/components/AnnouncementEditor/AnnouncementEditModal', () => {return {
+    __esModule: true,
+    default: ({ announcement, onSaved, onClose }) => (
+        <div role="dialog">
+            <button type="button" id="save-newest" onClick={() => onSaved({ ...announcement, title: 'Edited', pinned: true, status: 'draft' })} />
+            <button type="button" id="save-scheduled" onClick={() => onSaved({ ...announcement, publish_at: '2999-01-01' })} />
+            <button type="button" id="save-unread" onClick={() => onSaved(null)} />
+            <button type="button" id="close" onClick={onClose} />
+        </div>
+    ),
+};});
 jest.mock('../static-pages/placeholders', () => ({ replaceString: (content) => content }));
 jest.mock('@hms-dbmi-bgm/shared-portal-components/es/components/ui/LocalizedTime', () => ({
     LocalizedTime: ({ timestamp }) => <time>{timestamp}</time>,
@@ -140,6 +152,28 @@ describe('announcements JSX component', () => {
         }
     });
 
+    it('lists pinned announcements once, in their own group, even when expired', () => {
+        const { root, container, cleanup } = createTestRoot();
+        const notice = (title, properties) => ({ title, uuid: title, identifier: `home.announcement.${title}`,
+            content: 'x', filetype: 'html', ...properties });
+        ajax.load.mockImplementation((url, success) => success({ announcements: [
+            notice('pinned-old', { pinned: true, announcement_date: '2025-07-23', expire_at: '2026-01-01' }),
+            notice('live', { announcement_date: '2026-08-27' }),
+            notice('past', { announcement_date: '2025-12-11', expire_at: '2026-01-01' }),
+        ] }));
+        try {
+            act(() => root.render(<Announcements session={false} />));
+            const groups = [...container.querySelectorAll('.announcement-group')].map((group) => [
+                group.querySelector('.announcement-group-title').textContent,
+                [...group.querySelectorAll('.announcement-container')].map((node) => node.id),
+            ]);
+            expect(groups).toEqual([['Pinned', ['pinned-old']], ['Current', ['live']], ['2025', ['past']]]);
+            expect(container.querySelector('.icon-thumbtack')).toBeNull();
+        } finally {
+            cleanup();
+        }
+    });
+
     it('restores filters from the URL, but a permalink starts unfiltered and highlights its card', () => {
         const items = [
             { title: 'First', uuid: '1', identifier: 'home.announcement.first', content: 'a', filetype: 'html', category: 'Policy' },
@@ -161,6 +195,50 @@ describe('announcements JSX component', () => {
             } finally {
                 cleanup();
             }
+        }
+    });
+
+    it('lets admins edit a row in place, without reloading the search-backed list', async () => {
+        const items = [
+            { title: 'Newer', uuid: '1', identifier: 'home.announcement.newer', announcement_date: '2026-02-01', content: 'a', filetype: 'html' },
+            { title: 'Older', uuid: '2', identifier: 'home.announcement.older', announcement_date: '2026-01-01', content: 'b', filetype: 'html' },
+        ];
+        const { root, container, cleanup } = createTestRoot();
+        ajax.load.mockImplementation((url, success) => success({ announcements: items }));
+        const titles = () => [...container.querySelectorAll('.announcement-container .header')].map((node) => node.firstChild.textContent);
+        const click = (selector) => act(async () => container.querySelector(selector).click());
+        const edit = '[aria-label="Edit Older"]';
+        try {
+            JWT.getUserInfo.mockReturnValue({ details: { groups: ['submitter'] } });
+            await act(async () => root.render(<Announcements session key="visitor" />));
+            expect(container.querySelector('.announcement-edit')).toBeNull();
+
+            JWT.getUserInfo.mockReturnValue({ details: { groups: ['admin'] } });
+            await act(async () => root.render(<Announcements session key="admin" />));
+            const loads = ajax.load.mock.calls.length;
+            await click(edit);
+            await click('#close');
+            expect(container.querySelector('[role="dialog"]')).toBeNull();
+            expect(titles()).toEqual(['Newer', 'Older']);
+
+            await click(edit);
+            await click('#save-unread');
+            expect(container.querySelector('.announcements-notice').textContent).toContain('Reload the page');
+
+            await click(edit);
+            await click('#save-newest');
+            // Pinned moves it first; a draft stays listed for admins, marked as such.
+            expect(titles()).toEqual(['Edited', 'Newer']);
+            expect(container.querySelector('#older .announcement-draft')).not.toBeNull();
+            expect(container.querySelector('.announcements-notice').textContent).toContain('is now a draft');
+
+            await click('[aria-label="Edit Edited"]');
+            await click('#save-scheduled');
+            expect(titles()).toEqual(['Newer']);
+            expect(ajax.load.mock.calls).toHaveLength(loads);
+        } finally {
+            JWT.getUserInfo.mockReset();
+            cleanup();
         }
     });
 

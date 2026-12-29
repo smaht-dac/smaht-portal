@@ -5275,7 +5275,16 @@ FAQ page styles
         &:empty { margin: 0; }
     }
 
-    .announcements-count + .announcement-group { margin-top: 30px; }
+    .announcements-notice {
+        margin: 16px 0 0;
+        padding: 10px 16px;
+        background-color: $baby-20;
+        border: 1px solid #c5d8ee;
+        font-size: 0.875rem;
+    }
+
+    .announcements-count + .announcement-group,
+    .announcements-notice + .announcement-group { margin-top: 30px; }
 
     // The line runs through the bottom padding, so consecutive years join up.
     .announcement-group {
@@ -5401,6 +5410,8 @@ FAQ page styles
             &[data-category="Data Retraction"], &[data-category="Policy"] { color: #b13535; }
         }
 
+        .announcement-draft { color: $slate-60; font-style: italic; }
+
         .announcement-copy-link {
             padding: 0;
             border: 0;
@@ -5413,9 +5424,23 @@ FAQ page styles
             span { margin-left: 4px; }
             &:focus-visible { opacity: 1; }
         }
-        &:hover .announcement-copy-link { opacity: 1; }
+        .announcement-edit {
+            margin-left: auto;
+            padding: 0 4px;
+            border: 0;
+            background: transparent;
+            font-size: 0.875rem;
+            color: $link-color;
+            opacity: 0;
+
+            &:hover { color: $link-hover-color; }
+            &:focus-visible { opacity: 1; }
+        }
+        &:hover, &:focus-within {
+            .announcement-copy-link, .announcement-edit { opacity: 1; }
+        }
         @media (hover: none) {
-            .announcement-copy-link { opacity: 1; }
+            .announcement-copy-link, .announcement-edit { opacity: 1; }
         }
 
         .footer { margin-top: 8px; font-weight: 500; }
@@ -5467,6 +5492,14 @@ FAQ page styles
     }
 
     .btn-close { flex-shrink: 0; font-size: 0.7rem; }
+}
+
+// The page editor inside a dialog; the dialog has its own title and padding.
+.announcement-edit-modal .modal-body.announcement-editor {
+    padding: 24px;
+
+    .announcement-editor-fields > h3 { display: none; }
+    .announcement-editor-preview { top: 0; }
 }
 
 .announcement-editor {

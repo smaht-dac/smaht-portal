@@ -12,6 +12,7 @@ export const HOMEPAGE_LIMIT = 3;
  */
 export const AnnouncementCard = ({
     announcement, session, variant = 'full', highlighted = false, onCopyLink = null, linkCopied = false,
+    onEdit = null,
 }) => {
     const {
         title = '',
@@ -34,19 +35,23 @@ export const AnnouncementCard = ({
         highlighted ? 'highlighted' : null].filter(Boolean).join(' ');
     // Same date the archive groups by: announcement_date, else the publish date.
     const date = announcementDate(announcement);
-    const meta = showCategory || date ? (
+    // Only those who can edit see drafts in the list; mark them there.
+    const isDraft = Boolean(onEdit) && announcement.status === 'draft';
+    const meta = showCategory || date || isDraft ? (
         <span className="announcement-meta">
             {date ? (
                 <LocalizedTime timestamp={date} formatType="date-sm-compact" />
             ) : null}
             {showCategory ? <span className="announcement-category" data-category={category}>{category}</span> : null}
+            {isDraft ? <span className="announcement-draft">Draft</span> : null}
         </span>
     ) : null;
     return (
         <article className={className} id={compact ? undefined : announcementSlug(announcement)}>
             <h5 className="header">
                 <span>
-                    {pinned ? <i className="icon icon-thumbtack fas me-2" role="img" aria-label="Pinned announcement" /> : null}
+                    {/* The archive lists pinned announcements in their own group instead. */}
+                    {pinned && compact ? <i className="icon icon-thumbtack fas me-2" role="img" aria-label="Pinned announcement" /> : null}
                     {title}
                 </span>
                 {onCopyLink ? (
@@ -54,6 +59,12 @@ export const AnnouncementCard = ({
                         aria-label={`Copy link to ${title}`} title="Copy link">
                         <i className="icon icon-link fas" aria-hidden="true" />
                         {linkCopied ? <span role="status">Link copied</span> : null}
+                    </button>
+                ) : null}
+                {onEdit ? (
+                    <button type="button" className="announcement-edit" onClick={() => onEdit(announcement)}
+                        aria-label={`Edit ${title}`} title="Edit">
+                        <i className="icon icon-pencil-alt fas" aria-hidden="true" />
                     </button>
                 ) : null}
                 {compact ? meta : null}

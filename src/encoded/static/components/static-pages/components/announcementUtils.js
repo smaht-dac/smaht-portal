@@ -43,6 +43,18 @@ export function isExpired(announcement, now = Date.now()) {
     return end !== null && now >= end;
 }
 
+export function isScheduled(announcement, now = Date.now()) {
+    const start = publicationTime(announcement.publish_at);
+    return start !== null && now < start;
+}
+
+/** Archive order, as in announcements.select_announcements: pinned, then newest, then identifier. */
+export function compareForArchive(a, b) {
+    return (b.pinned === true) - (a.pinned === true)
+        || (b.announcement_date || '').localeCompare(a.announcement_date || '')
+        || (a.identifier || '').localeCompare(b.identifier || '');
+}
+
 /** Text used by the archive search box. */
 export function searchableText(announcement) {
     const body = typeof announcement.content === 'string' ? announcement.content : (announcement.body || '');
