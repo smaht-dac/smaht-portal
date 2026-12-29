@@ -1,6 +1,9 @@
 import os
+from typing import Any, Dict, Optional
 from uuid import UUID
 
+from pyramid.httpexceptions import HTTPNotFound
+from pyramid.view import view_config
 from snovault import collection, calculated_property, load_schema
 from encoded_core.types.user_content import (
     get_local_file_contents,
@@ -8,8 +11,15 @@ from encoded_core.types.user_content import (
     StaticSection as CoreStaticSection,
 )
 
+from snovault.util import debug_log
+
 from .acl import ONLY_ADMIN_VIEW_ACL
 from .user_content import UserContent
+
+# Propsheet holding the content a section had before its last change. It is not a
+# regular property because pages embed those, which would publish the old text.
+PREVIOUS_SHEET = 'previous'
+CONTENT_FIELDS = ('title', 'body', 'file', 'options')
 
 
 @collection(
@@ -29,6 +39,16 @@ class StaticSection(UserContent, CoreStaticSection):
     # Postgres revision adds storage growth without useful audit value.
     track_revisions = False
     embedded_list = []
+
+    def _update(self, properties: Dict[str, Any], sheets: Optional[Dict] = None) -> None:
+        if self.item_type == StaticSection.item_type:
+            current = self.propsheets.get('') or {}  # none yet while the item is being created
+            previous = {field: current[field] for field in CONTENT_FIELDS if field in current}
+            had_content = 'body' in previous or 'file' in previous
+            if had_content and any(current.get(field) != properties.get(field) for field in CONTENT_FIELDS):
+                previous['last_modified'] = current.get('last_modified')
+                sheets = {**(sheets or {}), PREVIOUS_SHEET: previous}
+        super()._update(properties, sheets=sheets)
 
     class Collection(UserContent.Collection):
         def get(self, name, default=None):
@@ -73,3 +93,19 @@ class StaticSection(UserContent, CoreStaticSection):
     })
     def filetype(self, request, body=None, file=None, options=None):
         return CoreStaticSection.filetype(self, request, body=body, file=file, options=options)
+
+
+@view_config(name='previous-version', context=StaticSection, request_method='GET', permission='edit')
+@debug_log
+def previous_version(context, request):
+    """The content this section had before its last change, stored and rendered."""
+    previous = context.propsheets.get(PREVIOUS_SHEET)
+    if not previous:
+        raise HTTPNotFound('This section has no previous version.')
+    stored = {field: previous.get(field) for field in ('body', 'file', 'options')}
+    return {
+        **previous,
+        'filetype': context.filetype(request, **stored),
+        'content': context.content(request, body=stored['body'], file=stored['file']),
+        'content_as_html': context.content_as_html(request, **stored),
+    }

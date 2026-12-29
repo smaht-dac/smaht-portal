@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useEditor, useEditorState, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
+import { ToolbarButton, editLink } from '../EditorToolbar';
 
 /**
  * WYSIWYG editor whose output is always Markdown, the format the portal stores
@@ -61,29 +62,14 @@ export default function RichTextEditor({ value = '', sourceFormat = 'markdown', 
         } : null),
     });
 
-    const editLink = () => {
-        const previous = editor.getAttributes('link').href || '';
-        const href = window.prompt('Link URL (a portal path such as /browse, or https://...)', previous);
-        if (href === null) return;
-        const chain = editor.chain().focus().extendMarkRange('link');
-        if (!href.trim()) chain.unsetLink().run();
-        else chain.setLink({ href: href.trim() }).run();
-    };
-
     return (
         <div className="announcement-rich-text">
             <div className="announcement-rich-text-toolbar" role="toolbar" aria-label="Formatting">
                 {TOOLBAR.map((button, index) => (
-                    <button key={button.label} type="button" className={`btn btn-sm${state?.active[index] ? ' active' : ''}`}
-                        title={button.label} aria-label={button.label} aria-pressed={!!state?.active[index]}
-                        disabled={!editor} onClick={() => button.run(editor.chain().focus()).run()}>
-                        <i className={`icon icon-fw icon-${button.icon} fas`} aria-hidden="true" />
-                    </button>
+                    <ToolbarButton key={button.label} label={button.label} icon={button.icon} active={state?.active[index]}
+                        disabled={!editor} onClick={() => button.run(editor.chain().focus()).run()} />
                 ))}
-                <button type="button" className={`btn btn-sm${state?.link ? ' active' : ''}`} title="Link" aria-label="Link"
-                    aria-pressed={!!state?.link} disabled={!editor} onClick={editLink}>
-                    <i className="icon icon-fw icon-link fas" aria-hidden="true" />
-                </button>
+                <ToolbarButton label="Link" icon="link" active={state?.link} disabled={!editor} onClick={() => editLink(editor)} />
             </div>
             <EditorContent editor={editor} />
         </div>

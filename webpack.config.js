@@ -222,6 +222,7 @@ module.exports = [
                 "statistics-page-components": path.resolve(__dirname, "./src/encoded/static/components/static-pages/components/StatisticsPageViewBody"),
                 // Admin-only WYSIWYG editor; loaded on demand so it stays out of the main bundle.
                 "announcement-rich-text-editor": path.resolve(__dirname, "./src/encoded/static/components/static-pages/components/AnnouncementEditor/RichTextEditor"),
+                "documentation-editor": path.resolve(__dirname, "./src/encoded/static/components/static-pages/components/DocumentationEditor/DocumentationEditor"),
             },
             /**
              * From Webpack CLI:
@@ -286,6 +287,7 @@ module.exports = [
                 'package-lock.json': 'var {}',
                 "statistics-page-components" : 'var {}',
                 "announcement-rich-text-editor" : 'var {}',
+                "documentation-editor" : 'var {}',
                 // Below - prevent some stuff in SPC from being bundled in.
                 // These keys are literally matched against the string values, not actual path contents, hence why is "../util/aws".. it exactly what within SPC/SubmissionView.js
                 // We can clean up and change to 'aws-utils' in here in future as well and alias it to spc/utils/aws. But this needs to be synchronized with SPC and 4DN.

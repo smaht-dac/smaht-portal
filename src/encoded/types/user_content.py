@@ -117,20 +117,34 @@ def post_process_rst_html(raw_html):
     tt_tags = soup.find_all('tt')
     for tt_tag in tt_tags:
         code_tag = soup.new_tag('code')
-        if tt_tag.string:
-            code_tag.string = tt_tag.string
+        # docutils wraps each word in its own <span>, so .string is None for most multi-word literals
+        code_tag.string = tt_tag.get_text()
         tt_tag.replace_with(code_tag)
 
-    output = str(soup)
-    
-    # Find all <pre> tags with their attributes and content
-    pre_matches = re.findall(r'<pre.*?>(.*?)</pre>', output, re.DOTALL)
+    remove_source_line_breaks(soup)
+    return str(soup)
 
-    # Replace '\n' outside of <pre> tags with an empty string
-    output = re.sub(r'(<pre.*?>.*?</pre>)|(\n)', lambda match: match.group(1) or '', output, flags=re.DOTALL)
 
-    # Restore the original content within <pre> tags
-    for pre_match in pre_matches:
-        output = output.replace(f'<pre>{pre_match}</pre>', f'<pre>{pre_match}</pre>')
+BLOCK_TAGS = frozenset([
+    'address', 'blockquote', 'br', 'caption', 'col', 'colgroup', 'dd', 'div', 'dl', 'dt', 'figcaption', 'figure',
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'li', 'ol', 'p', 'pre', 'section', 'table', 'tbody', 'td', 'tfoot',
+    'th', 'thead', 'tr', 'ul',
+])
 
-    return output
+
+def remove_source_line_breaks(soup):
+    """
+    Removes line breaks outside <pre>: dropped between blocks, turned into a space between words.
+    """
+    def is_boundary(sibling):
+        return sibling is None or getattr(sibling, 'name', None) in BLOCK_TAGS
+
+    soup.smooth()  # unwrapping sections leaves adjacent text nodes
+    for text in list(soup.find_all(string=lambda string: '\n' in string)):
+        if text.find_parent('pre'):
+            continue
+        at_boundary = is_boundary(text.previous_sibling) or is_boundary(text.next_sibling)
+        if not text.strip() and at_boundary:
+            text.replace_with(text.replace('\n', ''))
+        else:
+            text.replace_with(text.replace('\n', ' '))

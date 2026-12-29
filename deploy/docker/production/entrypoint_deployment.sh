@@ -38,7 +38,8 @@ else
     # Reordering these to respect data relations - Will
     # Removing --overwrite from the user load to avoid needless indexing - Will
     poetry run load-data-by-type production.ini --app-name app --prod --indir master-inserts --itype user
-    poetry run load-data-by-type production.ini --app-name app --prod --overwrite --indir master-inserts --itype static_section
+    # Sections edited on the portal keep their content; see the command's docstring
+    poetry run load-static-sections production.ini --app-name app --prod
     poetry run load-data-by-type production.ini --app-name app --prod --overwrite --indir master-inserts --itype page
 
 fi

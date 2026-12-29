@@ -1,6 +1,6 @@
 'use strict';
 
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import _ from 'underscore';
 import memoize from 'memoize-one';
@@ -12,11 +12,20 @@ import {
 } from '@hms-dbmi-bgm/shared-portal-components/es/components/static-pages/TableOfContents';
 import {
     console,
+    JWT,
     object,
     memoizedUrlParse,
 } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 import { StaticPageBase } from '@hms-dbmi-bgm/shared-portal-components/es/components/static-pages/StaticPageBase';
+import { Alerts } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/Alerts';
 import { replaceString as replacePlaceholderString } from './placeholders';
+import { isEditableSection } from './components/DocumentationEditor/sectionData';
+
+const DocumentationEditModal = lazy(() => import('./components/DocumentationEditor/DocumentationEditModal'));
+
+/** Text of a parsed HTML node, including text inside nested tags such as `<pre><code>`. */
+const textOfNodes = (nodes) =>
+    (nodes || []).map((node) => (node.type === 'text' ? node.data : textOfNodes(node.children))).join('');
 
 /** NOT SHARED */
 
@@ -63,7 +72,7 @@ export const parseSectionsContent = memoize(function (context) {
                     </MarkdownHeading>
                 );
             } else if (domNode.type === 'tag' && domNode.name === 'pre') {
-                const children = _.pluck(domNode.children, 'data');
+                const children = textOfNodes(domNode.children);
                 const className = domNode.attribs.class;
                 return (
                     <div style={{ position: 'relative' }}>
@@ -139,7 +148,7 @@ export const parseSectionsContent = memoize(function (context) {
 export const StaticEntryContent = React.memo(function StaticEntryContent(
     props
 ) {
-    const { section, className } = props;
+    const { section, className, onEditSection } = props;
     const {
         content = null,
         content_as_html = null,
@@ -173,7 +182,34 @@ export const StaticEntryContent = React.memo(function StaticEntryContent(
     const cls =
         'section-content clearfix ' + (className ? ' ' + className : '');
 
-    return <div className={cls}>{renderedContent}</div>;
+    return (
+        <div className={cls}>
+            {onEditSection && isEditableSection(section) ? (
+                <button
+                    type="button"
+                    className="btn btn-link btn-sm documentation-edit"
+                    aria-label={`Edit text${section.title ? ` of ${section.title}` : ''}`}
+                    onClick={() => onEditSection(section)}>
+                    Edit text
+                </button>
+            ) : null}
+            {renderedContent}
+        </div>
+    );
+});
+
+const modifiedOf = (section) => (section && section.last_modified && section.last_modified.date_modified) || '';
+
+/** The page with sections saved since it was loaded; its own copy is used again once that is newer. */
+export const withEditedSections = memoize(function (context, edited) {
+    if (!context || !Array.isArray(context.content) || !Object.keys(edited).length) return context;
+    return {
+        ...context,
+        content: context.content.map((section) => {
+            const saved = section && edited[section.uuid];
+            return saved && modifiedOf(saved) >= modifiedOf(section) ? saved : section;
+        }),
+    };
 });
 
 // Intercept clicks on top nav links and scroll to section
@@ -240,6 +276,8 @@ const CustomWrapper = React.memo(function CustomWrapper({
                         key="toc-wrapper"
                         className="col-12 col-xl-3 order-1 order-xl-3">
                         <TableOfContents
+                            // Does not redraw when headings change, so start over after an edit.
+                            key={context.content.map(({ revision }) => revision || '').join()}
                             pageTitle={pageTitle}
                             fixedGridWidth={3}
                             maxHeaderDepth={toc['header-depth'] || 6}
@@ -280,6 +318,9 @@ const CustomWrapper = React.memo(function CustomWrapper({
     );
 });
 
+// One title, so that each save replaces the previous message.
+const SAVED_TITLE = 'Section saved';
+
 /**
  * This component shows an alert on mount if have been redirected from a different page, and
  * then renders out a list of StaticEntry components within a Wrapper in its render() method.
@@ -288,15 +329,72 @@ const CustomWrapper = React.memo(function CustomWrapper({
 export default class StaticPage extends React.PureComponent {
     static Wrapper = CustomWrapper;
 
+    constructor(props) {
+        super(props);
+        this.startEditing = this.startEditing.bind(this);
+        this.finishEditing = this.finishEditing.bind(this);
+        this.stopEditing = this.stopEditing.bind(this);
+        // canEdit is resolved after mount so the server render and hydration match.
+        this.state = { canEdit: false, editing: null, edited: {} };
+    }
+
+    componentDidMount() {
+        this.updateCanEdit();
+    }
+
+    componentDidUpdate(pastProps) {
+        if (pastProps.session !== this.props.session) this.updateCanEdit();
+    }
+
+    updateCanEdit() {
+        const groups = this.props.session && JWT.getUserInfo()?.details?.groups;
+        this.setState({ canEdit: Boolean(groups && groups.includes('admin')) });
+    }
+
+    startEditing(section) {
+        Alerts.deQueue({ title: SAVED_TITLE });
+        this.setState({ editing: section });
+    }
+
+    stopEditing() {
+        this.setState({ editing: null });
+    }
+
+    finishEditing(section) {
+        this.setState(({ edited }) => {return {
+            editing: null,
+            edited: section ? { ...edited, [section.uuid]: { ...section, revision: Date.now() } } : edited,
+        };});
+        Alerts.queue(
+            section
+                ? { title: SAVED_TITLE, message: 'The change is live. It can take a few minutes until every visitor sees it.', style: 'success' }
+                : { title: SAVED_TITLE, message: 'The page could not be refreshed. Reload it to see the change.', style: 'warning' }
+        );
+    }
+
     render() {
+        const { canEdit, editing, edited } = this.state;
         return (
-            <StaticPageBase
-                {...this.props}
-                childComponent={StaticEntryContent}
-                contentParseFxn={parseSectionsContent}
-                fixedPositionBreakpoint={1500}
-                CustomWrapper={CustomWrapper}
-            />
+            <React.Fragment>
+                <StaticPageBase
+                    {...this.props}
+                    context={withEditedSections(this.props.context, edited)}
+                    onEditSection={canEdit ? this.startEditing : null}
+                    childComponent={StaticEntryContent}
+                    contentParseFxn={parseSectionsContent}
+                    fixedPositionBreakpoint={1500}
+                    CustomWrapper={CustomWrapper}
+                />
+                {editing ? (
+                    <Suspense fallback={null}>
+                        <DocumentationEditModal
+                            section={editing}
+                            onSaved={this.finishEditing}
+                            onClose={this.stopEditing}
+                        />
+                    </Suspense>
+                ) : null}
+            </React.Fragment>
         );
     }
 }
