@@ -5278,16 +5278,7 @@ FAQ page styles
         &:empty { margin: 0; }
     }
 
-    .announcements-notice {
-        margin: 16px 0 0;
-        padding: 10px 16px;
-        background-color: $baby-20;
-        border: 1px solid #c5d8ee;
-        font-size: 0.875rem;
-    }
-
-    .announcements-count + .announcement-group,
-    .announcements-notice + .announcement-group { margin-top: 30px; }
+    .announcements-count + .announcement-group { margin-top: 30px; }
 
     // The line runs through the bottom padding, so consecutive years join up.
     .announcement-group {
@@ -5355,9 +5346,11 @@ FAQ page styles
     }
 
     .announcement-container {
-        position: relative;
+        // Date column beside the text; the last row takes up any height either side has left.
+        display: grid;
+        grid-template-columns: 170px minmax(0, 1fr);
+        grid-template-rows: auto auto auto minmax(20px, 1fr);
         min-height: 88px;
-        padding: 20px 24px 20px 194px;
         color: $gray-70;
         font-size: 1rem;
         line-height: 1.6;
@@ -5368,11 +5361,13 @@ FAQ page styles
         & + .announcement-container { border-top: 1px solid #dce6f0; }
         &.highlighted { background-color: $baby-20; }
 
+        .header, .body, .footer { grid-column: 2; padding: 0 24px; }
+
         .header {
             display: flex;
             align-items: baseline;
             gap: 8px;
-            margin: 0 0 6px;
+            margin: 20px 0 6px;
             font-size: 1.125rem;
             font-weight: 600;
             line-height: 1.5;
@@ -5380,15 +5375,12 @@ FAQ page styles
         }
 
         .announcement-meta {
-            position: absolute;
-            top: 0;
-            bottom: 0;
-            left: 0;
+            grid-column: 1;
+            grid-row: 1 / -1;
             float: none;
             display: flex;
             flex-direction: column;
             gap: 2px;
-            width: 170px;
             margin: 0;
             padding: 20px;
             background-color: #f9fcff;
@@ -5413,8 +5405,9 @@ FAQ page styles
             &[data-category="Data Retraction"], &[data-category="Policy"] { color: #b13535; }
         }
 
-        .announcement-draft, .announcement-audience { color: $slate-60; }
-        .announcement-draft { font-style: italic; }
+        .announcement-audience, .announcement-start { color: $slate-60; }
+        .announcement-draft { font-weight: 600; color: $gray-70; }
+        .announcement-start .localized-date-time { font: inherit; color: inherit; }
 
         .announcement-copy-link {
             padding: 0;
@@ -5456,17 +5449,18 @@ FAQ page styles
             padding: 0 0 16px;
 
             .announcement-meta {
-                position: static;
                 order: -1;
                 flex-direction: row;
-                gap: 12px;
-                width: auto;
+                flex-wrap: wrap;
+                align-items: baseline;
+                gap: 2px 12px;
                 margin-bottom: 12px;
                 padding: 8px 20px;
                 border-right: 0;
                 border-bottom: 1px solid #dce6f0;
             }
-            .header, .body, .footer { padding-left: 20px; padding-right: 20px; }
+            .header, .body, .footer { padding: 0 20px; }
+            .header { margin-top: 0; }
         }
     }
 
@@ -5612,9 +5606,10 @@ FAQ page styles
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 8px;
+        justify-content: flex-end;
+        gap: 12px 8px;
         width: 100%;
-        p { flex: 1 1 320px; margin: 0; }
+        .alert { flex: 1 0 100%; }
     }
 
     .announcement-editor-preview {

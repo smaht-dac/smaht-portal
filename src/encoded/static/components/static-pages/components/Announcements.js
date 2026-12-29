@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ajax, JWT } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
+import { Alerts } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/Alerts';
 import { AnnouncementCard } from '../HomePage/AnnouncementsSection';
 import {
     CATEGORIES, announcementDate, announcementSlug, audienceOf, compareForArchive, isExpired, isScheduled, searchableText,
@@ -9,6 +10,8 @@ import {
 const AnnouncementEditModal = lazy(() => import('./AnnouncementEditor/AnnouncementEditModal'));
 
 const FILTER_PARAMS = ['q', 'category', 'year'];
+// One title, so that each save replaces the previous message.
+const SAVED_TITLE = 'Announcement saved';
 export const MANAGE_PATH = '/search/?type=Announcement';
 
 function readFilters() {
@@ -30,7 +33,10 @@ function writeFilters(filters) {
 
 const plural = (count) => `${count} ${count === 1 ? 'announcement' : 'announcements'}`;
 
-/** Pinned first (even when expired), then current, then past announcements grouped by year. */
+/**
+ * Pinned first (even when expired), then current, then past announcements grouped by year.
+ * Drafts and scheduled ones, which only admins receive, keep their place and are labelled.
+ */
 function groupAnnouncements(announcements, now) {
     const pinned = [];
     const current = [];
@@ -62,7 +68,6 @@ export function AnnouncementsList({ announcements = [], session, loading = false
     const [copied, setCopied] = useState(null);
     // { announcement }, with null for a new one, while the editor is open.
     const [editing, setEditing] = useState(null);
-    const [notice, setNotice] = useState(null);
     // Resolved after mount so the server render and hydration match.
     const [canManage, setCanManage] = useState(false);
     useEffect(() => {
@@ -99,20 +104,25 @@ export function AnnouncementsList({ announcements = [], session, loading = false
     }, [loading, error]);
 
     const startEditing = (announcement) => {
-        setNotice(null);
+        Alerts.deQueue({ title: SAVED_TITLE });
         setEditing({ announcement });
     };
 
     const finishEditing = (item) => {
         setEditing(null);
         if (!item) {
-            setNotice('Saved, but the list could not be refreshed. Reload the page to see the change.');
+            Alerts.queue({
+                title: SAVED_TITLE,
+                message: 'The list could not be refreshed. Reload the page to see the change.',
+                style: 'warning',
+            });
             return;
         }
-        if (item.status === 'draft') setNotice(`“${item.title}” is saved as a draft, hidden from visitors.`);
-        else if (isScheduled(item)) setNotice(`“${item.title}” is saved and will be listed from ${item.publish_at}.`);
-        else if (audienceOf(item.status) === 'network') setNotice(`“${item.title}” is saved, visible to network members only.`);
-        else setNotice(`“${item.title}” is saved.`);
+        let message = `“${item.title}” is published.`;
+        if (item.status === 'draft') message = `“${item.title}” is a draft, hidden from visitors.`;
+        else if (isScheduled(item)) message = `“${item.title}” will be visible to visitors from ${item.publish_at}.`;
+        else if (audienceOf(item.status) === 'network') message = `“${item.title}” is visible to network members only.`;
+        Alerts.queue({ title: SAVED_TITLE, message, style: 'success' });
         onUpdated?.(item);
     };
 
@@ -170,7 +180,6 @@ export function AnnouncementsList({ announcements = [], session, loading = false
             <p className="announcements-count" aria-live="polite">
                 {!loading && !error && filtered ? `${plural(visible.length)} of ${announcements.length}` : null}
             </p>
-            {notice ? <p className="announcements-notice" role="status">{notice}</p> : null}
             {loading ? (
                 <p role="status">Loading announcements...</p>
             ) : error ? (
@@ -218,12 +227,12 @@ export default function Announcements({ session }) {
         });
         return () => { cancelled = true; };
     }, [session]);
-    // Matches /announcement-data/: drafts stay listed for admins, scheduled items do not.
+    // Matches /announcement-data/, which lists drafts and scheduled items for admins.
     const replaceItem = (item) => setResult((previous) => {return {
         ...previous,
         announcements: [
             ...(previous.announcements || []).filter(({ uuid }) => uuid !== item.uuid),
-            ...(isScheduled(item) ? [] : [item]),
+            item,
         ].sort(compareForArchive),
     };});
     const current = result?.session === session ? result : null;

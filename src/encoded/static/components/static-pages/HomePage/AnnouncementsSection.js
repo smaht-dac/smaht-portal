@@ -2,7 +2,7 @@ import React from 'react';
 import { LocalizedTime } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/LocalizedTime';
 import { BasicStaticSectionBody } from '@hms-dbmi-bgm/shared-portal-components/es/components/static-pages/BasicStaticSectionBody';
 import { replaceString } from '../placeholders';
-import { ARCHIVE_PATH, announcementDate, announcementSlug, audienceOf, permalink } from '../components/announcementUtils';
+import { ARCHIVE_PATH, announcementDate, announcementSlug, audienceOf, isScheduled, permalink } from '../components/announcementUtils';
 
 export const HOMEPAGE_LIMIT = 3;
 
@@ -35,16 +35,26 @@ export const AnnouncementCard = ({
         highlighted ? 'highlighted' : null].filter(Boolean).join(' ');
     // Same date the archive groups by: announcement_date, else the publish date.
     const date = announcementDate(announcement);
-    // Only those who can edit see drafts in the list; mark them there.
+    // Only those who can edit see drafts and scheduled announcements in the list; mark them there.
     const isDraft = Boolean(onEdit) && announcement.status === 'draft';
+    const startsLater = Boolean(onEdit) && isScheduled(announcement);
     const isNetwork = !compact && audienceOf(announcement.status) === 'network';
-    const meta = showCategory || date || isDraft || isNetwork ? (
+    const meta = showCategory || date || isDraft || startsLater || isNetwork ? (
         <span className="announcement-meta">
             {date ? (
                 <LocalizedTime timestamp={date} formatType="date-sm-compact" />
             ) : null}
             {showCategory ? <span className="announcement-category" data-category={category}>{category}</span> : null}
-            {isDraft ? <span className="announcement-draft">Draft</span> : null}
+            {isDraft ? (
+                <span className="announcement-draft">
+                    <i className="status-indicator-dot me-07" data-status="draft" />Draft
+                </span>
+            ) : null}
+            {startsLater ? (
+                <span className="announcement-start">
+                    Starts <LocalizedTime timestamp={announcement.publish_at} formatType="date-sm-compact" />
+                </span>
+            ) : null}
             {isNetwork ? <span className="announcement-audience" title="Only network members can see this">Network</span> : null}
         </span>
     ) : null;

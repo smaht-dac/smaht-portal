@@ -164,7 +164,7 @@ describe('announcement editor page', () => {
 
             act(() => button('Publish').click());
             expect(container.querySelector('[role="alertdialog"]').textContent)
-                .toContain('It will appear on the homepage, the announcements archive starting now.');
+                .toContain('It will appear on the homepage and on the Announcements page now.');
             act(() => container.querySelector('[role="alertdialog"] .btn-primary').click());
             expect(save).toHaveBeenCalledTimes(1);
             expect(save.mock.calls[0][1]).toBe('public');

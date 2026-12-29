@@ -80,7 +80,7 @@ def test_calendar_expiry_leap_day_and_archive():
 
 
 @pytest.mark.parametrize('status', [
-    'open', 'public', 'protected', 'draft', 'in review', 'released', 'open-network', 'protected-network',
+    'open', 'public', 'protected', 'in review', 'released', 'open-network', 'protected-network',
 ])
 def test_authorized_search_results_are_not_restricted_by_status(status):
     item = {**announcement(), 'status': status}
@@ -273,6 +273,17 @@ def test_banner_selection_is_active_flagged_and_newest_first():
         announcement('future', show_as_banner=True, announcement_date='2026-12-22', publish_at='2026-12-23', expire_at='2026-12-31'),
     ]
     assert [item['identifier'] for item in announcements.select_announcements(items, NOW, banner=True)] == ['newer', 'older']
+
+
+def test_drafts_and_scheduled_announcements_are_only_listed_in_the_archive():
+    draft = {**announcement('draft', show_as_banner=True, announcement_date='2026-12-21', expire_at='2026-12-31'), 'status': 'draft'}
+    live = announcement('live', show_as_banner=True, announcement_date='2026-12-01', expire_at='2026-12-31')
+    future = announcement('future', announcement_date='2026-12-20', publish_at='2027-01-05')
+    items = [draft, live, future]
+    assert announcements.select_announcements(items, NOW) == [live]
+    assert announcements.select_announcements(items, NOW, banner=True) == [live]
+    assert announcements.select_announcements(items, NOW, archive=True) == [draft, live]
+    assert announcements.select_announcements(items, NOW, archive=True, scheduled=True) == [draft, future, live]
 
 
 @pytest.mark.parametrize('selected,expected', [([], None), ([announcement('a'), announcement('b')], 'a')])

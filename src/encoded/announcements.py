@@ -71,22 +71,26 @@ def validate_announcement_links_and_banner(instance, schema):
         return 'show_as_banner requires an expire_at date so the banner does not stay up indefinitely.'
 
 
-def select_announcements(items, now=None, archive=False, banner=False):
+def select_announcements(items, now=None, archive=False, banner=False, scheduled=False):
     """Apply homepage (or banner) selection and publication windows to authorized results.
 
-    The archive keeps expired announcements; homepage and banner only show active ones.
+    The archive keeps expired announcements and, for those who can see them, drafts;
+    homepage and banner only show active, published ones. `scheduled` keeps
+    announcements whose start date is still ahead.
     """
     now = now or datetime.now(timezone.utc)
     selected = []
     for item in items:
         if 'Announcement' not in item.get('@type', []):
             continue
+        if not archive and item.get('status') == 'draft':
+            continue
         if banner and item.get('show_as_banner') is not True:
             continue
         if not archive and not banner and item.get('featured') is not True:
             continue
         try:
-            if item.get('publish_at') and now < parse_publication_time(item['publish_at']):
+            if not scheduled and item.get('publish_at') and now < parse_publication_time(item['publish_at']):
                 continue
             if (not archive or banner) and item.get('expire_at') and now >= parse_publication_time(item['expire_at'], end_of_day=True):
                 continue
@@ -150,7 +154,9 @@ def get_announcements(context, request, archive=False, banner=False):
     try:
         subrequest = make_search_subreq(request, '/search/?' + urlencode(params, doseq=True), inherit_user=True)
         result = search(context, subrequest)
-        selected = select_announcements(result.get('@graph', []), archive=archive, banner=banner)
+        # Admins manage announcements from the archive, so they also get scheduled ones.
+        scheduled = archive and 'group.admin' in request.effective_principals
+        selected = select_announcements(result.get('@graph', []), archive=archive, banner=banner, scheduled=scheduled)
         return [public_announcement(item) for item in selected]
     except Exception:
         log.exception('Unable to load homepage announcements')

@@ -85,8 +85,9 @@ def test_homepage_announcements_use_visitor_permissions(testapp, anontestapp, an
     assert 'group.admin' in principals[1]
     archive = anontestapp.get('/announcement-data/').json
     assert len(archive['announcements']) == 2  # Active and expired, excluding future.
+    assert len(testapp.get('/announcement-data/').json['announcements']) == 3  # Admins also see scheduled ones.
     assert 'announcements' not in testapp.get('/?frame=object').json
-    assert len(principals) == 3
+    assert len(principals) == 4
 
 
 @pytest.mark.parametrize('status,member_allowed', [
@@ -117,10 +118,11 @@ def test_restricted_announcements_follow_item_acl(testapp, announcement, status,
         permitted = bool(policy.permits(resource, principals, 'view'))
         assert permitted is allowed
         # The search layer supplies only items allowed by these permissions;
-        # publication filtering must keep restricted items for authorized users.
+        # publication filtering must keep restricted items for authorized users,
+        # except that a draft is only listed in the archive.
         search_results = [card] if permitted else []
-        for archive in (False, True):
-            assert select_announcements(search_results, archive=archive) == search_results
+        assert select_announcements(search_results, archive=True) == search_results
+        assert select_announcements(search_results) == ([] if status == 'draft' else search_results)
 
 
 def test_featured_toggle_controls_homepage_without_hiding_archive(testapp, anontestapp, announcement, monkeypatch):

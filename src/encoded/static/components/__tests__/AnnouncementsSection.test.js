@@ -10,6 +10,9 @@ import inserts from '../../../tests/data/master-inserts/announcement.json';
 jest.mock('@hms-dbmi-bgm/shared-portal-components/es/components/util', () => ({
     JWT: { getUserInfo: jest.fn() },
 }));
+jest.mock('@hms-dbmi-bgm/shared-portal-components/es/components/ui/Alerts', () => ({
+    Alerts: { queue: jest.fn(), deQueue: jest.fn() },
+}));
 
 jest.mock(
     '@hms-dbmi-bgm/shared-portal-components/es/components/ui/LocalizedTime',

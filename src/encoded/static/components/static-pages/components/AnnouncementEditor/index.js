@@ -8,7 +8,7 @@ import { AnnouncementCard, AnnouncementsSection } from '../../HomePage/Announcem
 import { AnnouncementBanner, refreshBannerAfterSave } from '../AnnouncementBanner';
 import { replaceString } from '../../placeholders';
 import {
-    CATEGORIES, IDENTIFIER_PREFIX, audienceOf, slugify, statusForAudience,
+    CATEGORIES, IDENTIFIER_PREFIX, audienceOf, isScheduled, slugify, statusForAudience,
 } from '../announcementUtils';
 
 // SMaHT consortium (master-inserts/consortium.json); attribution for new announcements.
@@ -144,12 +144,13 @@ function previewAnnouncement(draft, original) {
 }
 
 function placementSummary(draft) {
-    const where = ['the announcements archive'];
-    if (draft.featured) where.unshift('the homepage');
-    if (draft.show_as_banner) where.unshift('a banner at the top of every page');
-    const from = draft.publish_at ? `from ${draft.publish_at}` : 'starting now';
-    const until = draft.expire_at ? ` until the end of ${draft.expire_at}` : '';
-    return `It will appear on ${where.join(', ')} ${from}${until}.`;
+    const where = ['on the Announcements page'];
+    if (draft.featured) where.unshift('on the homepage');
+    if (draft.show_as_banner) where.unshift('in a banner at the top of every page');
+    const places = where.length > 1 ? `${where.slice(0, -1).join(', ')} and ${where[where.length - 1]}` : where[0];
+    const from = isScheduled(draft) ? `from ${draft.publish_at}` : 'now';
+    const until = draft.expire_at ? ` End date: ${draft.expire_at}.` : '';
+    return `It will appear ${places} ${from}.${until}`;
 }
 
 function Field({ id, label, hint, error, children }) {
@@ -382,7 +383,12 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
             <div className="announcement-editor-actions">
                 {confirming ? (
                     <div className="announcement-editor-confirm" role="alertdialog" aria-labelledby="ae-confirm-text">
-                        <p id="ae-confirm-text">Publish “{announcement.title}” to {draft.audience === 'network' ? 'network members only' : 'everyone, including visitors who are not logged in'}? {placementSummary(draft)}</p>
+                        <div id="ae-confirm-text" className="alert alert-warning py-2 mb-0">
+                            <strong className="d-block">
+                                Publish “{announcement.title}” to {draft.audience === 'network' ? 'network members only' : 'everyone, including visitors who are not logged in'}?
+                            </strong>
+                            {placementSummary(draft)}
+                        </div>
                         <button type="button" className="btn btn-outline-secondary" onClick={() => setConfirming(false)}>Cancel</button>
                         <button type="button" className="btn btn-primary" disabled={saving} data-tip={publishTip}
                             onClick={() => submit(publishStatus)}>Publish

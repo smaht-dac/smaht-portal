@@ -4,11 +4,15 @@ import { JSDOM } from 'jsdom';
 import Announcements from '../static-pages/components/Announcements';
 import { ReleaseBucket } from '../static-pages/components/ReleaseBucket';
 import { ReleaseCalendar } from '../static-pages/components/ReleaseCalendar';
+import { Alerts } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/Alerts';
 import { ajax, JWT } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
 
 jest.mock('@hms-dbmi-bgm/shared-portal-components/es/components/util', () => ({
     ajax: { load: jest.fn() },
     JWT: { getUserInfo: jest.fn() },
+}));
+jest.mock('@hms-dbmi-bgm/shared-portal-components/es/components/ui/Alerts', () => ({
+    Alerts: { queue: jest.fn(), deQueue: jest.fn() },
 }));
 // The real dialog and form are covered by the editor tests; this one only saves.
 jest.mock('../static-pages/components/AnnouncementEditor/AnnouncementEditModal', () => {return {
@@ -176,6 +180,37 @@ describe('announcements JSX component', () => {
         }
     });
 
+    it('keeps drafts and scheduled announcements in the same groups as published ones, with a label', () => {
+        const { root, container, cleanup } = createTestRoot();
+        const notice = (title, properties) => ({ title, uuid: title, identifier: `home.announcement.${title}`,
+            content: 'x', filetype: 'html', status: 'public', ...properties });
+        ajax.load.mockImplementation((url, success) => success({ announcements: [
+            notice('pinned-draft', { pinned: true, status: 'draft' }),
+            notice('new-draft', { status: 'draft', announcement_date: '2026-12-29' }),
+            notice('scheduled', { announcement_date: '2026-12-20', publish_at: '2999-01-01' }),
+            notice('live', { announcement_date: '2026-08-27' }),
+            notice('expired-draft', { status: 'draft', announcement_date: '2019-12-01', expire_at: '2020-01-01' }),
+        ] }));
+        JWT.getUserInfo.mockReturnValue({ details: { groups: ['admin'] } });
+        try {
+            act(() => root.render(<Announcements session />));
+            const groups = [...container.querySelectorAll('.announcement-group')].map((group) => [
+                group.querySelector('.announcement-group-title').textContent,
+                [...group.querySelectorAll('.announcement-container')].map((node) => node.id),
+            ]);
+            expect(groups).toEqual([
+                ['Pinned', ['pinned-draft']],
+                ['Current', ['new-draft', 'scheduled', 'live']],
+                ['2019', ['expired-draft']],
+            ]);
+            expect([...container.querySelectorAll('.announcement-draft')]).toHaveLength(3);
+            expect(container.querySelector('#scheduled .announcement-start').textContent).toBe('Starts 2999-01-01');
+        } finally {
+            JWT.getUserInfo.mockReset();
+            cleanup();
+        }
+    });
+
     it('restores filters from the URL, but a permalink starts unfiltered and highlights its card', () => {
         const items = [
             { title: 'First', uuid: '1', identifier: 'home.announcement.first', content: 'a', filetype: 'html', category: 'Policy' },
@@ -226,14 +261,14 @@ describe('announcements JSX component', () => {
 
             await click(edit);
             await click('#save-unread');
-            expect(container.querySelector('.announcements-notice').textContent).toContain('Reload the page');
+            expect(Alerts.queue.mock.lastCall[0]).toMatchObject({ style: 'warning', message: expect.stringContaining('Reload the page') });
 
             await click(edit);
             await click('#save-newest');
             // Pinned moves it first; a draft stays listed for admins, marked as such.
             expect(titles()).toEqual(['Edited', 'Newer']);
             expect(container.querySelector('#older .announcement-draft')).not.toBeNull();
-            expect(container.querySelector('.announcements-notice').textContent).toContain('is saved as a draft');
+            expect(Alerts.queue.mock.lastCall[0]).toMatchObject({ style: 'success', message: expect.stringContaining('is a draft') });
 
             // A new announcement joins the list the same way.
             await click('[aria-label="New announcement"]');
@@ -242,7 +277,8 @@ describe('announcements JSX component', () => {
 
             await click('[aria-label="Edit Edited"]');
             await click('#save-scheduled');
-            expect(titles()).toEqual(['Brand new', 'Newer']);
+            expect(titles()).toEqual(['Edited', 'Brand new', 'Newer']);
+            expect(container.querySelector('#older .announcement-start')).not.toBeNull();
             expect(ajax.load.mock.calls).toHaveLength(loads);
         } finally {
             JWT.getUserInfo.mockReset();
