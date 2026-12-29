@@ -17,6 +17,8 @@ jest.mock('../static-pages/components/AnnouncementEditor/AnnouncementEditModal',
         <div role="dialog">
             <button type="button" id="save-newest" onClick={() => onSaved({ ...announcement, title: 'Edited', pinned: true, status: 'draft' })} />
             <button type="button" id="save-scheduled" onClick={() => onSaved({ ...announcement, publish_at: '2999-01-01' })} />
+            <button type="button" id="save-new" onClick={() => onSaved({ uuid: '3', identifier: 'home.announcement.brand-new',
+                title: announcement === null ? 'Brand new' : 'Not empty', announcement_date: '2026-03-01', content: 'c', filetype: 'html', status: 'public' })} />
             <button type="button" id="save-unread" onClick={() => onSaved(null)} />
             <button type="button" id="close" onClick={onClose} />
         </div>
@@ -212,6 +214,7 @@ describe('announcements JSX component', () => {
             JWT.getUserInfo.mockReturnValue({ details: { groups: ['submitter'] } });
             await act(async () => root.render(<Announcements session key="visitor" />));
             expect(container.querySelector('.announcement-edit')).toBeNull();
+            expect(container.querySelector('[aria-label="New announcement"]')).toBeNull();
 
             JWT.getUserInfo.mockReturnValue({ details: { groups: ['admin'] } });
             await act(async () => root.render(<Announcements session key="admin" />));
@@ -230,11 +233,16 @@ describe('announcements JSX component', () => {
             // Pinned moves it first; a draft stays listed for admins, marked as such.
             expect(titles()).toEqual(['Edited', 'Newer']);
             expect(container.querySelector('#older .announcement-draft')).not.toBeNull();
-            expect(container.querySelector('.announcements-notice').textContent).toContain('is now a draft');
+            expect(container.querySelector('.announcements-notice').textContent).toContain('is saved as a draft');
+
+            // A new announcement joins the list the same way.
+            await click('[aria-label="New announcement"]');
+            await click('#save-new');
+            expect(titles()).toEqual(['Edited', 'Brand new', 'Newer']);
 
             await click('[aria-label="Edit Edited"]');
             await click('#save-scheduled');
-            expect(titles()).toEqual(['Newer']);
+            expect(titles()).toEqual(['Brand new', 'Newer']);
             expect(ajax.load.mock.calls).toHaveLength(loads);
         } finally {
             JWT.getUserInfo.mockReset();

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { ajax } from '@hms-dbmi-bgm/shared-portal-components/es/components/util';
+import { BasicStaticSectionBody } from '@hms-dbmi-bgm/shared-portal-components/es/components/static-pages/BasicStaticSectionBody';
 import { navigate } from '../../../util';
 import SMaHTSubmissionView from '../../../forms/SMaHTSubmissionView';
 import { AnnouncementCard, AnnouncementsSection } from '../../HomePage/AnnouncementsSection';
 import { AnnouncementBanner } from '../AnnouncementBanner';
+import { replaceString } from '../../placeholders';
 import {
     CATEGORIES, IDENTIFIER_PREFIX, slugify,
 } from '../announcementUtils';
@@ -154,9 +156,12 @@ function Field({ id, label, hint, error, children }) {
     );
 }
 
-/** Loaded on demand so the editor library stays out of the main bundle. */
+/**
+ * Loaded on demand so the editor library stays out of the main bundle.
+ * Returns undefined while loading and null when it could not be loaded.
+ */
 function useRichTextEditor() {
-    const [component, setComponent] = useState(null);
+    const [component, setComponent] = useState(undefined);
     useEffect(() => {
         let cancelled = false;
         import(/* webpackChunkName: "announcement-rich-text-editor" */ 'announcement-rich-text-editor')
@@ -171,7 +176,7 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
     const [draft, setDraft] = useState(initial);
     const [errors, setErrors] = useState({});
     const [saving, setSaving] = useState(false);
-    const [preview, setPreview] = useState('homepage');
+    const [previewing, setPreviewing] = useState(false);
     const [confirming, setConfirming] = useState(false);
     const [bodySource, setBodySource] = useState('markdown');
     const [editorKey, setEditorKey] = useState(0);
@@ -188,7 +193,10 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
         const found = validateDraft(draft);
         setErrors(found);
         setConfirming(false);
-        if (Object.keys(found).length) return;
+        if (Object.keys(found).length) {
+            setPreviewing(false);
+            return;
+        }
         setSaving(true);
         save(draft, status, (item) => {
             setSaving(false);
@@ -196,6 +204,7 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
         }, (response) => {
             setSaving(false);
             setErrors(serverErrors(response));
+            setPreviewing(false);
         });
     };
 
@@ -207,155 +216,197 @@ export function AnnouncementForm({ initial, original = null, session, onSaved, o
 
     const errorProps = (field) => (errors[field] ? { 'aria-invalid': true, 'aria-describedby': `ae-${field}-error` } : {});
 
+    // Updating what is already public needs no second step; a first publish does.
+    const isPublic = Boolean(draft.uuid) && draft.status === 'public';
+    const publish = () => {
+        if (isPublic) {
+            submit('public');
+            return;
+        }
+        const found = validateDraft(draft);
+        setErrors(found);
+        if (Object.keys(found).length) setPreviewing(false);
+        else setConfirming(true);
+    };
+
     return (
         <div className="announcement-editor-form">
-            <div className="announcement-editor-fields">
-                <h3 className="mt-0">{draft.uuid ? 'Edit announcement' : 'New announcement'}</h3>
-                {errors.form ? <div className="alert alert-danger" role="alert">{errors.form}</div> : null}
-                <Field id="ae-title" label="Title" error={errors.title}>
-                    <input id="ae-title" className="form-control" value={draft.title} onChange={set('title')} {...errorProps('title')} />
-                </Field>
-                <div className="announcement-editor-row">
-                    <Field id="ae-category" label="Category" error={errors.category}>
-                        <select id="ae-category" className="form-select" value={draft.category} onChange={set('category')}>
-                            <option value="">No category</option>
-                            {CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
-                        </select>
-                    </Field>
-                    <Field id="ae-type" label="Style" hint="Important uses the warning colour." error={errors.announcement_type}>
-                        <select id="ae-type" className="form-select" value={draft.announcement_type} onChange={set('announcement_type')}>
-                            {SEVERITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                        </select>
-                    </Field>
-                    <Field id="ae-date" label="Date shown" error={errors.announcement_date}>
-                        <input id="ae-date" type="date" className="form-control" value={draft.announcement_date}
-                            onChange={set('announcement_date')} />
-                    </Field>
-                </div>
-                <Field id="ae-summary" label="Summary"
-                    hint={`Shown on the homepage and in the banner. ${draft.summary.length}/${SUMMARY_LIMIT} characters.`}
-                    error={errors.summary}>
-                    <input id="ae-summary" className="form-control" value={draft.summary} onChange={set('summary')}
-                        maxLength={SUMMARY_LIMIT + 50} {...errorProps('summary')} />
-                </Field>
-                <Field id="ae-body" label="Text" error={errors.body}>
-                    {isLegacy ? (
-                        <div className="announcement-editor-legacy">
-                            <p className="mb-2">This text was written as {draft.hasFile ? 'a linked file' : draft.filetype.toUpperCase()}.
-                                {convertible ? ' Convert it to edit it here; check the preview before saving.'
-                                    : ' It uses portal components that this editor cannot keep, so edit the text in the advanced editor.'}
-                            </p>
-                            {convertible ? (
-                                <button type="button" className="btn btn-sm btn-outline-primary" onClick={convert}>Convert to editable text</button>
-                            ) : draft.uuid ? (
-                                <a className="btn btn-sm btn-outline-secondary" href={`/${draft.uuid}/?currentAction=edit&advanced=true`}>Open advanced editor</a>
-                            ) : null}
-                        </div>
-                    ) : RichTextEditor ? (
-                        <RichTextEditor key={editorKey} id="ae-body" value={draft.body} sourceFormat={bodySource}
-                            invalid={Boolean(errors.body)}
-                            onChange={(markdown) => setDraft((current) => {return { ...current, body: markdown };})} />
-                    ) : (
-                        <textarea id="ae-body" className="form-control" rows={8} value={draft.body}
-                            onChange={set('body')} {...errorProps('body')} aria-label="Text (Markdown)" />
-                    )}
-                </Field>
-                <div className="announcement-editor-row">
-                    <Field id="ae-cta-label" label="Link label" hint="Optional button, e.g. See Full List." error={errors.cta_label}>
-                        <input id="ae-cta-label" className="form-control" value={draft.cta_label} onChange={set('cta_label')}
-                            {...errorProps('cta_label')} />
-                    </Field>
-                    <Field id="ae-cta-url" label="Link URL" hint="A portal path like /retracted-files or https://..." error={errors.cta_url}>
-                        <input id="ae-cta-url" className="form-control" value={draft.cta_url} onChange={set('cta_url')}
-                            {...errorProps('cta_url')} />
-                    </Field>
-                </div>
-                <fieldset className="announcement-editor-placement">
-                    <legend className="form-label">Where it appears</legend>
-                    {[['featured', 'Homepage', 'Show in the homepage Announcements panel (newest three).'],
-                        ['pinned', 'Pin to top', 'Keep it above newer announcements.'],
-                        ['show_as_banner', 'Site banner', 'Show a dismissible strip on every page. Needs an end date.']]
-                        .map(([field, label, hint]) => (
-                            <div className="form-check" key={field}>
-                                <input id={`ae-${field}`} type="checkbox" className="form-check-input" checked={!!draft[field]}
-                                    onChange={set(field)} aria-describedby={`ae-${field}-hint`} />
-                                <label htmlFor={`ae-${field}`} className="form-check-label">{label}</label>
-                                <div className="form-text mt-0" id={`ae-${field}-hint`}>{hint}</div>
-                            </div>
-                        ))}
-                    <p className="form-text mb-0">The archive always lists it once it is published.</p>
-                </fieldset>
-                <div className="announcement-editor-row">
-                    <Field id="ae-publish" label="Start date" hint="Leave empty to publish immediately." error={errors.publish_at}>
-                        <input id="ae-publish" type="date" className="form-control" value={draft.publish_at} onChange={set('publish_at')} />
-                    </Field>
-                    <Field id="ae-expire" label="End date" hint="Last day on the homepage and banner. Optional." error={errors.expire_at}>
-                        <input id="ae-expire" type="date" className="form-control" value={draft.expire_at} onChange={set('expire_at')}
-                            {...errorProps('expire_at')} />
-                    </Field>
-                </div>
-                <details className="announcement-editor-advanced">
-                    <summary>Advanced</summary>
-                    <Field id="ae-identifier" label="Identifier" hint={draft.uuid ? 'Changing it breaks existing links.'
-                        : `Leave empty to use ${generatedIdentifier(draft)}`} error={errors.identifier}>
-                        <input id="ae-identifier" className="form-control" value={draft.identifier}
-                            placeholder={generatedIdentifier(draft)} onChange={set('identifier')} />
-                    </Field>
-                </details>
-                <div className="announcement-editor-actions">
-                    {confirming ? (
-                        <div className="announcement-editor-confirm" role="alertdialog" aria-labelledby="ae-confirm-text">
-                            <p id="ae-confirm-text">Publish “{announcement.title}”? {placementSummary(draft)}</p>
-                            <button type="button" className="btn btn-primary" disabled={saving} onClick={() => submit('public')}>Publish</button>
-                            <button type="button" className="btn btn-outline-secondary" onClick={() => setConfirming(false)}>Cancel</button>
-                        </div>
-                    ) : (
-                        <>
-                            <button type="button" className="btn btn-outline-primary" disabled={saving} onClick={() => submit('draft')}>
-                                {draft.uuid && draft.status !== 'draft' ? 'Unpublish (save as draft)' : 'Save draft'}
-                            </button>
-                            <button type="button" className="btn btn-primary" disabled={saving} onClick={() => {
-                                const found = validateDraft(draft);
-                                setErrors(found);
-                                if (!Object.keys(found).length) setConfirming(true);
-                            }}>{draft.uuid && draft.status === 'public' ? 'Update' : 'Publish'}
-                            </button>
-                        </>
-                    )}
-                    {!confirming ? <button type="button" className="btn btn-link" onClick={onCancel}>Cancel</button> : null}
-                    {saving ? <span role="status" className="ms-2">Saving...</span> : null}
-                </div>
-            </div>
-            <aside className="announcement-editor-preview" aria-label="Preview">
-                <div className="announcement-editor-preview-tabs" role="tablist" aria-label="Preview location">
-                    {[['homepage', 'Homepage'], ['archive', 'Archive'], ['banner', 'Banner']].map(([key, label]) => (
-                        <button key={key} type="button" role="tab" aria-selected={preview === key}
-                            className={`btn btn-sm ${preview === key ? 'btn-primary' : 'btn-outline-primary'}`}
-                            onClick={() => setPreview(key)}>{label}
+            <div className="announcement-editor-header">
+                <h3>{draft.uuid ? 'Edit announcement' : 'New announcement'}</h3>
+                <div className="btn-group btn-group-sm" role="group" aria-label="View">
+                    {[[false, 'Edit'], [true, 'Preview']].map(([value, label]) => (
+                        <button key={label} type="button" aria-pressed={previewing === value}
+                            className={`btn ${previewing === value ? 'btn-primary' : 'btn-outline-primary'}`}
+                            onClick={() => setPreviewing(value)}>{label}
                         </button>
                     ))}
                 </div>
-                <div className="announcement-editor-preview-body" role="tabpanel">
-                    {preview === 'homepage' ? (draft.featured ? (
-                        <div className="homepage-wrapper announcement-preview-homepage">
-                            <div className="homepage-contents">
-                                <div className="container">
-                                    <div className="notifications-panel">
-                                        <AnnouncementsSection announcements={[announcement]} session={session} />
+            </div>
+            <div className="announcement-editor-scroll">
+                {errors.form ? <div className="alert alert-danger" role="alert">{errors.form}</div> : null}
+                {/* Stays mounted while previewing, so the text editor keeps its state. */}
+                <div className={`announcement-editor-columns${previewing ? ' d-none' : ''}`}>
+                    <div className="announcement-editor-content">
+                        <Field id="ae-title" label="Title" error={errors.title}>
+                            <input id="ae-title" className="form-control" value={draft.title} onChange={set('title')} {...errorProps('title')} />
+                        </Field>
+                        <Field id="ae-body" label="Text" error={errors.body}>
+                            {isLegacy ? (
+                                <div className="announcement-editor-legacy">
+                                    <div className="announcement-editor-legacy-text">
+                                        <BasicStaticSectionBody content={announcement.content || ''}
+                                            content_as_html={announcement.content_as_html} filetype={announcement.filetype}
+                                            placeholderReplacementFxn={replaceString} session={session} />
                                     </div>
+                                    <div className="announcement-editor-legacy-action">
+                                        <span>
+                                            {convertible ? (RichTextEditor === null
+                                                ? 'The text editor could not be loaded. Reload the page to edit this text.'
+                                                : 'Written as HTML. Convert it to edit it here, then check the preview.')
+                                                : 'Uses portal components, so only the advanced editor can change this text.'}
+                                        </span>
+                                        {convertible ? (
+                                            // The rich text editor does the conversion; without it raw HTML would be saved.
+                                            <button type="button" className="btn btn-sm btn-outline-primary"
+                                                disabled={!RichTextEditor} onClick={convert}>Convert to editable text</button>
+                                        ) : draft.uuid ? (
+                                            <a className="btn btn-sm btn-outline-primary" href={`/${draft.uuid}/?currentAction=edit&advanced=true`}>Open advanced editor</a>
+                                        ) : null}
+                                    </div>
+                                </div>
+                            ) : RichTextEditor ? (
+                                <RichTextEditor key={editorKey} id="ae-body" value={draft.body} sourceFormat={bodySource}
+                                    invalid={Boolean(errors.body)}
+                                    onChange={(markdown) => setDraft((current) => {return { ...current, body: markdown };})} />
+                            ) : (
+                                <textarea id="ae-body" className="form-control" rows={8} value={draft.body}
+                                    onChange={set('body')} {...errorProps('body')} aria-label="Text (Markdown)" />
+                            )}
+                        </Field>
+                        <Field id="ae-summary" label="Summary (optional)"
+                            hint={`Replaces the text on the homepage and in the banner. ${draft.summary.length}/${SUMMARY_LIMIT}`}
+                            error={errors.summary}>
+                            <input id="ae-summary" className="form-control" value={draft.summary} onChange={set('summary')}
+                                maxLength={SUMMARY_LIMIT + 50} {...errorProps('summary')} />
+                        </Field>
+                        <div className="announcement-editor-row">
+                            <Field id="ae-cta-label" label="Link label (optional)" error={errors.cta_label}>
+                                <input id="ae-cta-label" className="form-control" value={draft.cta_label} onChange={set('cta_label')}
+                                    placeholder="See Full List" {...errorProps('cta_label')} />
+                            </Field>
+                            <Field id="ae-cta-url" label="Link URL" error={errors.cta_url}>
+                                <input id="ae-cta-url" className="form-control" value={draft.cta_url} onChange={set('cta_url')}
+                                    placeholder="/retracted-files or https://..." {...errorProps('cta_url')} />
+                            </Field>
+                        </div>
+                    </div>
+                    <div className="announcement-editor-settings">
+                        <div className="announcement-editor-row">
+                            <Field id="ae-category" label="Category" error={errors.category}>
+                                <select id="ae-category" className="form-select" value={draft.category} onChange={set('category')}>
+                                    <option value="">No category</option>
+                                    {CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+                                </select>
+                            </Field>
+                            <Field id="ae-type" label="Style" error={errors.announcement_type}>
+                                <select id="ae-type" className="form-select" value={draft.announcement_type} onChange={set('announcement_type')}>
+                                    {SEVERITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                                </select>
+                            </Field>
+                        </div>
+                        <Field id="ae-date" label="Date shown" error={errors.announcement_date}>
+                            <input id="ae-date" type="date" className="form-control" value={draft.announcement_date}
+                                onChange={set('announcement_date')} />
+                        </Field>
+                        <fieldset className="announcement-editor-placement">
+                            <legend className="form-label">Where it appears</legend>
+                            {[['featured', 'Homepage', 'Among the first three'],
+                                ['pinned', 'Pin to top', 'Listed before all others'],
+                                ['show_as_banner', 'Site banner', 'On every page; needs an end date']]
+                                .map(([field, label, hint]) => (
+                                    <div className="form-check" key={field}>
+                                        <input id={`ae-${field}`} type="checkbox" className="form-check-input" checked={!!draft[field]}
+                                            onChange={set(field)} aria-describedby={`ae-${field}-hint`} />
+                                        <label htmlFor={`ae-${field}`} className="form-check-label">{label}</label>
+                                        <div className="form-text mt-0" id={`ae-${field}-hint`}>{hint}</div>
+                                        {errors[field] ? <div className="invalid-feedback d-block">{errors[field]}</div> : null}
+                                    </div>
+                                ))}
+                        </fieldset>
+                        <div className="announcement-editor-row">
+                            <Field id="ae-publish" label="Start date" hint="Empty: right away" error={errors.publish_at}>
+                                <input id="ae-publish" type="date" className="form-control" value={draft.publish_at} onChange={set('publish_at')} />
+                            </Field>
+                            <Field id="ae-expire" label="End date" hint="Last day as current" error={errors.expire_at}>
+                                <input id="ae-expire" type="date" className="form-control" value={draft.expire_at} onChange={set('expire_at')}
+                                    {...errorProps('expire_at')} />
+                            </Field>
+                        </div>
+                        <details className="announcement-editor-advanced">
+                            <summary>Advanced</summary>
+                            <Field id="ae-identifier" label="Identifier" hint={draft.uuid ? 'Changing it breaks existing links.'
+                                : `Leave empty to use ${generatedIdentifier(draft)}`} error={errors.identifier}>
+                                <input id="ae-identifier" className="form-control" value={draft.identifier}
+                                    placeholder={generatedIdentifier(draft)} onChange={set('identifier')} />
+                            </Field>
+                        </details>
+                    </div>
+                </div>
+                {previewing ? <AnnouncementPreview announcement={announcement} draft={draft} session={session} /> : null}
+            </div>
+            <div className="announcement-editor-actions">
+                {confirming ? (
+                    <div className="announcement-editor-confirm" role="alertdialog" aria-labelledby="ae-confirm-text">
+                        <p id="ae-confirm-text">Publish “{announcement.title}”? {placementSummary(draft)}</p>
+                        <button type="button" className="btn btn-outline-secondary" onClick={() => setConfirming(false)}>Cancel</button>
+                        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => submit('public')}>Publish</button>
+                    </div>
+                ) : (
+                    <>
+                        <button type="button" className="btn btn-outline-secondary" disabled={saving} onClick={() => submit('draft')}>
+                            {draft.uuid && draft.status !== 'draft' ? 'Unpublish (save as draft)' : 'Save draft'}
+                        </button>
+                        {saving ? <span role="status">Saving...</span> : null}
+                        <button type="button" className="btn btn-link announcement-editor-cancel" onClick={onCancel}>Cancel</button>
+                        <button type="button" className="btn btn-primary" disabled={saving} onClick={publish}>
+                            {isPublic ? 'Update' : 'Publish'}
+                        </button>
+                    </>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/** Every place the announcement appears, at the size visitors see it. */
+function AnnouncementPreview({ announcement, draft, session }) {
+    const off = (option) => <p className="text-muted mb-0">Not shown here. Turn on “{option}” to use it.</p>;
+    return (
+        <div className="announcement-editor-preview">
+            <section>
+                <h4>Announcements page</h4>
+                <div className="announcements-archive announcement-preview-archive">
+                    <AnnouncementCard announcement={announcement} session={session} />
+                </div>
+            </section>
+            <section>
+                <h4>Homepage</h4>
+                {draft.featured ? (
+                    <div className="homepage-wrapper announcement-preview-homepage">
+                        <div className="homepage-contents">
+                            <div className="container">
+                                <div className="notifications-panel">
+                                    <AnnouncementsSection announcements={[announcement]} session={session} />
                                 </div>
                             </div>
                         </div>
-                    ) : <p className="text-muted">Not shown on the homepage. Turn on “Homepage” to feature it.</p>)
-                        : preview === 'archive' ? (
-                            <div className="announcements-archive announcement-preview-archive">
-                                <AnnouncementCard announcement={announcement} session={session} />
-                            </div>
-                        ) : draft.show_as_banner ? (
-                            <AnnouncementBanner announcement={announcement} />
-                        ) : <p className="text-muted">Not shown as a banner. Turn on “Site banner” to use it.</p>}
-                </div>
-            </aside>
+                    </div>
+                ) : off('Homepage')}
+            </section>
+            <section>
+                <h4>Site banner</h4>
+                {draft.show_as_banner ? <AnnouncementBanner announcement={announcement} /> : off('Site banner')}
+            </section>
         </div>
     );
 }

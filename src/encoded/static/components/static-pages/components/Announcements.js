@@ -60,6 +60,7 @@ export function AnnouncementsList({ announcements = [], session, loading = false
     const [filters, setFilters] = useState(readFilters);
     const [highlighted, setHighlighted] = useState(null);
     const [copied, setCopied] = useState(null);
+    // { announcement }, with null for a new one, while the editor is open.
     const [editing, setEditing] = useState(null);
     const [notice, setNotice] = useState(null);
     // Resolved after mount so the server render and hydration match.
@@ -99,7 +100,7 @@ export function AnnouncementsList({ announcements = [], session, loading = false
 
     const startEditing = (announcement) => {
         setNotice(null);
-        setEditing(announcement);
+        setEditing({ announcement });
     };
 
     const finishEditing = (item) => {
@@ -108,7 +109,7 @@ export function AnnouncementsList({ announcements = [], session, loading = false
             setNotice('Saved, but the list could not be refreshed. Reload the page to see the change.');
             return;
         }
-        if (item.status === 'draft') setNotice(`“${item.title}” is now a draft, hidden from visitors.`);
+        if (item.status === 'draft') setNotice(`“${item.title}” is saved as a draft, hidden from visitors.`);
         else if (isScheduled(item)) setNotice(`“${item.title}” is saved and will be listed from ${item.publish_at}.`);
         else setNotice(`“${item.title}” is saved.`);
         onUpdated?.(item);
@@ -157,7 +158,12 @@ export function AnnouncementsList({ announcements = [], session, loading = false
                     </button>
                 ) : null}
                 {canManage ? (
-                    <a href={MANAGE_PATH} className="btn btn-outline-primary announcements-manage">Manage announcements</a>
+                    <div className="announcements-manage">
+                        <a href={MANAGE_PATH} title="Manage announcements" aria-label="Manage announcements">Manage</a>
+                        <button type="button" className="btn btn-primary" title="New announcement" aria-label="New announcement"
+                            disabled={loading || error} onClick={() => startEditing(null)}>New
+                        </button>
+                    </div>
                 ) : null}
             </div>
             <p className="announcements-count" aria-live="polite">
@@ -191,7 +197,7 @@ export function AnnouncementsList({ announcements = [], session, loading = false
             ))}
             {editing ? (
                 <Suspense fallback={null}>
-                    <AnnouncementEditModal announcement={editing} session={session}
+                    <AnnouncementEditModal announcement={editing.announcement} session={session}
                         onSaved={finishEditing} onClose={() => setEditing(null)} />
                 </Suspense>
             ) : null}

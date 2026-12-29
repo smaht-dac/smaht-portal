@@ -151,13 +151,16 @@ describe('announcement editor page', () => {
             type(container.querySelector('#ae-title'), 'Portal maintenance');
             type(container.querySelector('#ae-body'), 'Read the **notes**');
             type(container.querySelector('#ae-summary'), 'Down on Friday');
-            const homepage = container.querySelector('.announcement-editor-preview');
+            expect(container.querySelector('.announcement-editor-preview')).toBeNull();
+            act(() => button('Preview').click());
+            const homepage = container.querySelector('.announcement-preview-homepage');
             expect(homepage.textContent).toContain('Portal maintenance');
             expect(homepage.textContent).toContain('Down on Friday');
-            act(() => button('Archive').click());
-            expect(container.querySelector('.announcement-editor-preview strong').textContent).toBe('notes');
-            act(() => button('Banner').click());
-            expect(container.querySelector('.announcement-editor-preview').textContent).toContain('Not shown as a banner');
+            expect(container.querySelector('.announcement-preview-archive strong').textContent).toBe('notes');
+            expect(container.querySelector('.announcement-editor-preview').textContent).toContain('Turn on “Site banner”');
+            // Going back keeps the unsaved text.
+            act(() => button('Edit').click());
+            expect(container.querySelector('#ae-body').value).toBe('Read the **notes**');
 
             act(() => button('Publish').click());
             expect(container.querySelector('[role="alertdialog"]').textContent)
@@ -166,6 +169,44 @@ describe('announcement editor page', () => {
             expect(save).toHaveBeenCalledTimes(1);
             expect(save.mock.calls[0][1]).toBe('public');
             expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ uuid: 'new' }), 'public');
+        } finally {
+            cleanup();
+        }
+    });
+});
+
+describe('announcement editor actions', () => {
+    it('updates a public announcement in one step and returns to the form on errors', async () => {
+        const { root, container, cleanup } = setup();
+        const { AnnouncementForm, emptyDraft } = editor();
+        const save = jest.fn((draft, status, success, error) => error({ errors: [{ name: ['title'], description: 'Too long' }] }));
+        const button = (label) => [...container.querySelectorAll('button')].find((node) => node.textContent === label);
+        try {
+            await act(async () => root.render(<AnnouncementForm save={save} onSaved={() => {}} onCancel={() => {}}
+                initial={{ ...emptyDraft(), uuid: 'u1', title: 'T', body: 'B', status: 'public' }} />));
+            act(() => button('Preview').click());
+            act(() => button('Update').click());
+            expect(container.querySelector('[role="alertdialog"]')).toBeNull();
+            expect(save.mock.calls[0][1]).toBe('public');
+            expect(container.querySelector('.announcement-editor-preview')).toBeNull();
+            expect(container.querySelector('#ae-title-error').textContent).toBe('Too long');
+        } finally {
+            cleanup();
+        }
+    });
+});
+
+describe('legacy HTML text', () => {
+    it('is not converted when the rich text editor could not be loaded', async () => {
+        const { root, container, cleanup } = setup();
+        const { AnnouncementForm, draftFromItem } = editor();
+        try {
+            await act(async () => root.render(<AnnouncementForm onSaved={() => {}} onCancel={() => {}} save={() => {}}
+                initial={draftFromItem({ uuid: 'u1', title: 'T', status: 'public', body: '<b>Old</b>', options: { filetype: 'html' } })} />));
+            await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
+            const convert = [...container.querySelectorAll('button')].find((node) => node.textContent === 'Convert to editable text');
+            expect(convert.disabled).toBe(true);
+            expect(container.querySelector('.announcement-editor-legacy').textContent).toContain('could not be loaded');
         } finally {
             cleanup();
         }
