@@ -145,7 +145,7 @@ export default function DocumentationEditModal({ section, onDraftChange, onSaved
                     ) : null}
                 </div>
                 <div className="announcement-editor-actions">
-                    <span className="form-text m-0">{draft && isEditing ? draftLabel(draft) : null}</span>
+                    <span className="form-text m-0" title={draft ? draftLabel(draft) : null}>{draft && isEditing ? 'Draft saved' : null}</span>
                     {busy ? <span role="status">Saving...</span> : null}
                     <button type="button" className="btn btn-link announcement-editor-cancel" disabled={busy} onClick={close}>{changed ? 'Cancel' : 'Close'}</button>
                     {view === 'previous' ? (

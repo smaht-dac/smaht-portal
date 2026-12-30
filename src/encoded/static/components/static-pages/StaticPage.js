@@ -182,19 +182,20 @@ export const StaticEntryContent = React.memo(function StaticEntryContent(
     const cls =
         'section-content clearfix ' + (className ? ' ' + className : '');
 
+    const draft = drafts && drafts[section.uuid];
+    const editLabel = draft ? 'Edit draft' : 'Edit text';
+
     return (
         <div className={cls}>
             {onEditSection && isEditableSection(section) ? (
-                <div className="documentation-edit-bar">
-                    {drafts && drafts[section.uuid] ? <span>{draftLabel(drafts[section.uuid])}</span> : null}
-                    <button
-                        type="button"
-                        className="btn btn-link btn-sm documentation-edit"
-                        aria-label={`Edit text${section.title ? ` of ${section.title}` : ''}`}
-                        onClick={() => onEditSection(section)}>
-                        Edit text
-                    </button>
-                </div>
+                <button
+                    type="button"
+                    className="btn btn-link btn-sm documentation-edit"
+                    title={draft ? draftLabel(draft) : null}
+                    aria-label={`${editLabel}${section.title ? ` of ${section.title}` : ''}`}
+                    onClick={() => onEditSection(section)}>
+                    {editLabel}
+                </button>
             ) : null}
             {renderedContent}
         </div>

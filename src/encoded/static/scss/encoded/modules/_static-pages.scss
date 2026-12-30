@@ -5718,12 +5718,10 @@ FAQ page styles
     }
 }
 
-.section-content > .documentation-edit-bar {
+.section-content > .documentation-edit {
     float: right;
     position: relative;
     z-index: 1;
-    font-size: 0.875rem;
-    color: $slate-60;
 }
 
 .documentation-changes,

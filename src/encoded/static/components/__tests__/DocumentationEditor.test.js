@@ -366,8 +366,9 @@ describe('editing on the page', () => {
         });
         await render(['admin']);
         await settle();
-        const note = () => find('.documentation-edit-bar span')?.textContent;
+        const note = () => find('.documentation-edit').title;
         expect(note()).toContain('Draft saved by Ada, Dec 29, 2026');
+        expect(find('.documentation-edit').textContent).toBe('Edit draft');
         await click(find('.documentation-edit'));
         await settle();
         expect(find('.modal .alert-warning').textContent).toContain('live version changed');
@@ -398,7 +399,8 @@ describe('editing on the page', () => {
         await click(find('.modal button', 'Discard draft'));
         await settle();
         expect(discard).toHaveBeenCalled();
-        expect(note()).toBeUndefined();
+        expect(note()).toBe('');
+        expect(find('.documentation-edit').textContent).toBe('Edit text');
         expect(publish).not.toHaveBeenCalled();
         await close();
     });
