@@ -24,7 +24,8 @@ class UserContent(Item, CoreUserContent):
     embedded_list = []
 
     def _update(self, properties: Dict[str, Any], sheets: Optional[Dict] = None) -> None:
-        add_last_modified(properties)
+        if properties is not None:
+            add_last_modified(properties)
         return SnovaultItem._update(self, properties, sheets=sheets)
 
     @calculated_property(schema={

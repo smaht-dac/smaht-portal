@@ -19,7 +19,7 @@ import {
 import { StaticPageBase } from '@hms-dbmi-bgm/shared-portal-components/es/components/static-pages/StaticPageBase';
 import { Alerts } from '@hms-dbmi-bgm/shared-portal-components/es/components/ui/Alerts';
 import { replaceString as replacePlaceholderString } from './placeholders';
-import { isEditableSection } from './components/DocumentationEditor/sectionData';
+import { draftLabel, isEditableSection, loadDrafts } from './components/DocumentationEditor/sectionData';
 
 const DocumentationEditModal = lazy(() => import('./components/DocumentationEditor/DocumentationEditModal'));
 
@@ -148,7 +148,7 @@ export const parseSectionsContent = memoize(function (context) {
 export const StaticEntryContent = React.memo(function StaticEntryContent(
     props
 ) {
-    const { section, className, onEditSection } = props;
+    const { section, className, onEditSection, drafts } = props;
     const {
         content = null,
         content_as_html = null,
@@ -185,13 +185,16 @@ export const StaticEntryContent = React.memo(function StaticEntryContent(
     return (
         <div className={cls}>
             {onEditSection && isEditableSection(section) ? (
-                <button
-                    type="button"
-                    className="btn btn-link btn-sm documentation-edit"
-                    aria-label={`Edit text${section.title ? ` of ${section.title}` : ''}`}
-                    onClick={() => onEditSection(section)}>
-                    Edit text
-                </button>
+                <div className="documentation-edit-bar">
+                    {drafts && drafts[section.uuid] ? <span>{draftLabel(drafts[section.uuid])}</span> : null}
+                    <button
+                        type="button"
+                        className="btn btn-link btn-sm documentation-edit"
+                        aria-label={`Edit text${section.title ? ` of ${section.title}` : ''}`}
+                        onClick={() => onEditSection(section)}>
+                        Edit text
+                    </button>
+                </div>
             ) : null}
             {renderedContent}
         </div>
@@ -319,7 +322,7 @@ const CustomWrapper = React.memo(function CustomWrapper({
 });
 
 // One title, so that each save replaces the previous message.
-const SAVED_TITLE = 'Section saved';
+const SAVED_TITLE = 'Section published';
 
 /**
  * This component shows an alert on mount if have been redirected from a different page, and
@@ -334,16 +337,33 @@ export default class StaticPage extends React.PureComponent {
         this.startEditing = this.startEditing.bind(this);
         this.finishEditing = this.finishEditing.bind(this);
         this.stopEditing = this.stopEditing.bind(this);
+        this.updateDraft = this.updateDraft.bind(this);
         // canEdit is resolved after mount so the server render and hydration match.
-        this.state = { canEdit: false, editing: null, edited: {} };
+        this.state = { canEdit: false, editing: null, edited: {}, drafts: {} };
     }
 
     componentDidMount() {
         this.updateCanEdit();
     }
 
-    componentDidUpdate(pastProps) {
+    componentDidUpdate(pastProps, pastState) {
         if (pastProps.session !== this.props.session) this.updateCanEdit();
+        const pageChanged = pastProps.context?.uuid !== this.props.context?.uuid;
+        if (this.state.canEdit && (pageChanged || !pastState.canEdit)) this.updateDrafts();
+    }
+
+    /** Drafts are not part of the page, which visitors can read. */
+    updateDrafts() {
+        const { uuid } = this.props.context || {};
+        if (!uuid) return;
+        loadDrafts(uuid).then(
+            (drafts) => { if (this.props.context?.uuid === uuid) this.setState({ drafts }); },
+            () => {} // Only the notes are missing; the editor loads the draft itself.
+        );
+    }
+
+    updateDraft(draft) {
+        this.setState(({ editing, drafts }) => (editing ? { drafts: { ...drafts, [editing.uuid]: draft } } : null));
     }
 
     updateCanEdit() {
@@ -373,13 +393,14 @@ export default class StaticPage extends React.PureComponent {
     }
 
     render() {
-        const { canEdit, editing, edited } = this.state;
+        const { canEdit, editing, edited, drafts } = this.state;
         return (
             <React.Fragment>
                 <StaticPageBase
                     {...this.props}
                     context={withEditedSections(this.props.context, edited)}
                     onEditSection={canEdit ? this.startEditing : null}
+                    drafts={drafts}
                     childComponent={StaticEntryContent}
                     contentParseFxn={parseSectionsContent}
                     fixedPositionBreakpoint={1500}
@@ -389,6 +410,7 @@ export default class StaticPage extends React.PureComponent {
                     <Suspense fallback={null}>
                         <DocumentationEditModal
                             section={editing}
+                            onDraftChange={this.updateDraft}
                             onSaved={this.finishEditing}
                             onClose={this.stopEditing}
                         />

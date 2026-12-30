@@ -1,42 +1,37 @@
 import React, { useEffect, useState } from 'react';
 import Modal from 'react-bootstrap/esm/Modal';
-import { BasicStaticSectionBody } from '@hms-dbmi-bgm/shared-portal-components/es/components/static-pages/BasicStaticSectionBody';
-import { errorMessage, loadSection, restoreSection, saveSection, uploadImage } from './sectionData';
-
-const formatDate = (value) => (value ? new Date(value).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+import ChangesView from './ChangesView';
+import { SectionPreview } from './SectionPreview';
+import { discardDraft, draftLabel, errorMessage, formatDate, loadSection, publishSection, restoreSection, saveDraft, uploadImage } from './sectionData';
 
 /** Loaded on demand so the editor library stays out of the main bundle; null when it could not be loaded. */
 function useDocumentationEditor() {
-    const [component, setComponent] = useState(undefined);
+    const [loaded, setLoaded] = useState(undefined);
     useEffect(() => {
         let cancelled = false;
         import(/* webpackChunkName: "documentation-editor" */ 'documentation-editor')
-            .then((module) => { if (!cancelled) setComponent(() => module.default); })
-            .catch(() => { if (!cancelled) setComponent(() => null); });
+            .then((module) => { if (!cancelled) setLoaded(module); })
+            .catch(() => { if (!cancelled) setLoaded(null); });
         return () => { cancelled = true; };
     }, []);
-    return component;
-}
-
-function SectionPreview({ title, html }) {
-    return (
-        <div className="static-section-entry documentation-preview">
-            {title ? <h2 className="section-title">{title}</h2> : null}
-            <BasicStaticSectionBody content={html} content_as_html={html} filetype="html" />
-        </div>
-    );
+    return loaded;
 }
 
 /**
- * Edits one documentation section on top of its page. `onSaved` receives the
- * saved item, or null when it was saved but could not be read back.
+ * Edits one documentation section on top of its page. Admins share one draft per
+ * section, which `onDraftChange` receives (null once there is none). `onSaved`
+ * receives the published item, or null when it could not be read back.
  */
-export default function DocumentationEditModal({ section, onSaved, onClose }) {
+export default function DocumentationEditModal({ section, onDraftChange, onSaved, onClose }) {
     const { uuid } = section;
-    const Editor = useDocumentationEditor();
+    const editorModule = useDocumentationEditor();
+    const Editor = editorModule && editorModule.default;
     const [stored, setStored] = useState(null);
+    // Fixed once loaded: the text editor starts from it.
+    const [initialHtml, setInitialHtml] = useState('');
     const [title, setTitle] = useState('');
-    // The text before any change, and as it is now, both in the form that is saved.
+    // The text last saved, and as it is now, both in the form that is saved.
+    const [savedTitle, setSavedTitle] = useState('');
     const [original, setOriginal] = useState(null);
     const [html, setHtml] = useState(null);
     const [view, setView] = useState('edit');
@@ -49,26 +44,58 @@ export default function DocumentationEditModal({ section, onSaved, onClose }) {
         loadSection(uuid).then((loaded) => {
             if (cancelled) return;
             setStored(loaded);
-            setTitle(loaded.title);
+            setInitialHtml(loaded.draft ? loaded.draft.body : loaded.html);
+            setTitle((loaded.draft || loaded).title);
+            setSavedTitle((loaded.draft || loaded).title);
         }, () => { if (!cancelled) setLoadError(true); });
         return () => { cancelled = true; };
     }, [uuid]);
 
-    const changed = Boolean(stored) && original !== null && (title.trim() !== stored.title || html !== original);
+    const changed = Boolean(stored) && original !== null && (title.trim() !== savedTitle || html !== original);
     const previous = stored?.previous;
+    const draft = stored?.draft;
+    const isEditing = ['edit', 'preview', 'changes'].includes(view);
 
     const submit = (action) => {
         setBusy(true);
         setError(null);
-        action().then(onSaved, (reason) => {
+        action().then(() => setBusy(false), (reason) => {
             setBusy(false);
             setError(errorMessage(reason));
+        });
+    };
+    const storeDraft = async () => {
+        const saved = await saveDraft(uuid, stored, { title, html });
+        setStored((current) => {return { ...current, draft: saved };});
+        setSavedTitle(saved.title);
+        setOriginal(saved.body);
+        onDraftChange(saved);
+    };
+    // Goes through the draft, so the text is kept if publishing fails and a newer draft is not skipped.
+    const publish = async () => {
+        await storeDraft();
+        const item = await publishSection(uuid, stored.version, { title, html });
+        onDraftChange(null);
+        onSaved(item);
+    };
+    const restore = async () => onSaved(await restoreSection(uuid, stored.version, previous));
+    const discard = () => {
+        if (!window.confirm('Discard this draft for everyone? The live version stays as it is.')) return;
+        submit(async () => {
+            await discardDraft(uuid, draft);
+            onDraftChange(null);
+            onClose();
         });
     };
     const close = () => {
         if (busy || (changed && !window.confirm('Discard your changes?'))) return;
         onClose();
     };
+
+    let footnote = 'Visitors see your changes when you publish them.';
+    if (view === 'previous') footnote = 'Restoring replaces the live version.';
+    else if (view === 'live') footnote = 'This is what visitors see now.';
+    else if (draft) footnote = `${draftLabel(draft)}. Visitors still see the live version.`;
 
     let body;
     if (loadError) body = <p role="alert">Unable to open this section.</p>;
@@ -79,7 +106,7 @@ export default function DocumentationEditModal({ section, onSaved, onClose }) {
             <div className="announcement-editor-form">
                 <div className="announcement-editor-header">
                     <div className="btn-group btn-group-sm" role="group" aria-label="View">
-                        {[['edit', 'Edit'], ['preview', 'Preview'], ...(previous ? [['previous', 'Previous version']] : [])].map(([value, label]) => (
+                        {[['edit', 'Edit'], ['preview', 'Preview'], ...(draft || changed ? [['changes', 'Changes']] : []), ...(draft ? [['live', 'Live version']] : []), ...(previous ? [['previous', 'Previous version']] : [])].map(([value, label]) => (
                             <button key={value} type="button" aria-pressed={view === value}
                                 className={`btn ${view === value ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => setView(value)}>{label}
                             </button>
@@ -88,6 +115,11 @@ export default function DocumentationEditModal({ section, onSaved, onClose }) {
                 </div>
                 <div className="announcement-editor-scroll">
                     {error ? <div className="alert alert-danger" role="alert">{error}</div> : null}
+                    {draft?.live_changed ? (
+                        <div className="alert alert-warning" role="alert">
+                            The live version changed after this draft was started. Publishing the draft replaces it.
+                        </div>
+                    ) : null}
                     {/* Stays mounted in the other views, so the text editor keeps its state. */}
                     <div className={view === 'edit' ? '' : 'd-none'}>
                         <div className="announcement-editor-field">
@@ -96,13 +128,15 @@ export default function DocumentationEditModal({ section, onSaved, onClose }) {
                         </div>
                         <div className="announcement-editor-field">
                             <label id="documentation-text-label" className="form-label">Text</label>
-                            <Editor html={stored.html} onChange={setHtml}
+                            <Editor html={initialHtml} onChange={setHtml}
                                 onReady={(initial) => { setOriginal(initial); setHtml(initial); }}
                                 onUpload={(file) => { setError(null); return uploadImage(uuid, file); }}
                                 onError={(reason) => setError(errorMessage(reason))} />
                         </div>
                     </div>
                     {view === 'preview' ? <SectionPreview title={title.trim()} html={html || ''} /> : null}
+                    {view === 'changes' ? <ChangesView compare={editorModule.compareDocuments} live={stored} current={{ title, html: html || '' }} /> : null}
+                    {view === 'live' ? <SectionPreview title={stored.title} html={stored.html} /> : null}
                     {view === 'previous' ? (
                         <>
                             <p className="text-muted">
@@ -113,18 +147,25 @@ export default function DocumentationEditModal({ section, onSaved, onClose }) {
                     ) : null}
                 </div>
                 <div className="announcement-editor-actions">
-                    <span className="form-text m-0">{view === 'previous' ? 'Restoring replaces the live text.' : 'Changes are live as soon as you save.'}</span>
+                    <span className="form-text m-0">{footnote}</span>
                     {busy ? <span role="status">Saving...</span> : null}
-                    <button type="button" className="btn btn-link announcement-editor-cancel" disabled={busy} onClick={close}>Cancel</button>
+                    <button type="button" className="btn btn-link announcement-editor-cancel" disabled={busy} onClick={close}>{changed ? 'Cancel' : 'Close'}</button>
                     {view === 'previous' ? (
                         <button type="button" className="btn btn-primary" disabled={busy}
-                            onClick={() => submit(() => restoreSection(uuid, stored.version, previous))}>Restore this version
+                            onClick={() => submit(restore)}>Restore this version
                         </button>
-                    ) : (
-                        <button type="button" className="btn btn-primary" disabled={busy || !changed}
-                            onClick={() => submit(() => saveSection(uuid, stored.version, { title, html }))}>Save
-                        </button>
-                    )}
+                    ) : null}
+                    {isEditing ? (
+                        <>
+                            {draft ? <button type="button" className="btn btn-link" disabled={busy} onClick={discard}>Discard draft</button> : null}
+                            <button type="button" className="btn btn-outline-primary" disabled={busy || !changed}
+                                onClick={() => submit(storeDraft)}>Save draft
+                            </button>
+                            <button type="button" className="btn btn-primary" disabled={busy || original === null || !(changed || draft)}
+                                onClick={() => submit(publish)}>Publish
+                            </button>
+                        </>
+                    ) : null}
                 </div>
             </div>
         );

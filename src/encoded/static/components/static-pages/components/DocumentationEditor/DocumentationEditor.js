@@ -9,6 +9,9 @@ import {
 } from './documentModel';
 import { IMAGE_TYPES } from './sectionData';
 
+// Part of this lazily loaded module because it needs the editor's document model.
+export { compareDocuments } from './compareDocuments';
+
 const HEADING_LEVELS = [2, 3, 4, 5];
 
 const BUTTONS = [

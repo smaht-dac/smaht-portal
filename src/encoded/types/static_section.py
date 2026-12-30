@@ -1,24 +1,33 @@
+import hashlib
+import json
 import os
 from typing import Any, Dict, Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from pyramid.httpexceptions import HTTPNotFound
+from dcicutils.misc_utils import utc_now_str
+from pyramid.httpexceptions import HTTPConflict, HTTPNotFound
+from pyramid.threadlocal import get_current_request
 from pyramid.view import view_config
-from snovault import collection, calculated_property, load_schema
+from snovault import COLLECTIONS, CONNECTION, collection, calculated_property, load_schema
 from encoded_core.types.user_content import (
     get_local_file_contents,
     get_remote_file_contents,
     StaticSection as CoreStaticSection,
 )
 
+from snovault.server_defaults import get_userid
 from snovault.util import debug_log
+from snovault.validation import ValidationFailure
 
 from .acl import ONLY_ADMIN_VIEW_ACL
+from .page import Page
 from .user_content import UserContent
 
-# Propsheet holding the content a section had before its last change. It is not a
-# regular property because pages embed those, which would publish the old text.
+# Propsheets holding the content a section had before its last change, and the text
+# admins prepare before publishing it. They are not regular properties because pages
+# embed those, which would make the old or unpublished text public.
 PREVIOUS_SHEET = 'previous'
+DRAFT_SHEET = 'draft'  # empty when there is no draft
 CONTENT_FIELDS = ('title', 'body', 'file', 'options')
 
 
@@ -40,14 +49,18 @@ class StaticSection(UserContent, CoreStaticSection):
     track_revisions = False
     embedded_list = []
 
-    def _update(self, properties: Dict[str, Any], sheets: Optional[Dict] = None) -> None:
-        if self.item_type == StaticSection.item_type:
+    def _update(self, properties: Optional[Dict[str, Any]], sheets: Optional[Dict] = None) -> None:
+        # No properties when only a draft is saved.
+        if properties is not None and self.item_type == StaticSection.item_type:
             current = self.propsheets.get('') or {}  # none yet while the item is being created
             previous = {field: current[field] for field in CONTENT_FIELDS if field in current}
             had_content = 'body' in previous or 'file' in previous
             if had_content and any(current.get(field) != properties.get(field) for field in CONTENT_FIELDS):
                 previous['last_modified'] = current.get('last_modified')
                 sheets = {**(sheets or {}), PREVIOUS_SHEET: previous}
+            draft = self.propsheets.get(DRAFT_SHEET)
+            if draft and all((draft.get(field) or '') == (properties.get(field) or '') for field in ('title', 'body')):
+                sheets = {**(sheets or {}), DRAFT_SHEET: {}}  # published
         super()._update(properties, sheets=sheets)
 
     class Collection(UserContent.Collection):
@@ -109,3 +122,86 @@ def previous_version(context, request):
         'content': context.content(request, body=stored['body'], file=stored['file']),
         'content_as_html': context.content_as_html(request, **stored),
     }
+
+
+def get_draft(section: StaticSection) -> Dict[str, Any]:
+    """Always from the database: saving a draft does not index the section."""
+    return section.db_model.propsheets.get(DRAFT_SHEET) or {}
+
+
+def live_digest(context: StaticSection, request) -> str:
+    """
+    Identifies the live text. The modification date does not: each deploy changes
+    that, while the text of a repository file can change without it.
+    """
+    live = context.db_model.properties
+    text = context.content(request, body=live.get('body'), file=live.get('file'))
+    return hashlib.sha256(json.dumps([live.get('title') or '', text]).encode()).hexdigest()
+
+
+def draft_state(context: StaticSection, request) -> Dict[str, Any]:
+    draft, live = get_draft(context), live_digest(context, request)
+    return {'live': live, 'draft': {**draft, 'live_changed': draft['base'] != live} if draft else None}
+
+
+def check_draft_version(context: StaticSection, version: Optional[str]) -> None:
+    if get_draft(context).get('version') != (version or None):
+        raise HTTPConflict('Someone else saved, published or discarded a draft of this section after you opened it. '
+                           'Copy your changes, close this window and edit again.')
+
+
+def get_user_name() -> Optional[str]:
+    request = get_current_request()
+    user = request.registry[COLLECTIONS]['user'].get(str(get_userid()))
+    names = [user.properties.get(field) for field in ('first_name', 'last_name')] if user else []
+    return ' '.join(filter(None, names)) or None
+
+
+@view_config(name='draft', context=StaticSection, request_method='GET', permission='edit')
+@debug_log
+def read_draft(context, request):
+    """The unpublished text of this section, if any, and an identifier of its live text."""
+    return draft_state(context, request)
+
+
+@view_config(name='draft', context=StaticSection, request_method='PUT', permission='edit')
+@debug_log
+def save_draft(context, request):
+    """
+    Stores `title` and `body` without publishing them. `version` is the draft the
+    text is based on, if any, and `live` the live text a first draft started from.
+    """
+    sent = request.json
+    if not isinstance(sent, dict) or any(not isinstance(sent.get(field), str) for field in ('title', 'body', 'live')):
+        raise ValidationFailure('body', 'Draft', 'title, body and live are required')
+    check_draft_version(context, sent.get('version'))
+    context.update(None, {DRAFT_SHEET: {
+        'title': sent['title'],
+        'body': sent['body'],
+        'base': get_draft(context).get('base') or sent['live'],
+        'version': str(uuid4()),
+        'saved_by': get_user_name(),
+        'date_saved': utc_now_str(),
+    }})
+    return draft_state(context, request)
+
+
+@view_config(name='draft', context=StaticSection, request_method='DELETE', permission='edit')
+@debug_log
+def discard_draft(context, request):
+    check_draft_version(context, request.params.get('version'))
+    context.update(None, {DRAFT_SHEET: {}})
+    return draft_state(context, request)
+
+
+@view_config(name='section-drafts', context=Page, request_method='GET', permission='edit')
+@debug_log
+def section_drafts(context, request):
+    """Who saved a draft of which section of this page, and when."""
+    drafts = {}
+    for uuid in context.properties.get('content', []):
+        section = request.registry[CONNECTION].get_by_uuid(uuid)
+        draft = get_draft(section) if isinstance(section, StaticSection) else None
+        if draft:
+            drafts[str(section.uuid)] = {field: draft[field] for field in ('saved_by', 'date_saved')}
+    return {'drafts': drafts}

@@ -5718,10 +5718,47 @@ FAQ page styles
     }
 }
 
-.section-content > .documentation-edit {
+.section-content > .documentation-edit-bar {
     float: right;
     position: relative;
     z-index: 1;
+    font-size: 0.875rem;
+    color: $slate-60;
+}
+
+.documentation-changes,
+.documentation-changes-legend {
+    // Lines as well as colours, so the marks do not depend on seeing colour.
+    ins { background: #dcf2e0; text-decoration: underline; }
+    del { background: #fbdfdf; text-decoration: line-through; }
+    .documentation-diff-format { border-bottom: 2px dotted $slate-60; }
+    del + ins { margin-left: 2px; }
+    // White text on a colour of its own.
+    .admonition-title, thead { ins, del { background: none; } }
+}
+
+.documentation-changes {
+    .documentation-diff-added:not(span) { box-shadow: -4px 0 0 #4b9e5f; }
+    .documentation-diff-removed:not(span) { box-shadow: -4px 0 0 #c94f4f; }
+    .documentation-diff-added img, ins img { outline: 3px solid #4b9e5f; }
+    .documentation-diff-removed img, del img { outline: 3px solid #c94f4f; opacity: 0.6; }
+    .is-current { outline: 2px solid #245c9e; outline-offset: 2px; }
+}
+
+.documentation-changes-bar {
+    position: sticky;
+    top: -16px;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 0;
+    margin-bottom: 12px;
+    font-size: 0.875rem;
+    background: #fff;
+    border-bottom: 1px solid #dee2e6;
+    .documentation-changes-legend { margin-left: auto; }
 }
 
 .documentation-editor {

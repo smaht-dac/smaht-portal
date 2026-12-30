@@ -11,6 +11,7 @@ jest.mock('marked', () => jest.requireActual('../../../../../node_modules/marked
 // Stands in for the lazily loaded editor: two buttons that change the text or fail an upload.
 jest.mock('documentation-editor', () => ({
     __esModule: true,
+    compareDocuments: (...versions) => jest.requireActual('../static-pages/components/DocumentationEditor/compareDocuments').compareDocuments(...versions),
     default: function MockEditor({ html, onReady, onChange, onError }) {
         // eslint-disable-next-line global-require
         require('react').useEffect(() => onReady(html), []);
@@ -134,6 +135,57 @@ describe('documentation HTML', () => {
     });
 });
 
+describe('comparing two versions', () => {
+    const wrap = (html) => `<div class="rst-container">${html}</div>`;
+    const compare = (before, after, titles = ['', '']) => {
+        const { compareDocuments } = require(`${DIR}/compareDocuments`);
+        const result = compareDocuments({ title: titles[0], html: wrap(before) }, { title: titles[1], html: wrap(after) });
+        const html = result.html.replace(/^<div class="rst-container">|<\/div>$/g, '').replace(/documentation-diff-/g, '');
+        return { ...result, html: html.replace(/ data-change="\d+"/g, ''), numbered: html };
+    };
+
+    it.each([
+        ['words', '<p>Submit your data via Excel as described.</p>', '<p>Submit your data with the submission tool as described.</p>',
+            '<p>Submit your data <del>via Excel</del><ins>with the submission tool</ins> as described.</p>', 1],
+        ['an added word', '<p>Submit your data now.</p>', '<p>Submit all your data now.</p>', '<p>Submit <ins>all </ins>your data now.</p>', 1],
+        ['formatting', '<p>See the <a href="/a">page</a> now.</p>', '<p>See the <a href="/b">page</a> <strong>now</strong>.</p>',
+            '<p>See the <a href="/b"><span class="format">page</span></a> <strong><span class="format">now</span></strong>.</p>', 1],
+        ['heading level', '<h3>Title</h3>', '<h4>Title</h4>', '<h4 class="format">Title</h4>', 1],
+        ['paragraphs', '<p>First one.</p><p>Gone away.</p>', '<p>First one.</p><p>Something entirely new</p>',
+            '<p>First one.</p><p class="removed"><del>Gone away.</del></p><p class="added"><ins>Something entirely new</ins></p>', 1],
+        ['list items', '<ul><li>One item</li><li>Two apples</li></ul>', '<ul><li>One item</li><li>Three pears</li><li>Two apples</li></ul>',
+            '<ul><li>One item</li><li class="added"><ins>Three pears</ins></li><li>Two apples</li></ul>', 1],
+        ['nested lists', '<ul><li>One<ul><li>Inner text</li></ul></li></ul>', '<ul><li>One<ul><li>Inner new text</li></ul></li></ul>',
+            '<ul><li><span>One</span><ul><li>Inner <ins>new </ins>text</li></ul></li></ul>', 1],
+        ['table cells', '<table><tbody><tr><td>A</td><td>1</td></tr></tbody></table>', '<table><tbody><tr><td>A</td><td>2</td></tr></tbody></table>',
+            '<table><tbody><tr><td>A</td><td><del>1</del><ins>2</ins></td></tr></tbody></table>', 1],
+        ['code', '<pre>a b\n  c</pre>', '<pre>a b\n  d</pre>', '<pre>a b\n  <del>c</del><ins>d</ins></pre>', 1],
+        ['HTML blocks', '<div class="callout"><span class="x">Old text here</span></div>', '<div class="callout"><span class="x">New text here</span></div>',
+            '<div class="callout removed"><span class="x"><del>Old text here</del></span></div><div class="callout added"><span class="x"><ins>New text here</ins></span></div>', 1],
+        ['separate places', '<p>One two three four five</p>', '<p>One 2 three four 5</p>',
+            '<p>One <del>two</del><ins>2</ins> three four <del>five</del><ins>5</ins></p>', 2],
+    ])('marks changed %s', (_, before, after, html, count) => {
+        const result = compare(before, after);
+        expect(result.html).toBe(html);
+        expect(result.count).toBe(count);
+    });
+
+    it('marks new images and captions', () => {
+        const figure = (src, caption) => `<div class="figure"><img alt="" src="${src}"><p class="caption">${caption}</p></div>`;
+        expect(compare('<p>Text</p>', `<p>Text</p>${figure('/a.png', 'Login')}`).html).toContain('<div class="figure added"><img');
+        expect(compare(figure('/a.png', 'Login page'), figure('/a.png', 'Login')).html).toContain('<p class="caption">Login<del> page</del></p>');
+        expect(compare('<img alt="" src="/a.png">', '<img alt="" src="/b.png">').html).toBe(
+            '<span class="removed"><img src="/a.png" alt=""></span><span class="added"><img src="/b.png" alt=""></span>'
+        );
+    });
+
+    it('compares titles, and finds no change in the same text', () => {
+        expect(compare('<p>A</p>', '<p>A</p>', ['Old name', 'New name'])).toMatchObject({ title: expect.stringContaining('</ins> name'), count: 1 });
+        const cited = '<p class="first simple">See <cite>this</cite>\n<tt class="literal">x</tt></p><hr class="docutils">';
+        expect(compare(cited, '<p>See <em>this</em> <code>x</code></p><hr>').count).toBe(0);
+    });
+});
+
 describe('admonitions in the editor', () => {
     const open = (html) => {
         const { Editor } = require('@tiptap/core');
@@ -186,7 +238,7 @@ describe('saving a section', () => {
     it('replaces the file with HTML and keeps everything else', async () => {
         const put = jest.fn(() => ({}));
         serve({ 'GET /u1/#raw': RAW, 'PUT /u1/': put, 'GET /u1/': { uuid: 'u1', title: 'New' } });
-        const saved = await data().saveSection('u1', '2026-12-01T00:00:00', { title: ' New ', html: '<div></div>' });
+        const saved = await data().publishSection('u1', '2026-12-01T00:00:00', { title: ' New ', html: '<div></div>' });
         const { file, ...kept } = RAW;
         expect(put).toHaveBeenCalledWith({ ...kept, title: 'New', body: '<div></div>', options: { filetype: 'html', convert_ext_links: false } });
         expect(saved.title).toBe('New');
@@ -195,7 +247,7 @@ describe('saving a section', () => {
     it('does not overwrite a change made meanwhile', async () => {
         const put = jest.fn();
         serve({ 'GET /u1/#raw': { ...RAW, last_modified: { date_modified: '2026-12-02T00:00:00' } }, 'PUT /u1/': put });
-        await expect(data().saveSection('u1', '2026-12-01T00:00:00', { title: '', html: '' })).rejects.toThrow('Someone else changed');
+        await expect(data().publishSection('u1', '2026-12-01T00:00:00', { title: '', html: '' })).rejects.toThrow('Someone else changed');
         expect(put).not.toHaveBeenCalled();
     });
 
@@ -208,17 +260,32 @@ describe('saving a section', () => {
         expect(put).toHaveBeenCalledWith(expected);
     });
 
-    it('uploads images with the access of their section', async () => {
+    it('keeps uploaded images restricted until they are published', async () => {
         const post = jest.fn(() => ({ '@graph': [{ uuid: 'i1' }] }));
         serve({ 'GET /u1/#raw': RAW, 'POST /images/': post });
         const file = new dom.window.File(['x'], 'My Diagram (1).PNG', { type: 'image/png' });
         const url = await data().uploadImage('u1', file);
         const [sent] = post.mock.calls[0];
-        expect(sent).toMatchObject({ status: 'open-network', consortia: ['c1'] });
+        expect(sent).toMatchObject({ status: 'in review', consortia: ['c1'] });
         expect(sent.attachment.href).toBe('data:image/png;base64,eA==');
         expect(sent.attachment.download).toMatch(/^getting-started-\d+-my-diagram-1\.png$/);
         expect(url).toBe(`/images/i1/@@download/attachment/${sent.attachment.download}`);
         await expect(data().uploadImage('u1', new dom.window.File(['x'], 'a.svg', { type: 'image/svg+xml' }))).rejects.toThrow('PNG');
+    });
+});
+
+describe('publishing images', () => {
+    it('gives restricted images the access of their section, before the text goes live', async () => {
+        const uuids = ['1', '2', '3'].map((digit) => `${digit.repeat(8)}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`);
+        const calls = [];
+        serve({
+            'GET /u1/#raw': RAW, 'GET /u1/': {}, 'PUT /u1/': () => calls.push('put'),
+            [`GET /${uuids[0]}/#raw`]: { status: 'in review' }, [`GET /${uuids[1]}/#raw`]: { status: 'open' },
+            [`PATCH /${uuids[0]}/`]: (sent) => calls.push(sent.status),
+        });
+        const html = uuids.map((uuid) => `<img src="/images/${uuid}/@@download/attachment/a.png">`).join('');
+        await data().publishSection('u1', '2026-12-01T00:00:00', { title: '', html });
+        expect(calls).toEqual(['open-network', 'put']);
     });
 });
 
@@ -228,9 +295,10 @@ describe('editing on the page', () => {
         content_as_html: html, last_modified: { date_modified: modified }, options: {},
     });
     const page = {
-        '@id': '/docs', title: 'Docs', identifier: 'docs', 'table-of-contents': { enabled: true, 'header-depth': 4 },
+        '@id': '/docs', uuid: 'p1', title: 'Docs', identifier: 'docs', 'table-of-contents': { enabled: true, 'header-depth': 4 },
         content: [section('<div class="rst-container"><h3>First</h3><p>Text</p><pre><code>pip <span>install</span></code></pre></div>', '2026-12-01T00:00:00')],
     };
+    const NO_DRAFT = { 'GET /p1/@@section-drafts': { drafts: {} }, 'GET /u1/@@draft': { live: 'l1', draft: null } };
     let root;
     const render = async (groups) => {
         jest.spyOn(JWT, 'getUserInfo').mockReturnValue({ details: { groups } });
@@ -254,11 +322,12 @@ describe('editing on the page', () => {
         await close();
     });
 
-    it('saves, then updates the page and its table of contents', async () => {
+    it('publishes, then updates the page and its table of contents', async () => {
         const edited = section('<div class="rst-container"><h3>First</h3><h3>Added</h3></div>', '2026-12-03T00:00:00');
         const put = jest.fn(() => ({}));
         let saved = false;
         serve({
+            ...NO_DRAFT, 'PUT /u1/@@draft': (sent) => ({ draft: { ...sent, version: 'v1' } }),
             'GET /u1/#raw': RAW, 'PUT /u1/': (sent) => { saved = true; return put(sent); },
             'GET /u1/': () => (saved ? edited : page.content[0]),
         });
@@ -266,7 +335,7 @@ describe('editing on the page', () => {
         expect(contents()).toContain('First');
         await click(find('.documentation-edit'));
         await settle();
-        const save = () => find('.modal button', 'Save');
+        const save = () => find('.modal button', 'Publish');
         expect(save().disabled).toBe(true);
         expect(find('.modal button', 'Previous version')).toBeUndefined();
         await click(find('#fail'));
@@ -283,10 +352,76 @@ describe('editing on the page', () => {
         await close();
     });
 
+    it('shares a draft without changing the page, then discards it', async () => {
+        const put = jest.fn((sent) => ({ draft: { ...sent, version: 'v2', saved_by: 'Me', date_saved: '2026-12-30T10:00:00' } }));
+        const publish = jest.fn();
+        const discard = jest.fn(() => ({}));
+        const draft = {
+            title: 'Start', body: '<p>Draft text</p>', version: 'v1', saved_by: 'Ada', date_saved: '2026-12-29T10:00:00', live_changed: true,
+        };
+        serve({
+            'GET /p1/@@section-drafts': { drafts: { u1: draft } }, 'GET /u1/@@draft': { live: 'l1', draft },
+            'GET /u1/#raw': RAW, 'GET /u1/': page.content[0], 'PUT /u1/': publish,
+            'PUT /u1/@@draft': put, 'DELETE /u1/@@draft': discard,
+        });
+        await render(['admin']);
+        await settle();
+        const note = () => find('.documentation-edit-bar span')?.textContent;
+        expect(note()).toContain('Draft saved by Ada, Dec 29, 2026');
+        await click(find('.documentation-edit'));
+        await settle();
+        expect(find('.modal .alert-warning').textContent).toContain('live version changed');
+        const save = () => find('.modal button', 'Save draft');
+        expect(save().disabled).toBe(true);
+        expect(find('.modal button', 'Publish').disabled).toBe(false);
+        await click(find('.modal button', 'Preview'));
+        expect(find('.documentation-preview').textContent).toContain('Draft text');
+        await click(find('.modal button', 'Live version'));
+        expect(find('.documentation-preview').textContent).toContain('First');
+        await click(find('.modal button', 'Edit'));
+        await click(find('#type'));
+        await click(find('.modal button', 'Changes'));
+        window.Element.prototype.scrollIntoView = jest.fn();
+        expect(find('.documentation-changes ins').textContent).toBe('Added');
+        expect(find('.documentation-changes-bar [role=status]').textContent).toBe('1 change');
+        await click(find('.modal button', 'Next change'));
+        expect(find('.documentation-changes-bar [role=status]').textContent).toBe('Change 1 of 1');
+        expect(find('ins.is-current, .is-current ins').textContent).toBe('Added');
+        await click(save());
+        await settle();
+        expect(put.mock.calls[0][0]).toMatchObject({ title: 'Start', version: 'v1', live: 'l1' });
+        expect(save().disabled).toBe(true);
+        expect(note()).toContain('Draft saved by Me');
+        expect(contents()).not.toContain('Added');
+        window.confirm = jest.fn(() => true);
+        await click(find('.modal button', 'Discard draft'));
+        await settle();
+        expect(discard).toHaveBeenCalled();
+        expect(note()).toBeUndefined();
+        expect(publish).not.toHaveBeenCalled();
+        await close();
+    });
+
+    it('keeps the text as a draft when publishing fails', async () => {
+        const put = jest.fn((sent) => ({ draft: { ...sent, version: `v${put.mock.calls.length}`, date_saved: '2026-12-30T10:00:00' } }));
+        serve({ ...NO_DRAFT, 'GET /u1/#raw': RAW, 'GET /u1/': page.content[0], 'PUT /u1/@@draft': put });
+        await render(['admin']);
+        await click(find('.documentation-edit'));
+        await settle();
+        await click(find('#type'));
+        await click(find('.modal button', 'Publish'));
+        await settle();
+        expect(find('.modal .alert-danger').textContent).toContain('No route PUT /u1/');
+        await click(find('.modal button', 'Publish'));
+        await settle();
+        expect(put.mock.calls.map(([sent]) => sent.version)).toEqual([null, 'v1']);
+        await close();
+    });
+
     it('previews and restores the previous version', async () => {
         const put = jest.fn(() => ({}));
         serve({
-            'GET /u1/#raw': RAW, 'GET /u1/': page.content[0], 'PUT /u1/': put,
+            ...NO_DRAFT, 'GET /u1/#raw': RAW, 'GET /u1/': page.content[0], 'PUT /u1/': put,
             'GET /u1/@@previous-version': { body: '<p>Older</p>', content: '<p>Older</p>', filetype: 'html', options: { filetype: 'html' } },
         });
         await render(['admin']);

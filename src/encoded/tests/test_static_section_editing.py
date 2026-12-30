@@ -93,3 +93,61 @@ def test_visitors_see_images_of_open_sections(
 ])
 def test_rst_html_keeps_all_words(raw: str, expected: str) -> None:
     assert post_process_rst_html(raw) == expected
+
+
+def save_draft(testapp: TestApp, section: Dict[str, Any], body: str, status: int = 200, **changes: Any) -> Dict[str, Any]:
+    """Saves on top of the current draft, as an editor that was just opened does."""
+    current = testapp.get(f"{section['@id']}@@draft").json
+    sent = {'title': 'Doc', 'body': body, 'live': current['live'], 'version': (current['draft'] or {}).get('version')}
+    return testapp.put_json(f"{section['@id']}@@draft", {**sent, **changes}, status=status).json
+
+
+def test_draft_is_shared_but_not_live(
+    testapp: TestApp, admin_user_app: TestApp, anontestapp: TestApp, section: Dict[str, Any], test_consortium: Dict[str, Any]
+) -> None:
+    page = post_item(testapp, {'identifier': 'doc-page', 'title': 'Doc', 'status': 'open',
+                               'consortia': [test_consortium['uuid']], 'content': [section['uuid']]}, 'Page')
+    drafts_url = f"/{page['uuid']}/@@section-drafts"
+    assert testapp.get(f"{section['@id']}@@draft").json['draft'] is None
+    assert testapp.get(drafts_url).maybe_follow().json['drafts'] == {}
+
+    save_draft(admin_user_app, section, '<p>Secret</p>')
+    draft = testapp.get(f"{section['@id']}@@draft").json['draft']
+    assert (draft['body'], draft['saved_by'], draft['live_changed']) == ('<p>Secret</p>', 'Test Admin', False)
+    assert testapp.get(drafts_url).maybe_follow().json['drafts'] == {
+        section['uuid']: {'saved_by': 'Test Admin', 'date_saved': draft['date_saved']}
+    }
+
+    # The section still comes from its file, and there is nothing to go back to.
+    assert testapp.get(f"{section['@id']}?frame=raw").json['file'] == RST_FILE
+    testapp.get(f"{section['@id']}@@previous-version", status=404)
+    for path in (section['@id'], f"{section['@id']}?frame=object", f"/pages/{page['uuid']}/"):
+        assert 'Secret' not in anontestapp.get(path).maybe_follow().text
+    anontestapp.get(f"{section['@id']}@@draft", status=403)
+    anontestapp.put_json(f"{section['@id']}@@draft", {}, status=403)
+    anontestapp.delete_json(f"{section['@id']}@@draft", status=403)
+    anontestapp.get(f"/pages/{page['uuid']}/@@section-drafts", status=403)
+
+
+def test_draft_does_not_replace_a_newer_one(testapp: TestApp, section: Dict[str, Any]) -> None:
+    first = save_draft(testapp, section, '<p>One</p>')['draft']
+    second = save_draft(testapp, section, '<p>Two</p>')['draft']
+    for version in (None, first['version']):
+        assert 'Someone else' in save_draft(testapp, section, '<p>Mine</p>', status=409, version=version)['detail']
+    testapp.delete_json(f"{section['@id']}@@draft?version={first['version']}", status=409)
+    assert testapp.get(f"{section['@id']}@@draft").json['draft']['body'] == '<p>Two</p>'
+    testapp.delete_json(f"{section['@id']}@@draft?version={second['version']}")
+    assert testapp.get(f"{section['@id']}@@draft").json['draft'] is None
+    save_draft(testapp, section, '<p>Late</p>', status=409, version=second['version'])
+    save_draft(testapp, section, 1, status=422)
+
+
+def test_draft_is_kept_until_it_is_published(testapp: TestApp, section: Dict[str, Any]) -> None:
+    save_draft(testapp, section, EDITED)
+    testapp.patch_json(section['@id'], {'file': RST_FILE})  # what a deploy does
+    assert testapp.get(f"{section['@id']}@@draft").json['draft']['live_changed'] is False
+    edit(testapp, section, '<p>Someone else</p>')
+    assert testapp.get(f"{section['@id']}@@draft").json['draft']['live_changed'] is True
+    edit(testapp, section)
+    assert testapp.get(f"{section['@id']}@@draft").json['draft'] is None
+    assert testapp.get(f"{section['@id']}@@previous-version").json['body'] == '<p>Someone else</p>'

@@ -394,6 +394,14 @@ function roundTrip(encoded) {
     return decodeEditorHtml(holder.innerHTML);
 }
 
+const isStandalone = (node) => node.nodeType === 1 && Boolean(BLOCK_TAGS.test(node.tagName) || readImage(node));
+
+/** Whether the editor can represent a top-level block, rather than keep it as an HTML block. */
+export const isEditableBlock = (node) => isStandalone(node) && equivalent(roundTrip(encodeBlock(node)), node.outerHTML);
+
+/** Same for blocks that display the same. */
+export const blockKey = (node) => tidy(fingerprint(node));
+
 /** The element whose children are the document's blocks, and the class to store it with. */
 function findRoot(html) {
     const body = parseHtml(html);
@@ -422,14 +430,12 @@ export function toEditor(html) {
     };
     Array.from(root.childNodes).forEach((node) => {
         if (node.nodeType === 8) return;
-        const standalone = node.nodeType === 1 && (BLOCK_TAGS.test(node.tagName) || readImage(node));
-        if (!standalone) {
+        if (!isStandalone(node)) {
             inline.push(node);
             return;
         }
         flush();
-        const block = encodeBlock(node);
-        if (equivalent(roundTrip(block), node.outerHTML)) encoded.push(block);
+        if (isEditableBlock(node)) encoded.push(encodeBlock(node));
         else keep(node.outerHTML);
     });
     flush();
@@ -442,6 +448,12 @@ export function toEditor(html) {
  */
 export function toStored(editorHtml, className) {
     return `<div class="${className || 'md-container'}">${decodeEditorHtml(editorHtml)}</div>`;
+}
+
+/** Stored HTML as the editor would save it without any change. */
+export function normalize(html) {
+    const opened = toEditor(html);
+    return toStored(opened.html, opened.className);
 }
 
 export const admonitionKind = (className = '') => (ADMONITION_KINDS.find(([kind]) => className.split(' ').includes(kind)) || ['note'])[0];
