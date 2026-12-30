@@ -4,6 +4,9 @@ import ChangesView from './ChangesView';
 import { SectionPreview } from './SectionPreview';
 import { discardDraft, draftLabel, errorMessage, formatDate, loadSection, publishSection, restoreSection, saveDraft, uploadImage } from './sectionData';
 
+// Staging and data share one database.
+const LIVE_NOTE = 'Goes live for all visitors. On staging, this also updates the data portal.';
+
 /** Loaded on demand so the editor library stays out of the main bundle; null when it could not be loaded. */
 function useDocumentationEditor() {
     const [loaded, setLoaded] = useState(undefined);
@@ -92,11 +95,6 @@ export default function DocumentationEditModal({ section, onDraftChange, onSaved
         onClose();
     };
 
-    let footnote = 'Visitors see your changes when you publish them.';
-    if (view === 'previous') footnote = 'Restoring replaces the live version.';
-    else if (view === 'live') footnote = 'This is what visitors see now.';
-    else if (draft) footnote = `${draftLabel(draft)}. Visitors still see the live version.`;
-
     let body;
     if (loadError) body = <p role="alert">Unable to open this section.</p>;
     else if (Editor === null) body = <p role="alert">The text editor could not be loaded. Reload the page and try again.</p>;
@@ -147,11 +145,11 @@ export default function DocumentationEditModal({ section, onDraftChange, onSaved
                     ) : null}
                 </div>
                 <div className="announcement-editor-actions">
-                    <span className="form-text m-0">{footnote}</span>
+                    <span className="form-text m-0">{draft && isEditing ? draftLabel(draft) : null}</span>
                     {busy ? <span role="status">Saving...</span> : null}
                     <button type="button" className="btn btn-link announcement-editor-cancel" disabled={busy} onClick={close}>{changed ? 'Cancel' : 'Close'}</button>
                     {view === 'previous' ? (
-                        <button type="button" className="btn btn-primary" disabled={busy}
+                        <button type="button" className="btn btn-primary" disabled={busy} title={LIVE_NOTE}
                             onClick={() => submit(restore)}>Restore this version
                         </button>
                     ) : null}
@@ -162,7 +160,7 @@ export default function DocumentationEditModal({ section, onDraftChange, onSaved
                                 onClick={() => submit(storeDraft)}>Save draft
                             </button>
                             <button type="button" className="btn btn-primary" disabled={busy || original === null || !(changed || draft)}
-                                onClick={() => submit(publish)}>Publish
+                                title={LIVE_NOTE} onClick={() => submit(publish)}>Publish
                             </button>
                         </>
                     ) : null}

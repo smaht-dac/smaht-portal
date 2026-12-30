@@ -374,6 +374,7 @@ describe('editing on the page', () => {
         const save = () => find('.modal button', 'Save draft');
         expect(save().disabled).toBe(true);
         expect(find('.modal button', 'Publish').disabled).toBe(false);
+        expect(find('.modal button', 'Publish').title).toContain('data portal');
         await click(find('.modal button', 'Preview'));
         expect(find('.documentation-preview').textContent).toContain('Draft text');
         await click(find('.modal button', 'Live version'));
